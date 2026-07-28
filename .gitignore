@@ -4,3 +4,4 @@ hidprobe
 axprobe
 .build/
 app/ModernCodeware.app/
+samples/

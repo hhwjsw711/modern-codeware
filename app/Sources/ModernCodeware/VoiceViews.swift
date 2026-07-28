@@ -1,27 +1,34 @@
 import SwiftUI
 
-/// Live microphone level. Real audio, not a decorative pulse — the whole point
-/// is proving the mic is responding to *your* voice, which a timed animation
-/// cannot do (apple-design §13: feedback must be caused by the actual event).
-struct LevelMeter: View {
-    let level: Float
+/// Live scrolling waveform. Real audio, not a decorative pulse — the point is
+/// proving the mic is responding to *your* voice, which a timed animation cannot
+/// do (apple-design §13: feedback must be caused by the actual event).
+///
+/// Mirrored around the centre line and scrolling right-to-left, so it shows the
+/// shape of the whole utterance rather than only the current instant. Drawn in a
+/// Canvas: one path, no per-bar view, so 96 samples at 30Hz stays cheap.
+struct Waveform: View {
+    let samples: [Float]
     let tint: Color
-    var bars = 18
 
     var body: some View {
-        HStack(spacing: 3) {
-            ForEach(0..<bars, id: \.self) { i in
-                // Slight arch so the middle reads as the centre of the voice.
-                let arch = 1 - abs(Double(i) - Double(bars - 1) / 2) / Double(bars)
-                let lit = Double(level) * (0.55 + arch * 0.9)
-                Capsule()
-                    .fill(tint)
-                    .frame(width: 3, height: max(3, lit * 26))
-                    .opacity(0.35 + lit * 0.65)
+        Canvas { ctx, size in
+            guard samples.count > 1 else { return }
+            let step = size.width / CGFloat(samples.count - 1)
+            let mid = size.height / 2
+            var path = Path()
+            for (i, s) in samples.enumerated() {
+                let x = CGFloat(i) * step
+                // Fade older samples so the newest edge reads as "now".
+                let recency = CGFloat(i) / CGFloat(samples.count - 1)
+                let h = max(1, CGFloat(s) * mid * (0.35 + 0.65 * recency))
+                path.move(to: CGPoint(x: x, y: mid - h))
+                path.addLine(to: CGPoint(x: x, y: mid + h))
             }
+            ctx.stroke(path, with: .color(tint), style: .init(lineWidth: 2, lineCap: .round))
         }
-        .frame(height: 26)
-        .animation(.linear(duration: 0.05), value: level)
+        .frame(height: 30)
+        .animation(.linear(duration: 1.0 / 30), value: samples.last)
     }
 }
 
@@ -30,7 +37,7 @@ struct LevelMeter: View {
 struct CommandOverlay: View {
     let mode: VoiceMode
     let pressure: Float
-    let level: Float
+    let waveform: [Float]
 
     private var arming: Double { min(1, Double(pressure) / 0.5) }
 
@@ -41,7 +48,7 @@ struct CommandOverlay: View {
                 capsule {
                     Image(systemName: "lt.rectangle.roundedtop").optical(22)
                     Text("Listening").optical(19, .medium)
-                    LevelMeter(level: level, tint: .green)
+                    Waveform(samples: waveform, tint: .green)
                 }
             case .parsed(let intent):
                 capsule {
@@ -74,7 +81,7 @@ struct CommandOverlay: View {
 struct DictateBar: View {
     let mode: VoiceMode
     let pressure: Float
-    let level: Float
+    let waveform: [Float]
     let draft: String
 
     private var arming: Double { min(1, Double(pressure) / 0.5) }
@@ -89,7 +96,7 @@ struct DictateBar: View {
 
                     if mode == .dictate {
                         Text("Dictating").optical(17, .medium).foregroundStyle(.red)
-                        LevelMeter(level: level, tint: .red)
+                        Waveform(samples: waveform, tint: .red)
                         Spacer()
                     } else {
                         // Never auto-sent (D10): you always see what it heard.

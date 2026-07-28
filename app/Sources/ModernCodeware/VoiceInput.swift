@@ -2,6 +2,10 @@ import AVFoundation
 import AppKit
 import Observation
 
+/// Width of the rolling waveform window. File-scope rather than a static member:
+/// referencing `Self` in a stored-property initializer trips the @Observable macro.
+let waveformSampleCount = 96
+
 /// Push-to-talk plumbing: Wispr Flow drives transcription, we drive the level
 /// meter and the state machine around it.
 ///
@@ -16,14 +20,32 @@ import Observation
 @Observable
 @MainActor
 final class VoiceInput {
-    /// Smoothed 0…1 microphone level for the meter.
+    /// Smoothed 0…1 microphone level.
     var level: Float = 0
+    /// Rolling amplitude history — the newest sample is last. Drawn as a
+    /// mirrored waveform so it reads as the shape of what you actually said,
+    /// rather than a row of bars that only shows the current instant.
+    var waveform: [Float] = Array(repeating: 0, count: waveformSampleCount)
     var micDenied = false
 
     private let engine = AVAudioEngine()
     private var running = false
     private let meter = LevelBox()
     private var pump: Timer?
+    private var capture: AVAudioFile?
+
+    /// Where held-trigger audio lands. Engine-agnostic on purpose: whichever STT
+    /// we settle on has to be judged on real utterances with real vocabulary, and
+    /// a leaderboard cannot tell us how any of them handle "noah/backfill-c-curation".
+    nonisolated static func samplesDirectory() -> URL {
+        let dir = FileManager.default.homeDirectoryForCurrentUser
+            .appending(path: "modern-codeware/samples")
+        try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+        return dir
+    }
+
+    /// Most recent capture, for benching.
+    var lastCapture: URL?
 
     // MARK: Wispr Flow
 
@@ -69,9 +91,14 @@ final class VoiceInput {
         // (EXC_BREAKPOINT in _swift_task_checkIsolatedSwift). Removing `self`
         // from the capture list does not help; the closure's own isolation is
         // the problem.
-        Self.installMeterTap(on: input, format: format, box: meter)
+        // Also capture to disk. Same tap, so the recording is exactly the audio
+        // the meter reacted to — no second mic client, no drift.
+        capture = Self.makeCaptureFile(format: format)
+        lastCapture = capture?.url
 
-        do { try engine.start() } catch { return }
+        Self.installMeterTap(on: input, format: format, box: meter, file: capture)
+
+        do { try engine.start() } catch { capture = nil; return }
         running = true
 
         let box = meter
@@ -79,7 +106,13 @@ final class VoiceInput {
         // Pull at display-ish rate rather than pushing a Task per audio buffer
         // (~47/sec, all of them coalescing into one visible frame anyway).
         pump = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.level = box.read() }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let v = box.read()
+                self.level = v
+                self.waveform.removeFirst()
+                self.waveform.append(v)
+            }
         }
     }
 
@@ -91,18 +124,35 @@ final class VoiceInput {
         engine.stop()
         running = false
         level = 0
+        waveform = Array(repeating: 0, count: waveformSampleCount)
         meter.reset()
+        capture = nil   // closes on deinit, flushing the header
     }
 }
 
 extension VoiceInput {
     /// nonisolated so the tap closure is NOT inferred as @MainActor. This is the
     /// whole reason this function exists.
+    nonisolated private static func makeCaptureFile(format: AVAudioFormat) -> AVAudioFile? {
+        // Timestamped by wall clock so a bench run reads in order.
+        let stamp = ISO8601DateFormatter()
+        stamp.formatOptions = [.withYear, .withMonth, .withDay, .withTime]
+        let name = stamp.string(from: Date())
+            .replacingOccurrences(of: ":", with: "")
+            .replacingOccurrences(of: "-", with: "")
+        let url = samplesDirectory().appending(path: "utterance-\(name).wav")
+        return try? AVAudioFile(forWriting: url, settings: format.settings)
+    }
+
     nonisolated private static func installMeterTap(on input: AVAudioInputNode,
                                                     format: AVAudioFormat,
-                                                    box: LevelBox) {
+                                                    box: LevelBox,
+                                                    file: AVAudioFile?) {
         input.removeTap(onBus: 0)   // idempotent; installing twice on a bus traps
         input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
+            // Single writer from the tap thread, which is what AVAudioFile wants.
+            try? file?.write(from: buffer)
+
             guard let channel = buffer.floatChannelData?[0] else { return }
             let n = Int(buffer.frameLength)
             guard n > 0 else { return }
