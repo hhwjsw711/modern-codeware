@@ -80,34 +80,38 @@ final class VoiceInput {
             engineNote = "en-US dictation model not installed"
             return
         }
-        let t = DictationTranscriber(locale: locale,
-                                     contentHints: [],
-                                     transcriptionOptions: [],
-                                     reportingOptions: [.volatileResults],
-                                     attributeOptions: [])
-        transcriber = t
-        analyzerFormat = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [t])
+        // Format resolution only. The transcriber itself is built per utterance:
+        // `results` is a single-consumer sequence, so reusing one module across
+        // dictations would attach a second consumer on the next hold.
+        let probe = Self.makeTranscriber(locale: locale)
+        analyzerFormat = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [probe])
         if analyzerFormat == nil { engineNote = "no compatible audio format" }
     }
 
     // MARK: Dictation
 
     func beginDictation() {
-        guard !micDenied, let transcriber, let analyzerFormat else { return }
+        guard !micDenied, let analyzerFormat else { return }
         liveText = ""
         segments = []
+        resultsTask?.cancel()
 
-        // The analyzer is created synchronously and started in a Task. Buffers
-        // yielded before start() are held by the stream, so no leading audio is
-        // lost to the async hop.
+        // Fresh transcriber each time. Both `transcriber.results` and the input
+        // stream are single-consumer; reusing either across utterances attaches a
+        // second consumer and the framework traps.
+        let t = Self.makeTranscriber(locale: Locale(identifier: "en-US"))
+        transcriber = t
+
         let (stream, continuation) = AsyncStream<AnalyzerInput>.makeStream()
         feed = continuation
-        let a = SpeechAnalyzer(inputSequence: stream, modules: [transcriber])
-        analyzer = a
+        // init(inputSequence:) begins consuming immediately — do NOT also call
+        // start(inputSequence:), which is for analyzers built with init(modules:).
+        // Doing both gave the stream two consumers and trapped in analyzeSequence.
+        analyzer = SpeechAnalyzer(inputSequence: stream, modules: [t])
 
         resultsTask = Task { [weak self] in
             do {
-                for try await result in transcriber.results {
+                for try await result in t.results {
                     let text = String(result.text.characters)
                     let start = result.range.start.seconds
                     await self?.apply(segment: text, at: start)
@@ -118,7 +122,6 @@ final class VoiceInput {
             }
         }
 
-        Task { try? await a.start(inputSequence: stream) }
         startMetering(convertingTo: analyzerFormat)
     }
 
@@ -187,6 +190,14 @@ final class VoiceInput {
 }
 
 extension VoiceInput {
+    nonisolated static func makeTranscriber(locale: Locale) -> DictationTranscriber {
+        DictationTranscriber(locale: locale,
+                             contentHints: [],
+                             transcriptionOptions: [],
+                             reportingOptions: [.volatileResults],
+                             attributeOptions: [])
+    }
+
     nonisolated private static func makeCaptureFile(format: AVAudioFormat) -> AVAudioFile? {
         let stamp = ISO8601DateFormatter()
         stamp.formatOptions = [.withYear, .withMonth, .withDay, .withTime]
