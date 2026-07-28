@@ -14,20 +14,9 @@ struct ModernCodewareApp: App {
                 .onChange(of: model.free.active) { _, active in
                     if active { ring.show() } else { ring.hide() }
                 }
-                .onChange(of: model.free.focus) { _, _ in pushRing() }
-                .onChange(of: model.free.targets.count) { _, _ in pushRing() }
-                .onChange(of: model.free.trusted) { _, _ in pushRing() }
-                .onChange(of: model.free.dismissed) { _, _ in pushRing() }
-                .onChange(of: model.agentNote) { _, _ in pushRing() }
-                .onChange(of: model.voiceMode) { _, _ in pushRing() }
-                .onChange(of: voice.liveText) { _, _ in pushRing() }
-                .onChange(of: voice.asrState) { _, _ in pushRing() }
-                // The panel holds a snapshot rather than observing the model, so
-                // anything that animates has to be pushed as it changes. Level moves
-                // at the 30Hz pump and carries the waveform with it — without this
-                // the free-mode audiogram froze at whatever it held on entry.
-                .onChange(of: voice.level) { _, _ in pushRing() }
-                .onChange(of: model.triggerPressure) { _, _ in pushRing() }
+                // One digest rather than ten .onChange modifiers: the chain of them
+                // exceeded the type checker's budget for a single expression.
+                .onChange(of: ringKey) { _, _ in pushRing() }
                 .onAppear { model.voice = voice; wirePad(); goFullScreen(); voice.requestMicAccess()
                     voice.onTranscript = { text, wasCommand in
                         MainActor.assumeIsolated {
@@ -50,6 +39,17 @@ struct ModernCodewareApp: App {
         }
     }
 
+    /// Everything the overlay renders, flattened. The panel holds a pushed snapshot
+    /// instead of observing the model, so each of these has to trigger a push — and
+    /// `level` moves at the 30Hz pump, which is what animates the meter.
+    private var ringKey: String {
+        [String(model.free.focus), String(model.free.targets.count),
+         String(model.free.trusted), String(model.free.dismissed),
+         String(describing: model.voiceMode), String(describing: voice.asrState),
+         voice.liveText, String(voice.level), String(model.triggerPressure),
+         model.agentNote ?? "", model.agentAnswer ?? ""].joined(separator: "|")
+    }
+
     /// The overlay lives in a separate panel, so it has to be handed state
     /// explicitly rather than observing it.
     private func pushRing() {
@@ -65,7 +65,8 @@ struct ModernCodewareApp: App {
                                              transcribing: voice.asrState == .transcribing,
                                              confirmTitle: model.confirmTitle,
                                              dismissTitle: model.dismissTitle),
-                    agentNote: model.agentNote)
+                    agentNote: model.agentNote,
+                    agentAnswer: model.agentAnswer)
     }
 
     private func wirePad() {

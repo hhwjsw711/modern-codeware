@@ -432,8 +432,9 @@ final class FreeMode {
     /// Returns the step it is waiting on, or nil when the plan finished.
     @discardableResult
     func runPlan(_ plan: AgentPlan, from start: Int = 0) async -> PlanStep? {
-        for index in start..<plan.steps.count {
-            let step = plan.steps[index]
+        let steps = plan.steps ?? []
+        for index in start..<steps.count {
+            let step = steps[index]
             if step.needsConfirmation(against: planSnapshot) {
                 pendingPlan = (plan, index)
                 Diag.log("agent: holding at step \(index) — \(step.describe(against: planSnapshot))")
@@ -453,8 +454,10 @@ final class FreeMode {
     @discardableResult
     func confirmPendingStep() async -> PlanStep? {
         guard let held = pendingPlan else { return nil }
-        Diag.log("agent: confirmed \(held.plan.steps[held.from].describe(against: planSnapshot))")
-        await apply(held.plan.steps[held.from])
+        let steps = held.plan.steps ?? []
+        guard steps.indices.contains(held.from) else { pendingPlan = nil; return nil }
+        Diag.log("agent: confirmed \(steps[held.from].describe(against: planSnapshot))")
+        await apply(steps[held.from])
         pendingPlan = nil
         return await runPlan(held.plan, from: held.from + 1)
     }

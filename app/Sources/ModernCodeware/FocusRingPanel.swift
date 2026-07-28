@@ -36,14 +36,16 @@ final class FocusRingPanel {
     func hide() { panel?.orderOut(nil) }
 
     func update(target: FreeMode.Target?, appName: String, targetCount: Int,
-                trusted: Bool, voice: VoiceOverlayState?, agentNote: String?) {
+                trusted: Bool, voice: VoiceOverlayState?, agentNote: String?,
+                agentAnswer: String?) {
         let desktop = Self.desktop
         panel?.setFrame(desktop, display: false)
         host.rootView = AnyView(
             FreeModeOverlay(target: target, appName: appName,
                             targetCount: targetCount, trusted: trusted,
                             desktop: desktop, primaryMaxY: Self.primaryMaxY,
-                            voice: voice, agentNote: agentNote)
+                            voice: voice, agentNote: agentNote,
+                            agentAnswer: agentAnswer)
         )
     }
 
@@ -83,6 +85,7 @@ private struct FreeModeOverlay: View {
     let voice: VoiceOverlayState?
     /// What the agent is doing or holding on, if anything.
     let agentNote: String?
+    let agentAnswer: String?
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -160,6 +163,10 @@ private struct FreeModeOverlay: View {
                 HStack(spacing: 16) {
                     hint("dpad", "move")
                     hint("l.joystick", "scroll")
+                    // LT was missing entirely, so the one trigger that makes the agent
+                    // do anything was undiscoverable and every instruction got spoken
+                    // into RT, which only ever places text.
+                    hint("lt.rectangle.roundedtop", "ask")
                     hint("a.circle.fill", "click")
                     // Ⓑ clears the ring first and only then reaches the app, so the
                     // caption tracks which of the two it is about to do.
@@ -184,6 +191,25 @@ private struct FreeModeOverlay: View {
                 .overlay { Capsule().stroke(.purple.opacity(0.55), lineWidth: 1) }
                 .foregroundStyle(.white)
                 .fixedSize()
+            }
+
+            if let agentAnswer {
+                HStack(alignment: .top, spacing: 12) {
+                    Image(systemName: "sparkles").optical(19).foregroundStyle(.purple)
+                    Text(agentAnswer)
+                        .optical(19, .medium)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                    Image(systemName: "b.circle.fill")
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(.black.opacity(0.82), .red)
+                        .optical(19)
+                }
+                .padding(.horizontal, 22).padding(.vertical, 16)
+                .frame(width: 660, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
+                .background(.black.opacity(0.88), in: .rect(cornerRadius: 22))
+                .overlay { RoundedRectangle(cornerRadius: 22).stroke(.purple.opacity(0.5), lineWidth: 1) }
+                .foregroundStyle(.white)
             }
 
             if let voice {

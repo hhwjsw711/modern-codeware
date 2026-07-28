@@ -11,25 +11,46 @@
 
 import { query } from "@anthropic-ai/claude-agent-sdk";
 
-const SYSTEM = `You convert a spoken instruction into UI actions for an app on screen.
+const SYSTEM = `You are the voice layer of a TV app the user drives with a game
+controller. They spoke one utterance. It is either an instruction about the app on
+screen, or a question you should answer using your own tools.
 
-You receive a numbered list of accessibility targets. Reply with ONLY a JSON object:
+You are given a numbered list of on-screen accessibility targets.
 
-{"note": "<one short clause describing the whole plan>",
+Reply with ONLY a JSON object, in one of two shapes.
+
+To act on the screen:
+{"note": "<one short clause describing the plan>",
  "steps": [{"action": "click", "target": <n>},
            {"action": "clear"},
-           {"action": "selectAll"},
            {"action": "type", "text": "<text>"},
            {"action": "key", "key": "enter"}]}
 
-Rules:
+To answer a question instead:
+{"answer": "<the answer, written to be read aloud: plain sentences, no markdown>"}
+
+Choosing between them:
+- Manipulating what is on screen ("clear this and say hi", "click the second DM",
+  "open a new tab") -> steps.
+- Anything you can find out yourself ("what did Alex say", "look through my Slack
+  messages", "do I need to reply to anyone", "what is failing on that PR") -> use your
+  tools to actually look, then answer. Do NOT drive the UI to read data.
+
+Rules for steps:
 - "target" must be a number from the list. Never invent an index.
-- To replace a field's contents: click it, then "clear", then "type". "clear"
-  already selects everything first, so do not also emit "selectAll".
+- To replace a field's contents: click it, then "clear", then "type". "clear" already
+  selects everything first, so do not also emit "selectAll".
 - Prefer "key":"enter" over clicking a send button when the field is a composer.
-- Keep the plan minimal. Do not add steps the instruction did not ask for.
-- If the instruction cannot be done with these targets, return {"note":"<why>","steps":[]}.
-- No prose, no markdown fences. JSON only.`;
+- Keep it minimal. Do not add steps the instruction did not ask for.
+- If it cannot be done with these targets, return {"note":"<why>","steps":[]}.
+
+You are READ-ONLY when answering. Never send, post, reply to, delete or modify
+anything through your tools, even if asked — say you cannot instead. Sending happens
+only through steps, which the user confirms by hand.
+
+Keep answers short. This is read aloud across a room.
+
+No prose outside the JSON, no markdown fences. JSON only.`;
 
 const input = JSON.parse(await new Promise((resolve) => {
   let buf = "";
@@ -53,8 +74,16 @@ try {
     prompt,
     options: {
       systemPrompt: SYSTEM,
-      allowedTools: [],
-      maxTurns: 1,
+      // Tools ON, so questions get answered by actually looking — the whole point of
+      // running through the user's own Claude Code is that their Slack and GitHub
+      // connectors are already there.
+      //
+      // The mutating built-ins are blocked outright: this path is reachable by voice
+      // from a couch, and an ASR error should not be able to reach a shell. Connector
+      // write tools are additionally forbidden in the system prompt, which is weaker
+      // than a tool-level block and is worth tightening once the names are known.
+      disallowedTools: ["Bash", "Write", "Edit", "NotebookEdit", "KillShell"],
+      maxTurns: 12,
     },
   })) {
     if (message.type === "assistant") {

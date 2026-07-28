@@ -246,6 +246,9 @@ final class AppModel {
         // rule a decision card follows. Without this, free mode swallowed Ⓐ/Ⓑ and
         // sent them to the AX target instead, so the Copy/Clear captions on screen
         // were describing something that could not happen.
+        // An answer on screen owns Ⓑ: it is the reply to something you asked, and the
+        // ring is behind it.
+        if agentAnswer != nil, intent == .back { agentAnswer = nil; return true }
         // A held plan step outranks everything: it is a question already on screen, and
         // the whole point of holding was that nothing else happens until it is answered.
         if let held = free.pendingPlan {
@@ -294,6 +297,9 @@ final class AppModel {
     /// What the agent is doing or waiting on, shown in free mode. A plan you cannot
     /// read is a plan you cannot meaningfully confirm.
     var agentNote: String?
+    /// A spoken-style answer from the agent. Held until Ⓑ so it can be read at leisure
+    /// — it is the reply to a question, not a status line.
+    var agentAnswer: String?
 
     private struct PlanRequest: Encodable {
         struct Target: Encodable { let i: Int; let role: String; let label: String }
@@ -307,11 +313,13 @@ final class AppModel {
     /// Only reached when the deterministic matcher and the on-device router both
     /// declined, so the fast paths keep their latency and this pays the round trip
     /// only when it is actually a compound instruction — the rule from the README.
-    func planWithAgent(_ utterance: String) {
-        guard free.active else { return }
-        let snapshot = free.beginPlanning()
-        guard !snapshot.isEmpty else { agentNote = "no targets to work with"; return }
-        agentNote = "Planning…"
+    func askAgent(_ utterance: String) {
+        guard !utterance.isEmpty else { return }
+        // A question needs no screen. Only freeze targets when there is a screen to act
+        // on, so "what did Alex say" works from the agents page too.
+        let snapshot = free.active ? free.beginPlanning() : []
+        agentAnswer = nil
+        agentNote = "Thinking…"
 
         // Labelled targets only, and capped: the list is the bulk of the prompt, and an
         // unlabelled element is one the model cannot refer to or reason about anyway.
@@ -329,13 +337,22 @@ final class AppModel {
                 }
                 let data = try await Self.run(script: script, stdin: payload)
                 let plan = try JSONDecoder().decode(AgentPlan.self, from: data)
-                guard !plan.steps.isEmpty else {
-                    agentNote = plan.note; free.cancelPlan(); return
+                if let answer = plan.answer, !answer.isEmpty {
+                    agentAnswer = answer
+                    agentNote = nil
+                    free.cancelPlan()
+                    return
                 }
+                guard let steps = plan.steps, !steps.isEmpty else {
+                    agentNote = plan.note ?? "nothing to do"
+                    free.cancelPlan()
+                    return
+                }
+                let note = plan.note ?? "plan"
                 if let held = await free.runPlan(plan) {
-                    agentNote = "\(plan.note) — Ⓐ to \(held.describe(against: free.planSnapshot))"
+                    agentNote = "\(note) — Ⓐ to \(held.describe(against: free.planSnapshot))"
                 } else {
-                    agentNote = plan.note
+                    agentNote = note
                 }
             } catch {
                 agentNote = error.localizedDescription
@@ -358,7 +375,7 @@ final class AppModel {
                 // Neither the matcher nor the on-device router recognised it. In free
                 // mode that is the signal it was a compound instruction about the
                 // screen, which is exactly what the agent is for.
-                if self.free.active { self.planWithAgent(text) }
+                self.askAgent(text)
                 self.voice?.liveText = ""
                 return
             }
@@ -382,7 +399,11 @@ final class AppModel {
         case .scrollDown:  readingScroll = min(readingScroll + 120, readingExtent)
         case .scrollUp:    readingScroll = max(readingScroll - 120, 0)
         case .openSession: break     // no chat page to open yet
-        case .agentPrompt: break     // left in the overlay for Ⓐ
+        // Was `break`, which silently turned every recognised agent instruction into
+        // dictation: the text sat in the overlay and Ⓐ pasted it. The router's whole
+        // job per D11 is deciding local action vs pass to the agent, so the pass has
+        // to actually happen.
+        case .agentPrompt: askAgent(voice?.liveText ?? "")
         }
     }
 

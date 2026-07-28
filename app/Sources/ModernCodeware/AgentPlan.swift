@@ -9,10 +9,14 @@ import Foundation
 /// type hi, send") have all their targets visible from the start. The loop is a
 /// strictly larger change and should wait until this shape is seen to fail.
 struct AgentPlan: Decodable {
-    /// Spoken back and shown before anything runs, so the plan is reviewable as a
-    /// plan rather than as a sequence of surprises.
-    let note: String
-    let steps: [PlanStep]
+    /// Shown before anything runs, so the plan is reviewable as a plan rather than as
+    /// a sequence of surprises.
+    let note: String?
+    let steps: [PlanStep]?
+    /// Set instead of `steps` when the utterance was a question. Answered with
+    /// Claude's own connectors rather than by driving the UI to read data, which is
+    /// the screen-scraping D2 rejected.
+    let answer: String?
 }
 
 enum PlanStep: Decodable {
