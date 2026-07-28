@@ -237,10 +237,47 @@ Imported CLI session ba0373a3-… as Desktop session local_ba0373a3-…
 The session id is regex-validated before use, so a malformed id is rejected rather than
 half-applied.
 
-**Two wrong guesses first, both instructive.** `claude://claude.ai/code/<id>` opened a
-blank white window and hung the app — that prefix *is* in the bundle, but it is a web
-path, not a route. Grepping for `claude://` strings finds both kinds mixed together and
-cannot tell them apart; the route enum (`Resume="resume"`) can.
+The scheme handler switches on `url.host`, and the hosts and routes are separate enums:
+
+```js
+Zd = { Hotkey:"hotkey", Login:"login", ClaudeAI:"claude.ai", Preview:"preview",
+       Cowork:"cowork", Code:"code", DebugHandoff:"debug-handoff" }
+Fr = { Code:"code", Design:"design", Resume:"resume", Cowork:"cowork",
+       LocalSessions:"local_sessions" }
+```
+
+**Why `claude://claude.ai/code/<id>` hung the app.** It matches host `ClaudeAI`, which
+splits the pathname and switches on the first segment. `code` is not a case in *that*
+switch, so it falls to `default:`, which rewrites the URL onto the app origin and loads a
+webapp route that does not exist — a blank window titled "Code". The host has to be
+`resume`. Grepping for `claude://` strings returns hosts, routes and web paths jumbled
+together and cannot distinguish them; the enums can. Read the dispatcher, not the strings.
+
+**It resolves the transcript from the bare id.** No cwd, no encoded project directory, no
+`local_` prefix — the app adds that itself. Re-running on an already-imported session is
+idempotent.
+
+**Foregrounding matters, and dictates how you open it.** The app's `open-url` handler
+calls `preventDefault()` without `window.show()` or `app.focus()`, so if the app is
+running but backgrounded it navigates *invisibly*
+([issue #65610](https://github.com/anthropics/claude-code/issues/65610), closed as
+not-planned). Going through `NSWorkspace.open` / `open(1)` avoids this because `open`
+activates the app itself. Raw Apple Event or `LSOpenCFURLRef` delivery does not.
+
+**Undocumented, so treat it as unstable.** The
+[official deep-link article](https://support.claude.com/en/articles/14729294-open-claude-desktop-with-a-link)
+lists only `claude.ai/new`, `claude.ai/chat/{id}`, `claude.ai/project/{id}`, `code/new`
+and `cowork/new` — no resume route. Enterprise `disableDeepLinkRegistration` blocks it
+outright, which is worth remembering on a managed org.
+
+Rejected alternatives, each for a specific reason:
+
+| Candidate | Why not |
+|---|---|
+| `claude://code/<id>` | Wants a *bridge* session id, not a CLI one, and is feature-gated |
+| `claude --resume <id>` | Opens the terminal TUI, not the desktop UI |
+| Opening the `.jsonl` | No document type registered for it |
+| `claude-cli://open?…` | A different scheme — the CLI's own handler; also a terminal |
 
 `main.log` is also the cheapest oracle for anything involving this app. Its Electron AX
 tree returned full contents on one read and nothing on the next two, which is far too
