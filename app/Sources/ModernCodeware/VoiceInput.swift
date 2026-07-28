@@ -90,9 +90,15 @@ final class VoiceInput {
         liveText = ""
         queue.reset()
         Task {
-            await parakeet.begin { partial in
-                Task { @MainActor in self.liveText = partial }
-            }
+            await parakeet.begin(
+                onPartial: { partial in
+                    Task { @MainActor in
+                        if !partial.isEmpty { self.liveText = partial }
+                    }
+                },
+                onError: { message in
+                    Task { @MainActor in self.engineNote = message }
+                })
         }
         startMetering()
     }
@@ -103,9 +109,10 @@ final class VoiceInput {
             // Whatever the pump had not drained yet still belongs to this utterance.
             let tail = queue.drain()
             if !tail.isEmpty { await parakeet.feed(tail) }
-            if let final = await parakeet.end() {
-                self.liveText = final
-            }
+            let final = await parakeet.end(onError: { message in
+                Task { @MainActor in self.engineNote = message }
+            })
+            if let final { self.liveText = final }
         }
     }
 

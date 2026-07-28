@@ -30,7 +30,10 @@ actor Parakeet {
               onState: @escaping @Sendable (State) -> Void) async {
         onState(.loading)
         do {
-            let m = SlidingWindowAsrManager()
+            // .streaming, not .default: hypothesisChunkSeconds drops 2.0 -> 1.0,
+            // so partials arrive every second. With the default, a three-second
+            // utterance can finish before a single hypothesis is emitted.
+            let m = SlidingWindowAsrManager(config: .streaming)
             let models = try await AsrModels.downloadAndLoad()
             try await m.loadModels(models)
 
@@ -52,20 +55,29 @@ actor Parakeet {
         }
     }
 
-    /// Live partials arrive on `onPartial` while held.
-    func begin(onPartial: @escaping @Sendable (String) -> Void) async {
+    /// Live partials arrive on `onPartial` while held. `onError` exists because
+    /// swallowing these made a failed start look identical to a working mic with
+    /// nothing to say.
+    func begin(onPartial: @escaping @Sendable (String) -> Void,
+               onError: @escaping @Sendable (String) -> Void) async {
         guard let manager, !streaming else { return }
-        streaming = true
-        do {
-            try await manager.startStreaming()
-        } catch {
-            streaming = false
-            return
-        }
+
+        // Subscribe BEFORE starting: `transcriptionUpdates` is a computed property
+        // that installs a continuation, so attaching after the stream is running
+        // can miss the early hypotheses.
         updatesTask = Task {
             for await update in await manager.transcriptionUpdates {
                 onPartial(update.text)
             }
+        }
+
+        do {
+            try await manager.startStreaming()
+            streaming = true
+        } catch {
+            updatesTask?.cancel()
+            updatesTask = nil
+            onError("startStreaming: \(error.localizedDescription)")
         }
     }
 
@@ -92,10 +104,15 @@ actor Parakeet {
                                                    interleaved: false)
 
     /// Returns the authoritative transcript for the utterance.
-    func end() async -> String? {
+    func end(onError: @escaping @Sendable (String) -> Void) async -> String? {
         guard streaming, let manager else { return nil }
         streaming = false
-        let text = try? await manager.finish()
+        var text: String?
+        do {
+            text = try await manager.finish()
+        } catch {
+            onError("finish: \(error.localizedDescription)")
+        }
         updatesTask?.cancel()
         updatesTask = nil
         try? await manager.reset()

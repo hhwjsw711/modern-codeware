@@ -174,7 +174,11 @@ private struct TopBar: View {
                 Text("speech model idle").optical(12).foregroundStyle(.secondary)
                     .lineLimit(1).fixedSize()
             case .ready:
-                EmptyView()
+                if let note = voice.engineNote {
+                    Label(note, systemImage: "exclamationmark.triangle")
+                        .optical(12, .semibold).foregroundStyle(.orange)
+                        .lineLimit(1).frame(maxWidth: 320)
+                }
             }
 
             if model.padConnected {
