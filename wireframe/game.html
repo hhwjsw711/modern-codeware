@@ -11,7 +11,8 @@
      LB / RB   cycle top-level sections (nav is an indicator, never focused)
      ← → ↑ ↓   move focus inside the current view
      Ⓐ         drill in      Ⓑ  back up
-     ☰         jump to Agents (Agents IS home — no level above it)
+     ☰         jump to Home (the hub — cross-source triage)
+     Ⓨ         radial: model, reasoning, voice speed, permission mode
    ─────────────────────────────────────────────────────────────── */
 :root{
   --bg:#08080a; --surface:#15151a; --surface-2:#1e1e25; --line:#2c2c36;
@@ -50,6 +51,66 @@ body{background:#000;font-family:ui-sans-serif,-apple-system,"SF Pro Display",sy
 .tab.active .name{color:var(--fg);font-weight:600}
 .grow{flex:1}
 .status-line{font-size:23px;color:var(--fg-dim)}
+
+/* ══ global speech indicator — visible on every screen ═══ */
+.gstat{display:flex;align-items:center;gap:9px;font-size:21px;color:var(--focus);
+       font-weight:600;background:rgba(91,157,255,.10);padding:9px 18px;border-radius:999px;
+       margin-right:18px}
+.gstat i{width:4px;height:13px;background:var(--focus);border-radius:2px;display:block;
+         animation:vu .7s ease-in-out infinite}
+.gstat i:nth-child(2){animation-delay:.12s} .gstat i:nth-child(3){animation-delay:.24s}
+
+/* ══ HOME — the hub ═══════════════════════════════════════ */
+.home{flex:1;display:flex;gap:34px;padding:34px var(--safe) 0;min-height:0;
+      position:relative;z-index:2}
+.feed{flex:1;display:flex;flex-direction:column;min-width:0}
+.sechead{font-size:20px;letter-spacing:.18em;color:var(--fg-faint);font-weight:700;
+         margin-bottom:18px}
+.att{display:flex;align-items:center;gap:24px;padding:26px 30px;background:var(--surface);
+     border:2px solid var(--line);border-radius:18px;margin-bottom:14px;
+     border-left-width:6px;transition:transform .18s cubic-bezier(.22,1,.36,1),border-color .16s}
+.att.agent{border-left-color:var(--need)} .att.slack{border-left-color:var(--slack)}
+.att.gh{border-left-color:var(--gh)}
+.att.focused{border-color:var(--focus);background:var(--surface-2);transform:scale(1.015);
+             box-shadow:0 0 0 5px rgba(91,157,255,.16)}
+.att.focused.agent{border-left-color:var(--need)}
+.att .src{font-size:18px;letter-spacing:.14em;font-weight:700;margin-bottom:8px;
+          color:var(--fg-faint)}
+.att .body{flex:1;min-width:0}
+.att .title{font-size:31px;font-weight:600;margin-bottom:6px}
+.att .meta{font-size:23px;color:var(--fg-dim)}
+.att .when{font-size:21px;color:var(--fg-faint);flex:none}
+.now{width:520px;flex:none;display:flex;flex-direction:column;gap:14px}
+.nowcard{background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:26px 28px}
+.nowcard .lbl{font-size:18px;letter-spacing:.16em;color:var(--fg-faint);font-weight:700;
+              margin-bottom:14px}
+.nowcard .big{font-size:29px;font-weight:600;line-height:1.35;margin-bottom:8px}
+.nowcard .sm{font-size:22px;color:var(--fg-dim)}
+.nowcard.speak{border-color:rgba(91,157,255,.4);background:rgba(91,157,255,.07)}
+.runrow{display:flex;align-items:center;gap:14px;font-size:24px;color:var(--fg-dim);
+        padding:11px 0}
+.micidle{display:flex;align-items:center;gap:16px;font-size:23px;color:var(--fg-faint)}
+
+/* ══ Ⓨ RADIAL ═════════════════════════════════════════════ */
+.radial{position:absolute;inset:0;background:rgba(0,0,0,.8);display:none;place-items:center;
+        backdrop-filter:blur(5px);z-index:10}
+.radial.on{display:grid}
+.wheel{position:relative;width:760px;height:760px}
+.wopt{position:absolute;left:50%;top:50%;width:230px;margin:-46px 0 0 -115px;
+      padding:16px 20px;border-radius:14px;background:var(--surface);
+      border:2px solid var(--line);text-align:center;transition:all .18s}
+.wopt .n{font-size:22px;color:var(--fg-dim);font-weight:600;margin-bottom:5px}
+.wopt .v{font-size:26px;font-weight:600}
+.wopt.focused{border-color:var(--focus);background:var(--surface-2);
+              box-shadow:0 0 0 5px rgba(91,157,255,.2);transform:scale(1.09)}
+.wopt.focused .n{color:var(--focus)}
+.whub{position:absolute;left:50%;top:50%;width:300px;height:300px;margin:-150px 0 0 -150px;
+      border-radius:50%;background:var(--surface);border:2px solid var(--line);
+      display:grid;place-items:center;text-align:center;padding:30px}
+.whub .t{font-size:19px;letter-spacing:.16em;color:var(--fg-faint);font-weight:700;
+         margin-bottom:12px}
+.whub .v{font-size:38px;font-weight:600;line-height:1.2}
+.whub .h{font-size:19px;color:var(--fg-faint);margin-top:14px}
 
 /* ══ HERO ═════════════════════════════════════════════════ */
 .hero{height:396px;margin:34px var(--safe) 0;padding:42px 46px;border-radius:24px;
@@ -192,18 +253,73 @@ footer{margin-top:auto;display:flex;align-items:center;gap:34px;
   <div class="topnav">
     <span class="bump">LB</span>
     <div class="tabs" id="tabs">
-      <div class="tab active" data-s="agents"><span class="name">Agents</span><span class="badge hot">1</span></div>
+      <div class="tab active" data-s="home"><span class="name">Home</span><span class="badge hot">3</span></div>
+      <div class="tab" data-s="agents"><span class="name">Agents</span><span class="badge hot">1</span></div>
       <div class="tab" data-s="slack"><span class="name">Slack</span><span class="badge slack">3</span></div>
       <div class="tab" data-s="github"><span class="name">GitHub</span><span class="badge gh">2</span></div>
       <div class="tab" data-s="browser"><span class="name">Browser</span></div>
     </div>
     <span class="bump">RB</span>
     <span class="grow"></span>
-    <span class="status-line">Opus 4.8 · high · reading 1.4×</span>
+    <span class="gstat" id="gstat"><i></i><i></i><i></i> reading · error pages</span>
+    <span class="status-line">Opus 4.8 · high</span>
   </div>
 
   <!-- ══════════ AGENTS (home) ══════════ -->
-  <div id="v-agents" class="view" style="display:flex;flex-direction:column;flex:1;min-height:0">
+  <div id="v-home" class="view" style="display:flex;flex-direction:column;flex:1;min-height:0">
+    <div class="home">
+      <div class="feed focusgroup">
+        <div class="sechead">NEEDS YOU · 3</div>
+        <div class="att agent focused">
+          <div class="body"><div class="src">AGENT</div>
+            <div class="title">Error pages PR review wants to run npm test</div>
+            <div class="meta">web-app · blocked 40s ago</div></div>
+          <span class="when">Ⓐ approve</span></div>
+        <div class="att slack">
+          <div class="body"><div class="src">SLACK · DIMI</div>
+            <div class="title">can you look at the catalog webhook before standup?</div>
+            <div class="meta">direct message · 12m ago</div></div>
+          <span class="when">Ⓐ open</span></div>
+        <div class="att gh">
+          <div class="body"><div class="src">GITHUB · #6590</div>
+            <div class="title">CI failing on Improve nav credit balance ux</div>
+            <div class="meta">alex requested your review · 1h ago</div></div>
+          <span class="when">Ⓐ open</span></div>
+        <div class="sechead" style="margin-top:26px">EARLIER</div>
+        <div class="att gh">
+          <div class="body"><div class="src">GITHUB · #6583</div>
+            <div class="title">CI passed · ready to merge</div>
+            <div class="meta">2 approvals · 3h ago</div></div>
+          <span class="when">Ⓐ open</span></div>
+      </div>
+
+      <aside class="now">
+        <div class="nowcard speak">
+          <div class="lbl">READING ALOUD</div>
+          <div class="big">Error pages PR review</div>
+          <div class="sm">headline · 1.4× · Ⓑ to stop</div>
+        </div>
+        <div class="nowcard">
+          <div class="lbl">RUNNING · 2</div>
+          <div class="runrow"><span class="spin"></span> Branch rename · 11m</div>
+          <div class="runrow"><span class="spin"></span> Grafana charts · 2m</div>
+        </div>
+        <div class="nowcard">
+          <div class="lbl">VOICE</div>
+          <div class="micidle"><span class="key k-t">LT</span> hold to talk</div>
+        </div>
+      </aside>
+    </div>
+    <footer>
+      <span class="hint"><span class="key k-a">A</span>Go to it</span>
+      <span class="hint"><span class="key k-y">Y</span>Menu</span>
+      <span class="grow"></span>
+      <span class="hint"><span class="key k-t">LT</span>Talk</span>
+      <span class="hint"><span class="key k-t">☰</span>Home</span>
+    </footer>
+  </div>
+
+  <div id="v-agents" class="view hide" style="display:flex;flex-direction:column;flex:1;min-height:0">
     <div class="hero">
       <div class="top"><span class="pill p-need" id="h-pill">NEEDS YOU</span>
         <span class="repo" id="h-repo">web-app</span></div>
@@ -363,14 +479,18 @@ footer{margin-top:auto;display:flex;align-items:center;gap:34px;
     </footer>
   </div>
 
+  <div class="radial" id="radial"><div class="wheel" id="wheel">
+    <div class="whub"><div class="t" id="wt">MODEL</div><div class="v" id="wv">Opus 4.8</div>
+      <div class="h">◀ ▶ pick · Ⓐ cycle</div></div>
+  </div></div>
+
 </div></div>
 
 <div id="sim">
   <b>console layout</b> — sim keys<br>
-  <b>q</b> / <b>e</b> = LB / RB &nbsp; section switch<br>
-  <b>← →</b> carousel &nbsp; <b>↑ ↓</b> lists<br>
-  <b>Enter</b> Ⓐ open &nbsp; <b>b</b> Ⓑ back &nbsp; <b>m</b> ☰ home<br>
-  <b>p</b> approval &nbsp; <b>l</b> mic &nbsp; <b>h</b> hide
+  <b>q</b>/<b>e</b> = LB/RB section &nbsp; <b>m</b> = ☰ Home<br>
+  <b>← → ↑ ↓</b> focus &nbsp; <b>Enter</b> Ⓐ &nbsp; <b>b</b> Ⓑ back<br>
+  <b>y</b> Ⓨ radial &nbsp; <b>p</b> approval &nbsp; <b>l</b> mic &nbsp; <b>h</b> hide
 </div>
 
 <script>
@@ -380,7 +500,7 @@ const fit=()=>{const s=Math.min(innerWidth/1920,innerHeight/1080),el=document.ge
 addEventListener('resize',fit);fit();
 const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
 
-const SECTIONS=['agents','slack','github','browser'];
+const SECTIONS=['home','agents','slack','github','browser'];
 const AGENTS=[
  {pill:'NEEDS YOU',cls:'p-need',repo:'web-app',title:'Custom Next.js error pages PR review',
   doing:'wants to run <b>npm test --workspace apps/web</b>',
@@ -388,7 +508,7 @@ const AGENTS=[
   aside:'running 4m 12s<br>18k tokens',tint:'rgba(255,176,32,.16)'},
  {pill:'RUNNING',cls:'p-run',repo:'web-app',title:'Branch rename to noah/backfill-c-curation',
   doing:'<span class="spin"></span> editing migration files',
-  said:'Renaming the branch touches 14 migration files — I\'ll update the references and re-run the generator.',
+  said:'Renaming the branch touches 14 migration files — I will update the references and re-run the generator.',
   aside:'running 11m 03s<br>42k tokens',tint:'rgba(55,211,160,.13)'},
  {pill:'RUNNING',cls:'p-run',repo:'infra',title:'Grafana chart pod deployments',
   doing:'<span class="spin"></span> reading dashboards',
@@ -406,7 +526,42 @@ const AGENTS=[
   doing:'hold <b>RT</b> and describe what you want',said:'',aside:'',tint:'rgba(91,157,255,.10)'},
 ];
 
-let sec=0, idx=0, inChat=false, rowIdx={};
+/* Ⓨ radial. Each sector CYCLES on Ⓐ rather than opening a submenu —
+   one flick per change, no nesting. That is why model/reasoning live
+   here instead of eating a dedicated button. */
+const WHEEL=[
+ {n:'Model',      vals:['Opus 4.8','Sonnet 5','Haiku 4.5'], i:0},
+ {n:'Reasoning',  vals:['high','medium','low'], i:0},
+ {n:'Voice speed',vals:['1.4×','1.7×','1.0×','1.2×'], i:0},
+ {n:'Permission', vals:['default','accept edits','plan'], i:0},
+ {n:'New session',vals:['—'], i:0},
+ {n:'Re-run last',vals:['—'], i:0},
+ {n:'Magnify',    vals:['last block'], i:0},
+ {n:'Open in',    vals:['Chrome'], i:0},
+];
+let wIdx=0;
+(function buildWheel(){
+  const w=$('#wheel'), R=272;
+  WHEEL.forEach((o,i)=>{
+    const a=(-90+i*45)*Math.PI/180;
+    const el=document.createElement('div');
+    el.className='wopt'; el.dataset.i=i;
+    el.style.transform=`translate(${Math.cos(a)*R}px, ${Math.sin(a)*R}px)`;
+    el.innerHTML=`<div class="n">${o.n}</div><div class="v">${o.vals[o.i]}</div>`;
+    w.appendChild(el);
+  });
+})();
+function paintWheel(){
+  $$('.wopt').forEach((el,i)=>{
+    el.classList.toggle('focused',i===wIdx);
+    el.querySelector('.v').textContent=WHEEL[i].vals[WHEEL[i].i];
+  });
+  $('#wt').textContent=WHEEL[wIdx].n.toUpperCase();
+  $('#wv').textContent=WHEEL[wIdx].vals[WHEEL[wIdx].i];
+}
+paintWheel();
+
+let sec=0, idx=0, inChat=false, rowIdx={}, radial=false;
 const cards=$$('#track .card');
 
 function hero(){
@@ -420,41 +575,58 @@ function hero(){
 }
 function view(id){ $$('.view').forEach(v=>v.classList.add('hide'));
   const el=$('#v-'+id); el.classList.remove('hide'); el.style.display='flex'; }
+function items(name){
+  return name==='home' ? $$('#v-home .att') : $$('#v-'+name+' .row');
+}
 function paint(){
   const name=SECTIONS[sec];
   $$('.tab').forEach(t=>t.classList.toggle('active',t.dataset.s===name));
+  $('#radial').classList.toggle('on',radial);
   if(inChat){ view('chat'); return; }
   view(name);
-  if(name==='agents'){ cards.forEach((c,i)=>c.classList.toggle('focused',i===idx)); hero();
-    const shift=Math.max(0,Math.min(idx-1,cards.length-4))*(336+22);
-    $('#track').style.transform=`translateX(${-shift}px)`;
+  if(name==='agents'){
+    cards.forEach((c,i)=>c.classList.toggle('focused',i===idx)); hero();
+    $('#track').style.transform=`translateX(${-Math.max(0,Math.min(idx-1,cards.length-4))*(336+22)}px)`;
   } else {
-    const rows=$$('#v-'+name+' .row'); if(rowIdx[name]===undefined)rowIdx[name]=0;
-    rows.forEach((r,i)=>r.classList.toggle('focused',i===rowIdx[name]));
-    $('#tv').style.setProperty('--tint','rgba(91,157,255,.07)');
+    const list=items(name); if(rowIdx[name]===undefined)rowIdx[name]=0;
+    list.forEach((r,i)=>r.classList.toggle('focused',i===rowIdx[name]));
+    $('#tv').style.setProperty('--tint',
+      name==='home'?'rgba(255,176,32,.13)':'rgba(91,157,255,.07)');
   }
 }
 paint();
 
 addEventListener('keydown',e=>{
   const k=e.key;
-  // LB / RB — the only way to change section. Works from anywhere, incl. inside a chat.
+
+  // Ⓨ radial owns all input while open.
+  if(radial){
+    if(k==='ArrowRight') wIdx=(wIdx+1)%WHEEL.length;
+    if(k==='ArrowLeft')  wIdx=(wIdx+WHEEL.length-1)%WHEEL.length;
+    if(k==='Enter'){ const o=WHEEL[wIdx]; o.i=(o.i+1)%o.vals.length; }
+    if(k==='y'||k==='b'||k==='Escape') radial=false;
+    paintWheel(); return paint();
+  }
+  if(k==='y'){ radial=true; return paint(); }
+
+  // LB / RB — the only way to change section, works from anywhere.
   if(k==='q'||k==='e'){ sec=(sec+(k==='e'?1:SECTIONS.length-1))%SECTIONS.length;
     inChat=false; $('#scrim').classList.remove('on'); return paint(); }
   if(k==='m'){ sec=0; inChat=false; $('#scrim').classList.remove('on'); return paint(); }
   if(k==='b'){ if($('#scrim').classList.contains('on')) $('#scrim').classList.remove('on');
     else inChat=false; return paint(); }
-  if(k==='Enter'){ if(SECTIONS[sec]==='agents'&&!inChat&&idx<5){ inChat=true; return paint(); } }
-  if(k==='p'){ sec=0; inChat=true; paint(); $('#scrim').classList.toggle('on'); return; }
+  if(k==='Enter'&&SECTIONS[sec]==='agents'&&!inChat&&idx<5){ inChat=true; return paint(); }
+  if(k==='p'){ sec=1; inChat=true; paint(); return $('#scrim').classList.toggle('on'); }
 
-  if(inChat) { if(k==='l'){const m=$('#micbar');m.classList.toggle('live');
-      m.querySelector('.label').textContent=m.classList.contains('live')?'LISTENING':'HOLD LT TO TALK';} return; }
+  if(inChat){ if(k==='l'){ const m=$('#micbar'); m.classList.toggle('live');
+      m.querySelector('.label').textContent=
+        m.classList.contains('live')?'LISTENING':'HOLD LT TO TALK'; } return; }
 
   const name=SECTIONS[sec];
   if(name==='agents'&&(k==='ArrowRight'||k==='ArrowLeft')){
     idx=Math.max(0,Math.min(idx+(k==='ArrowRight'?1:-1),cards.length-1)); paint(); }
   if(name!=='agents'&&(k==='ArrowDown'||k==='ArrowUp')){
-    const n=$$('#v-'+name+' .row').length;
+    const n=items(name).length;
     rowIdx[name]=Math.max(0,Math.min((rowIdx[name]??0)+(k==='ArrowDown'?1:-1),n-1)); paint(); }
   if(k==='h') $('#sim').classList.toggle('hide');
 });
