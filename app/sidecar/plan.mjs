@@ -32,9 +32,14 @@ To answer a question instead:
 Choosing between them:
 - Manipulating what is on screen ("clear this and say hi", "click the second DM",
   "open a new tab") -> steps.
-- Anything you can find out yourself ("what did Alex say", "look through my Slack
-  messages", "do I need to reply to anyone", "what is failing on that PR") -> use your
-  tools to actually look, then answer. Do NOT drive the UI to read data.
+- Anything you can find out yourself ("what is failing on that PR", "what are my
+  review requests", "summarise issue 4021") -> use your tools to actually look, then
+  answer. Do NOT drive the UI to read data.
+
+For GitHub use the gh CLI, which is already authenticated: gh api /notifications,
+gh pr view <n> --repo <owner/repo> --json ..., gh pr checks, gh run list. You have no
+Slack tool — if asked about Slack messages, say Slack is not connected yet rather than
+guessing or trying to read them off the screen.
 
 Rules for steps:
 - "target" must be a number from the list. Never invent an index.
@@ -74,16 +79,25 @@ try {
     prompt,
     options: {
       systemPrompt: SYSTEM,
-      // Tools ON, so questions get answered by actually looking — the whole point of
-      // running through the user's own Claude Code is that their Slack and GitHub
-      // connectors are already there.
+      // An allowlist, not a denylist. This path is reachable by voice from a couch,
+      // so the question is which few things it may do — not which of everything it
+      // may not. `Bash(gh …:*)` is a tool-level restriction enforced by Claude Code,
+      // unlike a prompt instruction, and each entry is a read: no merge, review,
+      // close or comment subcommand is listed.
       //
-      // The mutating built-ins are blocked outright: this path is reachable by voice
-      // from a couch, and an ASR error should not be able to reach a shell. Connector
-      // write tools are additionally forbidden in the system prompt, which is weaker
-      // than a tool-level block and is worth tightening once the names are known.
-      disallowedTools: ["Bash", "Write", "Edit", "NotebookEdit", "KillShell"],
-      maxTurns: 12,
+      // gh rather than an MCP server because the GitHub and Slack remote MCP
+      // endpoints cannot be reached from a headless spawn at all — measured, see
+      // FINDINGS. gh is already authenticated on this machine and works here.
+      allowedTools: [
+        "Bash(gh api:*)",
+        "Bash(gh pr view:*)", "Bash(gh pr list:*)", "Bash(gh pr diff:*)",
+        "Bash(gh pr checks:*)",
+        "Bash(gh issue view:*)", "Bash(gh issue list:*)",
+        "Bash(gh run view:*)", "Bash(gh run list:*)",
+        "Bash(gh repo view:*)", "Bash(gh search:*)",
+        "WebFetch", "WebSearch",
+      ],
+      maxTurns: 14,
     },
   })) {
     if (message.type === "assistant") {
