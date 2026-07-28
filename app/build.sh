@@ -37,7 +37,7 @@ cp "$BIN" "$APP/Contents/MacOS/ModernCodeware"
 # Sidecar. node_modules is symlinked rather than copied — it is ~100 packages
 # and this rebuilds on every change.
 mkdir -p "$APP/Contents/Resources/sidecar"
-cp sidecar/sessions.mjs sidecar/package.json "$APP/Contents/Resources/sidecar/"
+cp sidecar/*.mjs sidecar/package.json "$APP/Contents/Resources/sidecar/"
 ln -sfn "$(pwd)/sidecar/node_modules" "$APP/Contents/Resources/sidecar/node_modules"
 
 # Brand icons. Missing ones fall through to SF Symbol placeholders — report

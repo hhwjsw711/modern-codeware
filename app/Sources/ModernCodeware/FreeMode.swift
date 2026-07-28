@@ -380,7 +380,7 @@ final class FreeMode {
     /// ⌘V to whatever holds keyboard focus. Deliberately not aimed at `focused` —
     /// the ring tracks what the *pad* has selected, which is not necessarily what has
     /// the caret, and typing into the wrong field is worse than doing nothing.
-    private func postPaste() {
+    func postPaste() {
         let source = CGEventSource(stateID: .combinedSessionState)
         let v: CGKeyCode = 9   // 'v'
         let down = CGEvent(keyboardEventSource: source, virtualKey: v, keyDown: true)
@@ -402,6 +402,105 @@ final class FreeMode {
             .post(tap: .cghidEventTap)
         Diag.log("freemode: escape")
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.refresh() }
+    }
+
+    // MARK: Agent plans
+
+    /// Targets as they were when the plan was built. Steps index into this, never into
+    /// the live list — the tree is re-walked every 1.5s and reorders, so a live index
+    /// would point somewhere else by the time the step ran.
+    private(set) var planSnapshot: [Target] = []
+    /// The step the plan is waiting on Ⓐ for, and everything after it.
+    private(set) var pendingPlan: (plan: AgentPlan, from: Int)?
+
+    /// Freeze the current targets for planning. Polling stops so the snapshot the model
+    /// reasons about is the one the steps run against.
+    func beginPlanning() -> [Target] {
+        planSnapshot = targets
+        stopPolling()
+        return planSnapshot
+    }
+
+    func cancelPlan() {
+        pendingPlan = nil
+        planSnapshot = []
+        Diag.log("agent: plan cancelled")
+        if active { startPolling() }
+    }
+
+    /// Runs steps until one needs confirmation, then stops and holds the rest.
+    /// Returns the step it is waiting on, or nil when the plan finished.
+    @discardableResult
+    func runPlan(_ plan: AgentPlan, from start: Int = 0) -> PlanStep? {
+        for index in start..<plan.steps.count {
+            let step = plan.steps[index]
+            if step.needsConfirmation(against: planSnapshot) {
+                pendingPlan = (plan, index)
+                Diag.log("agent: holding at step \(index) — \(step.describe(against: planSnapshot))")
+                return step
+            }
+            Diag.log("agent: \(step.describe(against: planSnapshot))")
+            apply(step)
+        }
+        pendingPlan = nil
+        planSnapshot = []
+        Diag.log("agent: plan complete")
+        if active { startPolling() }
+        return nil
+    }
+
+    /// Ⓐ on a held step: run it, then continue until the next one that needs asking.
+    @discardableResult
+    func confirmPendingStep() -> PlanStep? {
+        guard let held = pendingPlan else { return nil }
+        Diag.log("agent: confirmed \(held.plan.steps[held.from].describe(against: planSnapshot))")
+        apply(held.plan.steps[held.from])
+        pendingPlan = nil
+        return runPlan(held.plan, from: held.from + 1)
+    }
+
+    private func apply(_ step: PlanStep) {
+        switch step {
+        case .click(let i):
+            guard planSnapshot.indices.contains(i) else {
+                Diag.log("agent: step referenced target \(i) of \(planSnapshot.count) — skipped")
+                return
+            }
+            click(planSnapshot[i].frame)
+        case .selectAll:
+            postKey(0, flags: .maskCommand)          // ⌘A
+        case .clear:
+            postKey(0, flags: .maskCommand)
+            postKey(51)                              // delete
+        case .type(let text):
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+            postPaste()
+        case .key(let name):
+            guard let code = Self.keyCodes[name.lowercased()] else {
+                Diag.log("agent: unknown key '\(name)' — skipped")
+                return
+            }
+            postKey(code)
+        }
+        // Apps need a beat to react before the next step lands on a redrawn view.
+        Thread.sleep(forTimeInterval: 0.12)
+    }
+
+    private static let keyCodes: [String: CGKeyCode] = [
+        "enter": 36, "return": 36, "tab": 48, "escape": 53, "esc": 53,
+        "delete": 51, "backspace": 51, "space": 49, "up": 126, "down": 125,
+        "left": 123, "right": 124,
+    ]
+
+    private func postKey(_ code: CGKeyCode, flags: CGEventFlags = []) {
+        let source = CGEventSource(stateID: .combinedSessionState)
+        let down = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: true)
+        let up = CGEvent(keyboardEventSource: source, virtualKey: code, keyDown: false)
+        down?.flags = flags
+        up?.flags = flags
+        down?.post(tap: .cghidEventTap)
+        up?.post(tap: .cghidEventTap)
     }
 
     func activate(bundleID: String) {

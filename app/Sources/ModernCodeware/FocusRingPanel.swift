@@ -36,14 +36,14 @@ final class FocusRingPanel {
     func hide() { panel?.orderOut(nil) }
 
     func update(target: FreeMode.Target?, appName: String, targetCount: Int,
-                trusted: Bool, voice: VoiceOverlayState?) {
+                trusted: Bool, voice: VoiceOverlayState?, agentNote: String?) {
         let desktop = Self.desktop
         panel?.setFrame(desktop, display: false)
         host.rootView = AnyView(
             FreeModeOverlay(target: target, appName: appName,
                             targetCount: targetCount, trusted: trusted,
                             desktop: desktop, primaryMaxY: Self.primaryMaxY,
-                            voice: voice)
+                            voice: voice, agentNote: agentNote)
         )
     }
 
@@ -81,6 +81,8 @@ private struct FreeModeOverlay: View {
     let desktop: CGRect
     let primaryMaxY: CGFloat
     let voice: VoiceOverlayState?
+    /// What the agent is doing or holding on, if anything.
+    let agentNote: String?
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -168,6 +170,18 @@ private struct FreeModeOverlay: View {
                 }
                 .padding(.horizontal, 14).padding(.vertical, 7)
                 .background(.black.opacity(0.72), in: .capsule)
+                .foregroundStyle(.white)
+                .fixedSize()
+            }
+
+            if let agentNote {
+                HStack(spacing: 9) {
+                    Image(systemName: "sparkles").optical(13).foregroundStyle(.purple)
+                    Text(agentNote).optical(14, .medium)
+                }
+                .padding(.horizontal, 16).padding(.vertical, 10)
+                .background(.black.opacity(0.85), in: .capsule)
+                .overlay { Capsule().stroke(.purple.opacity(0.55), lineWidth: 1) }
                 .foregroundStyle(.white)
                 .fixedSize()
             }

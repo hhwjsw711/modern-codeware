@@ -18,6 +18,7 @@ struct ModernCodewareApp: App {
                 .onChange(of: model.free.targets.count) { _, _ in pushRing() }
                 .onChange(of: model.free.trusted) { _, _ in pushRing() }
                 .onChange(of: model.free.dismissed) { _, _ in pushRing() }
+                .onChange(of: model.agentNote) { _, _ in pushRing() }
                 .onChange(of: model.voiceMode) { _, _ in pushRing() }
                 .onChange(of: voice.liveText) { _, _ in pushRing() }
                 .onChange(of: voice.asrState) { _, _ in pushRing() }
@@ -63,7 +64,8 @@ struct ModernCodewareApp: App {
                                              transcript: voice.liveText,
                                              transcribing: voice.asrState == .transcribing,
                                              confirmTitle: model.confirmTitle,
-                                             dismissTitle: model.dismissTitle))
+                                             dismissTitle: model.dismissTitle),
+                    agentNote: model.agentNote)
     }
 
     private func wirePad() {

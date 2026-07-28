@@ -246,6 +246,24 @@ final class AppModel {
         // rule a decision card follows. Without this, free mode swallowed Ⓐ/Ⓑ and
         // sent them to the AX target instead, so the Copy/Clear captions on screen
         // were describing something that could not happen.
+        // A held plan step outranks everything: it is a question already on screen, and
+        // the whole point of holding was that nothing else happens until it is answered.
+        if let held = free.pendingPlan {
+            switch intent {
+            case .select:
+                if let next = free.confirmPendingStep() {
+                    agentNote = "\(held.plan.note) — Ⓐ to \(next.describe(against: free.planSnapshot))"
+                } else {
+                    agentNote = nil
+                }
+                return true
+            case .back:
+                free.cancelPlan()
+                agentNote = nil
+                return true
+            default: return true   // no wandering off mid-plan
+            }
+        }
         if transcriptActionable {
             switch intent {
             case .select: confirmTranscript(); return true
@@ -269,6 +287,61 @@ final class AppModel {
         return true
     }
 
+    // MARK: Agent plans
+
+    /// What the agent is doing or waiting on, shown in free mode. A plan you cannot
+    /// read is a plan you cannot meaningfully confirm.
+    var agentNote: String?
+
+    private struct PlanRequest: Encodable {
+        struct Target: Encodable { let i: Int; let role: String; let label: String }
+        let app: String
+        let utterance: String
+        let targets: [Target]
+    }
+
+    /// Compound intent aimed at the screen: "clear this and say hi, then send".
+    ///
+    /// Only reached when the deterministic matcher and the on-device router both
+    /// declined, so the fast paths keep their latency and this pays the round trip
+    /// only when it is actually a compound instruction — the rule from the README.
+    func planWithAgent(_ utterance: String) {
+        guard free.active else { return }
+        let snapshot = free.beginPlanning()
+        guard !snapshot.isEmpty else { agentNote = "no targets to work with"; return }
+        agentNote = "Planning…"
+
+        // Labelled targets only, and capped: the list is the bulk of the prompt, and an
+        // unlabelled element is one the model cannot refer to or reason about anyway.
+        let listed = snapshot.enumerated()
+            .filter { !$0.element.label.isEmpty }
+            .prefix(120)
+            .map { PlanRequest.Target(i: $0.offset, role: $0.element.role, label: $0.element.label) }
+
+        Task {
+            do {
+                let payload = try JSONEncoder().encode(
+                    PlanRequest(app: free.appName, utterance: utterance, targets: Array(listed)))
+                guard let script = Bundle.main.resourceURL?.appending(path: "sidecar/plan.mjs") else {
+                    agentNote = "plan sidecar missing from bundle"; free.cancelPlan(); return
+                }
+                let data = try await Self.run(script: script, stdin: payload)
+                let plan = try JSONDecoder().decode(AgentPlan.self, from: data)
+                guard !plan.steps.isEmpty else {
+                    agentNote = plan.note; free.cancelPlan(); return
+                }
+                if let held = free.runPlan(plan) {
+                    agentNote = "\(plan.note) — Ⓐ to \(held.describe(against: free.planSnapshot))"
+                } else {
+                    agentNote = plan.note
+                }
+            } catch {
+                agentNote = error.localizedDescription
+                free.cancelPlan()
+            }
+        }
+    }
+
     func handleTranscript(_ text: String, wasCommand: Bool) {
         // Dictation waits for Ⓐ — including in free mode, which used to insert
         // straight into the other app. That broke D10 in the one place it matters
@@ -279,7 +352,14 @@ final class AppModel {
         Task {
             let action = await router.classify(text)
             self.routing = false
-            guard let action else { return }
+            guard let action else {
+                // Neither the matcher nor the on-device router recognised it. In free
+                // mode that is the signal it was a compound instruction about the
+                // screen, which is exactly what the agent is for.
+                if self.free.active { self.planWithAgent(text) }
+                self.voice?.liveText = ""
+                return
+            }
             self.perform(action)
             // A routed command is consumed; only drafts linger for confirmation.
             if action != .agentPrompt { self.voice?.liveText = "" }
@@ -449,7 +529,7 @@ final class AppModel {
         return line
     }()
 
-    private static func run(script: URL) async throws -> Data {
+    private static func run(script: URL, stdin: Data? = nil) async throws -> Data {
         guard let node = nodePath else {
             throw NSError(domain: "sidecar", code: 2, userInfo: [
                 NSLocalizedDescriptionKey:
@@ -463,6 +543,8 @@ final class AppModel {
             p.currentDirectoryURL = script.deletingLastPathComponent()
             let out = Pipe(), err = Pipe()
             p.standardOutput = out; p.standardError = err
+            let input = Pipe()
+            if stdin != nil { p.standardInput = input }
             p.terminationHandler = { proc in
                 let d = out.fileHandleForReading.readDataToEndOfFile()
                 if proc.terminationStatus == 0, !d.isEmpty {
@@ -474,7 +556,14 @@ final class AppModel {
                         userInfo: [NSLocalizedDescriptionKey: e.isEmpty ? "sidecar failed" : e]))
                 }
             }
-            do { try p.run() } catch { cont.resume(throwing: error) }
+            do {
+                try p.run()
+                // After run, or the child has no reader yet and a large payload blocks.
+                if let stdin {
+                    input.fileHandleForWriting.write(stdin)
+                    try? input.fileHandleForWriting.close()
+                }
+            } catch { cont.resume(throwing: error) }
         }
     }
 }
