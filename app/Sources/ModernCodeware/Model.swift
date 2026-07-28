@@ -27,6 +27,14 @@ struct Session: Identifiable, Decodable, Hashable {
     }
 }
 
+/// Sessions grouped by repo. Codex groups its sidebar by project and it is the
+/// right unit here too — you think in repos, not in a flat recency list.
+struct ProjectGroup: Identifiable, Hashable {
+    let project: String
+    let sessions: [Session]
+    var id: String { project }
+}
+
 enum Section: String, CaseIterable, Identifiable {
     case home, agents, slack, github, browser
     var id: String { rawValue }
@@ -36,11 +44,28 @@ enum Section: String, CaseIterable, Identifiable {
         case .github: "GitHub"; case .browser: "Browser"
         }
     }
+    /// SF Symbol shown until a real brand mark is dropped into `icons/`.
+    /// Apple ships console logos (`logo.xbox`) but not third-party trademarks,
+    /// so GitHub / Slack / Chrome / Claude need supplied assets.
     var symbol: String {
         switch self {
-        case .home: "house"; case .agents: "square.stack.3d.up"
+        case .home: "house"
+        case .agents: "sparkles"
         case .slack: "bubble.left.and.bubble.right"
-        case .github: "arrow.triangle.branch"; case .browser: "globe"
+        case .github: "arrow.triangle.branch"
+        case .browser: "globe"
+        }
+    }
+
+    /// Filename in `icons/` (PDF preferred — vector and template-tintable).
+    /// nil means this section is meant to use the system symbol permanently.
+    var brandAsset: String? {
+        switch self {
+        case .home: nil
+        case .agents: "claude.pdf"
+        case .slack: "slack.pdf"
+        case .github: "github.pdf"
+        case .browser: "chrome.pdf"
         }
     }
     var badge: Int? {
@@ -52,16 +77,45 @@ enum Section: String, CaseIterable, Identifiable {
 @MainActor
 final class AppModel {
     var sessions: [Session] = []
-    var focused = 0
+    var groups: [ProjectGroup] = []
+    var groupIndex = 0
+    var itemIndex = 0
     var section: Section = .agents
     var loadError: String?
     var padConnected = false
 
-    var current: Session? { sessions.indices.contains(focused) ? sessions[focused] : nil }
+    var current: Session? {
+        guard groups.indices.contains(groupIndex) else { return nil }
+        let items = groups[groupIndex].sessions
+        return items.indices.contains(itemIndex) ? items[itemIndex] : nil
+    }
 
-    func move(_ delta: Int) {
-        guard !sessions.isEmpty else { return }
-        focused = min(max(focused + delta, 0), sessions.count - 1)
+    var focusedGroup: ProjectGroup? {
+        groups.indices.contains(groupIndex) ? groups[groupIndex] : nil
+    }
+
+    /// Left/right within a repo shelf.
+    func moveItem(_ delta: Int) {
+        guard let g = focusedGroup, !g.sessions.isEmpty else { return }
+        itemIndex = min(max(itemIndex + delta, 0), g.sessions.count - 1)
+    }
+
+    /// Up/down between repo shelves. Clamps the column so a short shelf does
+    /// not leave focus pointing past its end.
+    func moveGroup(_ delta: Int) {
+        guard !groups.isEmpty else { return }
+        groupIndex = min(max(groupIndex + delta, 0), groups.count - 1)
+        itemIndex = min(itemIndex, max(groups[groupIndex].sessions.count - 1, 0))
+    }
+
+    private func regroup() {
+        groups = Dictionary(grouping: sessions, by: \.project)
+            .map { ProjectGroup(project: $0.key,
+                                sessions: $0.value.sorted { $0.lastModified > $1.lastModified }) }
+            // Most recently active repo first, so the shelf you want is on top.
+            .sorted { ($0.sessions.first?.lastModified ?? 0) > ($1.sessions.first?.lastModified ?? 0) }
+        groupIndex = 0
+        itemIndex = 0
     }
 
     func cycleSection(_ delta: Int) {
@@ -80,6 +134,7 @@ final class AppModel {
         do {
             let data = try await Self.run(script: script)
             sessions = try JSONDecoder().decode([Session].self, from: data)
+            regroup()
             loadError = sessions.isEmpty ? "no sessions found" : nil
         } catch {
             loadError = error.localizedDescription

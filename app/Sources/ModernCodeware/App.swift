@@ -33,8 +33,10 @@ struct ModernCodewareApp: App {
             onIntent: { intent in
                 MainActor.assumeIsolated {
                 switch intent {
-                case .left:  model.move(-1)
-                case .right: model.move(1)
+                case .left:  model.moveItem(-1)
+                case .right: model.moveItem(1)
+                case .up:    model.moveGroup(-1)
+                case .down:  model.moveGroup(1)
                 case .sectionPrev: model.cycleSection(-1)
                 case .sectionNext: model.cycleSection(1)
                 case .menu:  model.section = .home

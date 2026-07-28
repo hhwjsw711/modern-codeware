@@ -109,7 +109,7 @@ private struct TopBar: View {
                 Spacer()
 
                 if model.padConnected {
-                    Label("controller", systemImage: "gamecontroller.fill")
+                    Label("controller", systemImage: "logo.xbox")
                         .font(.system(size: 14, weight: .medium))
                         .foregroundStyle(.green)
                 }
@@ -129,8 +129,8 @@ private struct SectionTab: View {
 
     var body: some View {
         HStack(spacing: 8) {
-            Image(systemName: section.symbol)
-                .font(.system(size: 15, weight: .semibold))
+            SectionIcon(section: section)
+                .frame(width: 17, height: 17)
             Text(section.label).font(.system(size: 17, weight: active ? .semibold : .regular))
             if let b = section.badge {
                 Text("\(b)")
@@ -151,6 +151,32 @@ private struct SectionTab: View {
                             .padding(.horizontal, 6)
                     }
             }
+        }
+    }
+}
+
+/// Renders the supplied brand mark when present, else the system symbol.
+/// Deliberately not silent: `build.sh` prints which assets are missing, so a
+/// blank brand is a build-time fact you can see rather than a runtime surprise.
+struct SectionIcon: View {
+    let section: Section
+
+    private var assetURL: URL? {
+        guard let name = section.brandAsset,
+              let base = Bundle.main.resourceURL?.appending(path: "icons/\(name)"),
+              FileManager.default.fileExists(atPath: base.path) else { return nil }
+        return base
+    }
+
+    var body: some View {
+        if let url = assetURL, let img = NSImage(contentsOf: url) {
+            Image(nsImage: img)
+                .renderingMode(.template)
+                .resizable()
+                .scaledToFit()
+        } else {
+            Image(systemName: section.symbol)
+                .font(.system(size: 15, weight: .semibold))
         }
     }
 }
@@ -220,44 +246,122 @@ private struct AgentsPage: View {
             } else if model.sessions.isEmpty {
                 ProgressView("Reading sessions…").frame(maxHeight: .infinity)
             } else {
-                Hero(session: model.current)
-                    .frame(maxHeight: .infinity)
-                Carousel(model: model)
-                    .frame(height: 232)
+                Hero(session: model.current, group: model.focusedGroup)
+                    .frame(height: 178)
+                Shelves(model: model)
             }
         }
         .frame(maxHeight: .infinity)
-        .padding(.top, 22)
+        .padding(.top, 18)
+    }
+}
+
+/// One shelf per repo. Up/down changes repo, left/right moves within it —
+/// the same spatial model every TV interface uses, and it means ↑↓ finally
+/// do something on this screen.
+private struct Shelves: View {
+    let model: AppModel
+
+    var body: some View {
+        ScrollViewReader { outer in
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: 20) {
+                    ForEach(Array(model.groups.enumerated()), id: \.element.id) { gi, group in
+                        Shelf(group: group,
+                              groupIndex: gi,
+                              activeGroup: model.groupIndex,
+                              activeItem: model.itemIndex)
+                            .id(group.id)
+                    }
+                }
+                .padding(.vertical, 6)
+            }
+            .scrollIndicators(.never)
+            .scrollClipDisabled()
+            .onChange(of: model.groupIndex) { _, gi in
+                guard model.groups.indices.contains(gi) else { return }
+                withAnimation(.snappy(duration: 0.3)) {
+                    outer.scrollTo(model.groups[gi].id, anchor: .center)
+                }
+            }
+        }
+    }
+}
+
+private struct Shelf: View {
+    let group: ProjectGroup
+    let groupIndex: Int
+    let activeGroup: Int
+    let activeItem: Int
+
+    private var isActive: Bool { groupIndex == activeGroup }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 8) {
+                Image(systemName: "folder")
+                    .font(.system(size: 13, weight: .semibold))
+                Text(group.project)
+                    .font(.system(size: 17, weight: .semibold))
+                Text("\(group.sessions.count)")
+                    .font(.system(size: 13, weight: .medium))
+                    .foregroundStyle(.tertiary)
+            }
+            .foregroundStyle(isActive ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+            .padding(.leading, 12)
+
+            ScrollViewReader { inner in
+                ScrollView(.horizontal) {
+                    HStack(spacing: 14) {
+                        ForEach(Array(group.sessions.enumerated()), id: \.element.id) { i, s in
+                            SessionCard(session: s, focused: isActive && i == activeItem)
+                                .id(s.id)
+                        }
+                    }
+                    .padding(.horizontal, 12)
+                    .padding(.vertical, 10)
+                }
+                .scrollIndicators(.never)
+                .scrollClipDisabled()
+                .onChange(of: activeItem) { _, i in
+                    guard isActive, group.sessions.indices.contains(i) else { return }
+                    withAnimation(.snappy(duration: 0.3)) {
+                        inner.scrollTo(group.sessions[i].id, anchor: .center)
+                    }
+                }
+            }
+        }
+        .opacity(isActive ? 1 : 0.62)
+        .animation(.easeInOut(duration: 0.2), value: isActive)
     }
 }
 
 private struct Hero: View {
     let session: Session?
+    let group: ProjectGroup?
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
             if let s = session {
                 HStack(spacing: 12) {
                     StatePill(recent: s.isRecent)
-                    Text(s.project).font(.system(size: 15)).foregroundStyle(.secondary)
+                    Label(s.project, systemImage: "folder")
+                        .font(.system(size: 14)).foregroundStyle(.secondary)
+                    if let g = group, g.sessions.count > 1 {
+                        Text("· \(g.sessions.count) sessions")
+                            .font(.system(size: 14)).foregroundStyle(.tertiary)
+                    }
+                    Spacer()
+                    Text(s.relative).font(.system(size: 14)).foregroundStyle(.tertiary)
                 }
                 Text(s.title)
-                    .font(.system(size: 34, weight: .semibold))
+                    .font(.system(size: 30, weight: .semibold))
                     .lineLimit(2).minimumScaleFactor(0.7)
-                Spacer(minLength: 8)
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("LAST TOUCHED").font(.system(size: 11, weight: .bold))
-                        .tracking(1.6).foregroundStyle(.tertiary)
-                    Text(s.relative).font(.system(size: 17)).foregroundStyle(.secondary)
-                }
-                .padding(.leading, 14)
-                .overlay(alignment: .leading) {
-                    Capsule().fill(.tint).frame(width: 3)
-                }
+                Spacer(minLength: 0)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(32)
+        .padding(26)
         .background(.background.secondary, in: .rect(cornerRadius: 22))
         .overlay {
             RoundedRectangle(cornerRadius: 22).stroke(.separator, lineWidth: 1)
@@ -273,32 +377,6 @@ private struct StatePill: View {
             .foregroundStyle(recent ? .green : .secondary)
             .padding(.horizontal, 11).padding(.vertical, 5)
             .background((recent ? Color.green : .secondary).opacity(0.16), in: .capsule)
-    }
-}
-
-private struct Carousel: View {
-    let model: AppModel
-
-    var body: some View {
-        ScrollViewReader { proxy in
-            ScrollView(.horizontal) {
-                HStack(spacing: 16) {
-                    ForEach(Array(model.sessions.enumerated()), id: \.element.id) { i, s in
-                        SessionCard(session: s, focused: i == model.focused).id(s.id)
-                    }
-                }
-                .padding(.horizontal, 10)
-                .padding(.vertical, 14)
-            }
-            .scrollIndicators(.never)
-            .scrollClipDisabled()
-            .onChange(of: model.focused) { _, i in
-                guard model.sessions.indices.contains(i) else { return }
-                withAnimation(.snappy(duration: 0.3)) {
-                    proxy.scrollTo(model.sessions[i].id, anchor: .center)
-                }
-            }
-        }
     }
 }
 
@@ -321,7 +399,7 @@ private struct SessionCard: View {
             .font(.system(size: 12)).foregroundStyle(.tertiary)
         }
         .padding(18)
-        .frame(width: 218, height: 150, alignment: .topLeading)
+        .frame(width: 206, height: 132, alignment: .topLeading)
         .background(.background.secondary, in: .rect(cornerRadius: 18))
         .overlay {
             RoundedRectangle(cornerRadius: 18)

@@ -38,5 +38,14 @@ mkdir -p "$APP/Contents/Resources/sidecar"
 cp sidecar/sessions.mjs sidecar/package.json "$APP/Contents/Resources/sidecar/"
 ln -sfn "$(pwd)/sidecar/node_modules" "$APP/Contents/Resources/sidecar/node_modules"
 
+# Brand icons. Missing ones fall through to SF Symbol placeholders — report
+# them so a blank brand is visible at build time rather than discovered later.
+mkdir -p "$APP/Contents/Resources/icons"
+cp icons/*.pdf icons/*.png "$APP/Contents/Resources/icons/" 2>/dev/null || true
+for want in claude slack github chrome; do
+  ls "$APP/Contents/Resources/icons/$want".{pdf,png} >/dev/null 2>&1 \
+    || echo "  icon missing: $want (using SF Symbol placeholder)"
+done
+
 codesign --force --sign - "$APP" 2>/dev/null || echo "(ad-hoc signing skipped)"
 echo "built $APP"
