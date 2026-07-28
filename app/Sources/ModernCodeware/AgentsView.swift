@@ -7,6 +7,11 @@ import AppKit
 //  ordinary fills. Applying glass to content is the one hard rule.
 // ─────────────────────────────────────────────────────────────────
 
+/// TV overscan margin. Applied per-child, not to the root stack: the shelves
+/// need to be full-bleed so a focused card's shadow can spill into the margin
+/// instead of being clipped by the container edge.
+let safeMargin: CGFloat = 48
+
 struct RootView: View {
     let model: AppModel
 
@@ -16,13 +21,19 @@ struct RootView: View {
         ZStack {
             AmbientBackdrop(recent: model.current?.isRecent ?? false)
             VStack(spacing: 0) {
-                TopBar(model: model)
+                TopBar(model: model).padding(.horizontal, safeMargin)
                 AgentsPage(model: model)
-                FooterBar()
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .padding(.horizontal, 48)
             .padding(.vertical, 40)
+
+            // Footer floats above the content so shelves scroll UNDER it and
+            // blur behind the glass, rather than hard-cutting short of it.
+            VStack {
+                Spacer()
+                FooterBar().padding(.horizontal, safeMargin)
+            }
+            .padding(.bottom, 40)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea()
@@ -250,6 +261,7 @@ private struct AgentsPage: View {
             } else {
                 Hero(session: model.current, group: model.focusedGroup)
                     .frame(height: 196)
+                    .padding(.horizontal, safeMargin)
                 Shelves(model: model)
             }
         }
@@ -278,8 +290,9 @@ private struct Shelves: View {
                 }
                 // Bottom inset so the last shelf clears the footer bar.
                 .padding(.top, 4)
-                .padding(.bottom, 36)
             }
+            // Room to scroll the last shelf clear of the floating footer.
+            .contentMargins(.bottom, 108, for: .scrollContent)
             .scrollIndicators(.never)
             // NOT scrollClipDisabled: on the vertical axis that lets shelf
             // content draw over the hero above. Scaled cards are handled by the
@@ -318,7 +331,7 @@ private struct Shelf: View {
                     .foregroundStyle(.tertiary)
             }
             .foregroundStyle(isActive ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
-            .padding(.leading, 12)
+            .padding(.leading, safeMargin + 12)
 
             ScrollViewReader { inner in
                 ScrollView(.horizontal) {
@@ -329,9 +342,10 @@ private struct Shelf: View {
                         }
                     }
                     // Room for the focused card's scale and its shadow.
-                    // Modest now that overflow is allowed — the shadow may spill
-                    // past these bounds and that is fine.
-                    .padding(.horizontal, 20)
+                    // Leading inset includes the safe margin, so the first card's
+                    // shadow has real space to fall into instead of meeting the
+                    // container edge.
+                    .padding(.horizontal, safeMargin)
                     .padding(.top, 14)
                     .padding(.bottom, 20)
                 }
