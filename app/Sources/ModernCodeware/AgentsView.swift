@@ -102,38 +102,62 @@ struct WindowConfigurator: NSViewRepresentable {
 
 private struct TopBar: View {
     let model: AppModel
-    @Namespace private var ns
+    @Namespace private var selection
 
     var body: some View {
-        GlassEffectContainer(spacing: 18) {
-            HStack(spacing: 6) {
-                Image(systemName: "lb.rectangle.roundedbottom")
-                    .optical(20).foregroundStyle(.tertiary)
-                    .padding(.trailing, 2)
+        HStack(spacing: 10) {
+            Image(systemName: "lb.rectangle.roundedbottom")
+                .optical(20).foregroundStyle(.tertiary)
 
-                ForEach(Section.allCases) { s in
-                    SectionTab(section: s, active: s == model.section)
-                        .glassEffectID(s.rawValue, in: ns)
-                }
+            // Labels first; icons only if the labels will not fit. Text was
+            // wrapping per-character because an overflowing HStack compresses
+            // Text rather than dropping content.
+            ViewThatFits(in: .horizontal) {
+                tabs(showLabels: true)
+                tabs(showLabels: false)
+            }
 
-                Image(systemName: "rb.rectangle.roundedbottom")
-                    .optical(20).foregroundStyle(.tertiary)
-                    .padding(.leading, 2)
+            Image(systemName: "rb.rectangle.roundedbottom")
+                .optical(20).foregroundStyle(.tertiary)
 
-                Spacer()
+            Spacer(minLength: 8)
 
-                if model.padConnected {
-                    Label("CONTROLLER", systemImage: "logo.xbox")
-                        .optical(12, .bold)
-                        .tracking(0.8)
-                        .foregroundStyle(.green)
-                }
+            ViewThatFits(in: .horizontal) {
+                trailing(showModel: true)
+                trailing(showModel: false)
+            }
+        }
+        .padding(.horizontal, 14)
+        .padding(.vertical, 10)
+        .chromeSurface(corner: 20)
+        .animation(.focusMove, value: model.section)
+    }
+
+    private func tabs(showLabels: Bool) -> some View {
+        HStack(spacing: 4) {
+            ForEach(Section.allCases) { s in
+                SectionTab(section: s,
+                           active: s == model.section,
+                           showLabel: showLabels,
+                           namespace: selection)
+            }
+        }
+    }
+
+    private func trailing(showModel: Bool) -> some View {
+        HStack(spacing: 14) {
+            if model.padConnected {
+                Label("CONTROLLER", systemImage: "logo.xbox")
+                    .optical(12, .bold)
+                    .foregroundStyle(.green)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
+            if showModel {
                 Text("Opus 4.8 · high")
                     .optical(14).foregroundStyle(.secondary)
+                    .lineLimit(1).fixedSize()
             }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .chromeSurface(corner: 20)
         }
     }
 }
@@ -141,32 +165,47 @@ private struct TopBar: View {
 private struct SectionTab: View {
     let section: Section
     let active: Bool
+    let showLabel: Bool
+    let namespace: Namespace.ID
 
     var body: some View {
         HStack(spacing: 8) {
             SectionIcon(section: section)
                 .frame(width: 17, height: 17)
-            Text(section.label).optical(17, active ? .semibold : .regular)
+            if showLabel {
+                Text(section.label)
+                    .optical(16, active ? .semibold : .regular)
+                    .lineLimit(1)
+                    .fixedSize()
+            }
             if let b = section.badge {
                 Text("\(b)")
                     .optical(12, .bold)
-                    .padding(.horizontal, 7).padding(.vertical, 3)
-                    .background(section == .home ? .orange : Color.secondary.opacity(0.35),
+                    .padding(.horizontal, 6).padding(.vertical, 3)
+                    .background(section == .home ? AnyShapeStyle(.orange)
+                                                 : AnyShapeStyle(.quaternary),
                                 in: .capsule)
-                    .foregroundStyle(section == .home ? .black : .primary)
+                    .foregroundStyle(section == .home ? AnyShapeStyle(.black)
+                                                      : AnyShapeStyle(.secondary))
+                    .fixedSize()
             }
         }
-        .foregroundStyle(active ? .primary : .secondary)
-        .padding(.horizontal, 14).padding(.vertical, 9)
+        .foregroundStyle(active ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+        .padding(.horizontal, 12).padding(.vertical, 8)
         .background {
+            // A neutral capsule that slides between tabs, the way a macOS
+            // segmented control reads. No underline — that is a web pattern —
+            // and no accent colour, so colour stays reserved for things you can
+            // act on. matchedGeometryEffect makes the move continuous and
+            // interruptible rather than a cut.
             if active {
-                RoundedRectangle(cornerRadius: 12).fill(.white.opacity(0.14))
-                    .overlay(alignment: .bottom) {
-                        Rectangle().fill(.tint).frame(height: 2.5)
-                            .padding(.horizontal, 6)
-                    }
+                Capsule()
+                    .fill(.white.opacity(0.14))
+                    .overlay { Capsule().stroke(.white.opacity(0.10), lineWidth: 1) }
+                    .matchedGeometryEffect(id: "selectedTab", in: namespace)
             }
         }
+        .contentShape(.capsule)
     }
 }
 
