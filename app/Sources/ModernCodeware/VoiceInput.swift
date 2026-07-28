@@ -9,7 +9,7 @@ let waveformSampleCount = 96
 
 /// Push-to-talk transcription, entirely on-device.
 ///
-/// Uses `DictationTranscriber` (macOS 26) rather than driving Wispr Flow. Flow
+/// Uses `SpeechTranscriber` (macOS 26) rather than driving Wispr Flow. Flow
 /// worked, but it pastes into whatever field has focus — so reading the text back
 /// would have meant a hidden NSTextField and clipboard timing. Native hands us the
 /// text as a value, streams volatile results so words appear as they are spoken,
@@ -41,7 +41,10 @@ final class VoiceInput {
 
     private var analyzerFormat: AVAudioFormat?
     private var analyzer: SpeechAnalyzer?
-    private var transcriber: DictationTranscriber?
+    private var transcriber: SpeechTranscriber?
+    /// Terms to bias toward. Set from the projects actually on disk plus a
+    /// baseline of domain vocabulary.
+    var vocabulary: [String] = Vocabulary.baseline
     private var feed: AsyncStream<AnalyzerInput>.Continuation?
     private var resultsTask: Task<Void, Never>?
     /// Keyed by segment start so a volatile update replaces its own segment
@@ -75,9 +78,9 @@ final class VoiceInput {
     /// rest — §1 says be vigilant about every latency on the input path.
     func prepare() async {
         let locale = Locale(identifier: "en-US")
-        guard await DictationTranscriber.installedLocales
+        guard await SpeechTranscriber.installedLocales
             .contains(where: { $0.identifier(.bcp47) == "en-US" }) else {
-            engineNote = "en-US dictation model not installed"
+            engineNote = "en-US speech model not installed"
             return
         }
         // Format resolution only. The transcriber itself is built per utterance:
@@ -104,10 +107,16 @@ final class VoiceInput {
 
         let (stream, continuation) = AsyncStream<AnalyzerInput>.makeStream()
         feed = continuation
+        // Bias toward terms this app actually deals in. A general model has no
+        // reason to prefer "media_metadata" over the English words it sounds like.
+        let context = AnalysisContext()
+        context.contextualStrings[.general] = vocabulary
+
         // init(inputSequence:) begins consuming immediately — do NOT also call
         // start(inputSequence:), which is for analyzers built with init(modules:).
         // Doing both gave the stream two consumers and trapped in analyzeSequence.
-        analyzer = SpeechAnalyzer(inputSequence: stream, modules: [t])
+        analyzer = SpeechAnalyzer(inputSequence: stream, modules: [t],
+                                  analysisContext: context)
 
         resultsTask = Task { [weak self] in
             do {
@@ -190,12 +199,15 @@ final class VoiceInput {
 }
 
 extension VoiceInput {
-    nonisolated static func makeTranscriber(locale: Locale) -> DictationTranscriber {
-        DictationTranscriber(locale: locale,
-                             contentHints: [],
-                             transcriptionOptions: [],
-                             reportingOptions: [.volatileResults],
-                             attributeOptions: [])
+    /// `SpeechTranscriber`, not `DictationTranscriber`. The dictation module is
+    /// tuned to reproduce the system dictation experience; this is the general
+    /// transcription model and ships assets for nine English locales against
+    /// dictation's one. Switching was a straight quality win.
+    nonisolated static func makeTranscriber(locale: Locale) -> SpeechTranscriber {
+        SpeechTranscriber(locale: locale,
+                          transcriptionOptions: [],
+                          reportingOptions: [.volatileResults],
+                          attributeOptions: [])
     }
 
     nonisolated private static func makeCaptureFile(format: AVAudioFormat) -> AVAudioFile? {
