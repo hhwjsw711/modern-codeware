@@ -6,10 +6,17 @@ struct ModernCodewareApp: App {
     @State private var model = AppModel()
     @State private var pad: ControllerInput?
     @State private var voice = VoiceInput()
+    @State private var ring = FocusRingPanel()
 
     var body: some Scene {
         WindowGroup {
             RootView(model: model, voice: voice)
+                .onChange(of: model.free.active) { _, active in
+                    if active { ring.show() } else { ring.hide() }
+                }
+                .onChange(of: model.free.focus) { _, _ in pushRing() }
+                .onChange(of: model.voiceMode) { _, _ in pushRing() }
+                .onChange(of: voice.liveText) { _, _ in pushRing() }
                 .onAppear { model.voice = voice; wirePad(); goFullScreen(); voice.requestMicAccess()
                     voice.onTranscript = { text, wasCommand in
                         MainActor.assumeIsolated {
@@ -32,6 +39,19 @@ struct ModernCodewareApp: App {
         }
     }
 
+    /// The overlay lives in a separate panel, so it has to be handed state
+    /// explicitly rather than observing it.
+    private func pushRing() {
+        guard model.free.active else { return }
+        ring.update(target: model.free.focused,
+                    appName: model.free.appName,
+                    voice: VoiceOverlayState(mode: model.voiceMode,
+                                             pressure: model.triggerPressure,
+                                             waveform: voice.waveform,
+                                             transcript: voice.liveText,
+                                             transcribing: voice.asrState == .transcribing))
+    }
+
     private func wirePad() {
         guard pad == nil else { return }
         pad = ControllerInput(
@@ -39,6 +59,7 @@ struct ModernCodewareApp: App {
             // delivers on the main thread, so assert that rather than hop.
             onIntent: { intent in
                 MainActor.assumeIsolated {
+                if model.padIntent(intent) { return }
                 switch intent {
                 case .left:  model.moveItem(-1)
                 case .right: model.moveItem(1)

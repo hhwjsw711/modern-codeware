@@ -132,6 +132,14 @@ final class AppModel {
     var voice: VoiceInput?
     let router = Router()
     var routing = false
+    let free = FreeMode()
+
+    /// Apps a section hands off to. Slack and Browser have no page of our own, so
+    /// the honest behaviour is to drive the real app rather than show an empty tab.
+    private static let handoff: [Section: String] = [
+        .slack: "com.tinyspeck.slackmacgap",
+        .browser: "com.google.Chrome",
+    ]
 
     var current: Session? {
         guard groups.indices.contains(groupIndex) else { return nil }
@@ -208,7 +216,32 @@ final class AppModel {
         resetReadingScroll()
     }
 
+    /// Routed while free mode is active: the pad drives the other app, not our
+    /// shelves. Exiting is the one thing that must always work, so ☰ is handled
+    /// before anything else.
+    func padIntent(_ intent: PadIntent) -> Bool {
+        guard free.active else { return false }
+        switch intent {
+        case .menu:  exitFreeMode()
+        case .left:  free.move(.left)
+        case .right: free.move(.right)
+        case .up:    free.move(.up)
+        case .down:  free.move(.down)
+        case .select: free.press()
+        case .back:  free.refresh()
+        case .sectionPrev: cycleSection(-1)
+        case .sectionNext: cycleSection(1)
+        }
+        return true
+    }
+
     func handleTranscript(_ text: String, wasCommand: Bool) {
+        // In free mode a dictated transcript belongs to the other app.
+        if free.active, !wasCommand {
+            free.insert(text)
+            voice?.liveText = ""
+            return
+        }
         guard wasCommand else { return }   // dictation waits for Ⓐ
         routing = true
         Task {
@@ -223,11 +256,11 @@ final class AppModel {
 
     private func perform(_ action: Router.Action) {
         switch action {
-        case .goHome:      section = .home
-        case .goAgents:    section = .agents
-        case .goSlack:     section = .slack
-        case .goGithub:    section = .github
-        case .goBrowser:   section = .browser
+        case .goHome:      select(.home)
+        case .goAgents:    select(.agents)
+        case .goSlack:     select(.slack)
+        case .goGithub:    select(.github)
+        case .goBrowser:   select(.browser)
         case .nextRepo:    moveGroup(1)
         case .prevRepo:    moveGroup(-1)
         case .nextSession: moveItem(1)
@@ -299,7 +332,22 @@ final class AppModel {
     func cycleSection(_ delta: Int) {
         let all = Section.allCases
         guard let i = all.firstIndex(of: section) else { return }
-        section = all[(i + delta + all.count) % all.count]
+        select(all[(i + delta + all.count) % all.count])
+    }
+
+    func select(_ target: Section) {
+        section = target
+        if let bundleID = Self.handoff[target] {
+            free.activate(bundleID: bundleID)
+        } else if free.active {
+            exitFreeMode()
+        }
+    }
+
+    func exitFreeMode() {
+        free.active = false
+        NSApp.activate(ignoringOtherApps: true)
+        if Self.handoff[section] != nil { section = .agents }
     }
 
     /// Spawns the Node sidecar and decodes its JSON. The sidecar owns the SDK
