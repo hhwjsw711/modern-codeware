@@ -63,19 +63,32 @@ struct VoiceOverlay: View {
         mode != .idle || transcribing || !transcript.isEmpty
     }
 
+    /// Only the settled transcript is actionable.
+    private var showsActions: Bool {
+        mode == .idle && !transcribing && !transcript.isEmpty
+    }
+
     var body: some View {
         Group {
             if visible {
-                HStack(spacing: 16) {
-                    glyph
-                    content
+                VStack(alignment: .leading, spacing: 14) {
+                    HStack(spacing: 16) {
+                        glyph
+                        content
+                    }
+                    if showsActions {
+                        HStack(spacing: 14) {
+                            Spacer()
+                            action("a.circle.fill", .green, "Send")
+                            action("b.circle.fill", .red, "Discard")
+                        }
+                    }
                 }
                 .frame(width: 620, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 24)
-                .padding(.vertical, 16)
-                .chromeSurface(corner: 24)
-                .shadow(color: .black.opacity(0.4), radius: 22, y: 10)
+                .padding(.vertical, 18)
+                .thickChrome(corner: 26)
                 // Pressure drives the visual 1:1 while engagement stays a
                 // threshold — fluid without making "am I recording?" ambiguous.
                 .scaleEffect(0.96 + 0.04 * (mode == .idle ? 1 : arming))
@@ -149,12 +162,6 @@ struct VoiceOverlay: View {
                 }
                 .scrollIndicators(.automatic)
                 .frame(maxHeight: 190)
-                Spacer(minLength: 12)
-                HStack(spacing: 14) {
-                    action("a.circle.fill", .green, "Send")
-                    action("b.circle.fill", .red, "Discard")
-                }
-                .fixedSize()
             }
         }
     }

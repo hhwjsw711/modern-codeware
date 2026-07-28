@@ -149,14 +149,15 @@ final class AppModel {
         case (.talk, false):
             if voiceMode == .command {
                 voice?.endDictation()
-                // §8 hint in the direction of the gesture: show what it
-                // understood before acting, so a misparse is visible rather
-                // than surprising. The router lands here later.
-                voiceMode = .parsed("(router not wired yet)")
-                Task {
-                    try? await Task.sleep(for: .milliseconds(1400))
-                    if case .parsed = self.voiceMode { self.voiceMode = .idle }
-                }
+                // Straight to idle so the transcribing state shows immediately.
+                //
+                // This previously flashed a placeholder "(router not wired yet)"
+                // for 1.4s before transcription appeared. Announcing a state that
+                // does not exist yet is worse than not announcing it: it delayed
+                // real feedback to display a lie. `.parsed` stays in the enum for
+                // when the router can populate it with an actual intent, per §8 —
+                // show what was understood before acting.
+                voiceMode = .idle
             }
         case (.dictate, true):
             if voiceMode != .dictate { voiceMode = .dictate; voice?.beginDictation() }

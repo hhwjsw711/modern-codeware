@@ -46,6 +46,55 @@ private struct ChromeSurface: ViewModifier {
 
 extension View {
     func chromeSurface(corner: CGFloat) -> some View { modifier(ChromeSurface(corner: corner)) }
+    func thickChrome(corner: CGFloat) -> some View { modifier(ThickChrome(corner: corner)) }
+}
+
+/// A heavier tier of the same material.
+///
+/// apple-design §12: bigger surfaces should read as thicker — stronger blur and a
+/// deeper shadow than small chips. The voice overlay was using the same `.regular`
+/// glass as the top-bar chips despite being large and carrying long text, which is
+/// exactly where legibility over busy content collapses.
+///
+/// A dark scrim sits *under* the glass rather than over it, so text contrast is
+/// guaranteed regardless of what is behind — §12 also says never stack a light
+/// translucent surface on another, and this stacks dark-under-light, not light-on-light.
+private struct ThickChrome: ViewModifier {
+    @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
+    let corner: CGFloat
+
+    func body(content: Content) -> some View {
+        content
+            .background {
+                if reduceTransparency {
+                    RoundedRectangle(cornerRadius: corner)
+                        .fill(Color(nsColor: .windowBackgroundColor))
+                } else {
+                    RoundedRectangle(cornerRadius: corner)
+                        .fill(.black.opacity(0.42))
+                }
+            }
+            .modifier(GlassIfAvailable(corner: corner, disabled: reduceTransparency))
+            .overlay {
+                // Defined edge: the bright top rim reads as light catching the
+                // material, and gives the panel a boundary over busy content.
+                RoundedRectangle(cornerRadius: corner)
+                    .strokeBorder(
+                        LinearGradient(colors: [.white.opacity(0.28), .white.opacity(0.06)],
+                                       startPoint: .top, endPoint: .bottom),
+                        lineWidth: 1)
+            }
+            .shadow(color: .black.opacity(0.55), radius: 34, y: 16)
+    }
+}
+
+private struct GlassIfAvailable: ViewModifier {
+    let corner: CGFloat
+    let disabled: Bool
+    func body(content: Content) -> some View {
+        if disabled { content }
+        else { content.glassEffect(.regular, in: .rect(cornerRadius: corner)) }
+    }
 }
 
 /// Apple ships damping 1.0 / response 0.4 for a reposition, and reserves bounce
