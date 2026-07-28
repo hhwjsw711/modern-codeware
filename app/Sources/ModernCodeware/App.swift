@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 @main
 struct ModernCodewareApp: App {
@@ -8,9 +9,20 @@ struct ModernCodewareApp: App {
     var body: some Scene {
         WindowGroup {
             RootView(model: model)
-                .onAppear { wirePad() }
+                .onAppear { wirePad(); goFullScreen() }
         }
         .windowStyle(.hiddenTitleBar)
+    }
+
+    /// This is a 10-foot app; windowed is the dev case, not the real one.
+    /// Native fullscreen keeps ⌃⌘F working to get back out.
+    private func goFullScreen() {
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
+            guard let w = NSApp.windows.first(where: { $0.isVisible }),
+                  !w.styleMask.contains(.fullScreen) else { return }
+            w.collectionBehavior.insert(.fullScreenPrimary)
+            w.toggleFullScreen(nil)
+        }
     }
 
     private func wirePad() {

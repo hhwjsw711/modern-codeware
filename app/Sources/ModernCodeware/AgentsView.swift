@@ -1,4 +1,5 @@
 import SwiftUI
+import AppKit
 
 // ─────────────────────────────────────────────────────────────────
 //  Glass belongs to the NAVIGATION layer only (WWDC25). Top bar and
@@ -10,33 +11,77 @@ struct RootView: View {
     let model: AppModel
 
     var body: some View {
-        VStack(spacing: 0) {
-            TopBar(model: model)
-            AgentsPage(model: model)
-            FooterBar()
+        // Backdrop sits OUTSIDE the safe-area padding so the wash reaches the
+        // screen edges; content stays inside the TV overscan margin.
+        ZStack {
+            AmbientBackdrop(recent: model.current?.isRecent ?? false)
+            VStack(spacing: 0) {
+                TopBar(model: model)
+                AgentsPage(model: model)
+                FooterBar()
+            }
+            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
+            .padding(.horizontal, 48)
+            .padding(.vertical, 40)
         }
-        .padding(48)
-        .frame(minWidth: 1280, minHeight: 760)
-        .background { AmbientBackdrop(recent: model.current?.isRecent ?? false) }
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .ignoresSafeArea()
+        .background(WindowConfigurator())
         .task { await model.load() }
     }
 }
 
-/// Soft status-tinted wash. Glass has nothing to refract without it.
+/// Behind-window vibrancy plus a soft status tint.
+///
+/// `.behindWindow` blending samples what is actually behind the window, which
+/// only works if the NSWindow is non-opaque — see WindowConfigurator. An opaque
+/// fill here is what made the app look solid: the glass bars were refracting a
+/// local gradient rather than the desktop.
 private struct AmbientBackdrop: View {
     let recent: Bool
     var body: some View {
         ZStack {
-            Color(nsColor: .windowBackgroundColor)
+            VisualEffect(material: .underWindowBackground)
+            // Kept low so the vibrancy still reads through the tint.
             RadialGradient(
-                colors: [(recent ? Color.green : Color.orange).opacity(0.22), .clear],
+                colors: [(recent ? Color.green : Color.orange).opacity(0.16), .clear],
                 center: .init(x: 0.12, y: 0.0), startRadius: 0, endRadius: 900)
-            RadialGradient(colors: [Color.blue.opacity(0.16), .clear],
+            RadialGradient(colors: [Color.blue.opacity(0.11), .clear],
                            center: .init(x: 0.95, y: 0.15), startRadius: 0, endRadius: 780)
         }
         .animation(.easeInOut(duration: 0.5), value: recent)
         .ignoresSafeArea()
     }
+}
+
+private struct VisualEffect: NSViewRepresentable {
+    let material: NSVisualEffectView.Material
+    func makeNSView(context: Context) -> NSVisualEffectView {
+        let v = NSVisualEffectView()
+        v.material = material
+        v.blendingMode = .behindWindow
+        v.state = .active
+        v.isEmphasized = true
+        return v
+    }
+    func updateNSView(_ v: NSVisualEffectView, context: Context) { v.material = material }
+}
+
+/// Makes the hosting window transparent so behind-window vibrancy has something
+/// to sample. Without this the visual effect view renders as flat grey.
+struct WindowConfigurator: NSViewRepresentable {
+    func makeNSView(context: Context) -> NSView {
+        let v = NSView()
+        DispatchQueue.main.async {
+            guard let w = v.window else { return }
+            w.isOpaque = false
+            w.backgroundColor = .clear
+            w.titlebarAppearsTransparent = true
+            w.isMovableByWindowBackground = true
+        }
+        return v
+    }
+    func updateNSView(_ v: NSView, context: Context) {}
 }
 
 // MARK: - Navigation layer (glass)
@@ -157,9 +202,12 @@ private struct AgentsPage: View {
                 ProgressView("Reading sessions…").frame(maxHeight: .infinity)
             } else {
                 Hero(session: model.current)
+                    .frame(maxHeight: .infinity)
                 Carousel(model: model)
+                    .frame(height: 232)
             }
         }
+        .frame(maxHeight: .infinity)
         .padding(.top, 22)
     }
 }
@@ -189,9 +237,8 @@ private struct Hero: View {
                 }
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .frame(height: 210)
-        .padding(28)
+        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .padding(32)
         .background(.background.secondary, in: .rect(cornerRadius: 22))
         .overlay {
             RoundedRectangle(cornerRadius: 22).stroke(.separator, lineWidth: 1)
@@ -221,10 +268,11 @@ private struct Carousel: View {
                         SessionCard(session: s, focused: i == model.focused).id(s.id)
                     }
                 }
-                .padding(.horizontal, 4)
-                .padding(.vertical, 22)
+                .padding(.horizontal, 10)
+                .padding(.vertical, 14)
             }
-            .scrollIndicators(.hidden)
+            .scrollIndicators(.never)
+            .scrollClipDisabled()
             .onChange(of: model.focused) { _, i in
                 guard model.sessions.indices.contains(i) else { return }
                 withAnimation(.snappy(duration: 0.3)) {
@@ -232,7 +280,6 @@ private struct Carousel: View {
                 }
             }
         }
-        .frame(height: 210)
     }
 }
 
