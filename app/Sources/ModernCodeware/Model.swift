@@ -86,11 +86,42 @@ final class AppModel {
         }
     }
 
+    /// Resolved once per launch.
+    ///
+    /// Apps launched by LaunchServices inherit a minimal PATH that excludes
+    /// homebrew, Volta, nvm and asdf — so `/usr/bin/env node` fails even though
+    /// it works in a terminal. Asking the login shell where node lives handles
+    /// every version manager without hardcoding a path.
+    static let nodePath: String? = {
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/bin/zsh")
+        p.arguments = ["-lc", "command -v node"]
+        let out = Pipe()
+        p.standardOutput = out
+        p.standardError = Pipe()
+        guard (try? p.run()) != nil else { return nil }
+        let data = out.fileHandleForReading.readDataToEndOfFile()
+        p.waitUntilExit()
+        // A login shell may print banners; the path is the last non-empty line.
+        let line = String(decoding: data, as: UTF8.self)
+            .split(separator: "\n")
+            .map { $0.trimmingCharacters(in: .whitespaces) }
+            .last { !$0.isEmpty }
+        guard let line, FileManager.default.isExecutableFile(atPath: line) else { return nil }
+        return line
+    }()
+
     private static func run(script: URL) async throws -> Data {
-        try await withCheckedThrowingContinuation { cont in
+        guard let node = nodePath else {
+            throw NSError(domain: "sidecar", code: 2, userInfo: [
+                NSLocalizedDescriptionKey:
+                    "Could not find node on your login shell PATH. Install Node 22+ and relaunch."
+            ])
+        }
+        return try await withCheckedThrowingContinuation { cont in
             let p = Process()
-            p.executableURL = URL(fileURLWithPath: "/usr/bin/env")
-            p.arguments = ["node", script.path]
+            p.executableURL = URL(fileURLWithPath: node)
+            p.arguments = [script.path]
             p.currentDirectoryURL = script.deletingLastPathComponent()
             let out = Pipe(), err = Pipe()
             p.standardOutput = out; p.standardError = err
