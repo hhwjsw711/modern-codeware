@@ -36,11 +36,30 @@ final class FreeMode {
     private(set) var trusted = false
     private var previousFocusFrame: CGRect?
     var active = false {
-        didSet { active ? startPolling() : stopPolling() }
+        didSet {
+            // Re-entering free mode always shows the ring; a dismiss applies to the
+            // visit it happened in, not to every later one.
+            if active { dismissed = false }
+            active ? startPolling() : stopPolling()
+        }
     }
     private var poll: Timer?
 
-    var focused: Target? { targets.indices.contains(focus) ? targets[focus] : nil }
+    var focused: Target? {
+        guard !dismissed, targets.indices.contains(focus) else { return nil }
+        return targets[focus]
+    }
+
+    /// Ring deliberately hidden by Ⓑ. Distinct from "no targets found", and the
+    /// reason `refresh` must not quietly re-anchor focus and bring it back.
+    private(set) var dismissed = false
+
+    /// Whether dictated text has somewhere real to land. Drives Ⓐ's label, because
+    /// "Confirm" on something that cannot receive text would be a lie.
+    var focusedIsTextInput: Bool {
+        guard let role = focused?.role else { return false }
+        return role == "AXTextField" || role == "AXTextArea" || role == "AXComboBox"
+    }
 
     /// The other app redraws constantly, so a captured element list is stale almost
     /// immediately. Polling is crude but the AX walk measured 0.26s on Slack, and
@@ -141,7 +160,17 @@ final class FreeMode {
     /// Spatial, not index-based. Moving right should land on what is visually to the
     /// right, which reading order only approximates.
     func move(_ direction: Direction) {
-        guard let current = focused, targets.count > 1 else { return }
+        guard targets.count > 1 else { return }
+        // The first nudge after Ⓑ re-acquires rather than moving, and comes back
+        // where the ring was instead of at the top of the tree.
+        if dismissed {
+            dismissed = false
+            if let frame = previousFocusFrame, let nearest = nearestIndex(to: frame) {
+                focus = nearest
+            }
+            return
+        }
+        guard let current = focused else { return }
         defer { previousFocusFrame = focused?.frame }
         let from = CGPoint(x: current.frame.midX, y: current.frame.midY)
 
@@ -240,8 +269,33 @@ final class FreeMode {
         event.post(tap: .cghidEventTap)
     }
 
-    /// Ⓑ. Escape is what closes a menu, dismisses a dialog, or cancels a field —
-    /// the natural counterpart to Ⓐ activating something.
+    /// Ⓑ — layered dismiss, resolved by what is actually on screen rather than by a
+    /// mode flag.
+    ///
+    /// With a ring up, Ⓑ means "yes, that one, stop drawing on top of it" — you have
+    /// found the thing and the overlay is now in the way. With no ring it passes
+    /// Escape to the app, which is what closes a menu or cancels a field.
+    func back() {
+        if focused != nil {
+            previousFocusFrame = focused?.frame
+            dismissed = true
+            Diag.log("freemode: ring dismissed")
+            return
+        }
+        escape()
+    }
+
+    /// Index of the target nearest a point. Used to restore focus after Ⓑ.
+    private func nearestIndex(to frame: CGRect) -> Int? {
+        let point = CGPoint(x: frame.midX, y: frame.midY)
+        return targets.enumerated().min(by: {
+            hypot($0.element.frame.midX - point.x, $0.element.frame.midY - point.y)
+          < hypot($1.element.frame.midX - point.x, $1.element.frame.midY - point.y)
+        })?.offset
+    }
+
+    /// Escape is what closes a menu, dismisses a dialog, or cancels a field — the
+    /// natural counterpart to Ⓐ activating something.
     func escape() {
         let source = CGEventSource(stateID: .combinedSessionState)
         let key: CGKeyCode = 53   // esc

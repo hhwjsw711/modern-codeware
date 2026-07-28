@@ -198,15 +198,35 @@ final class AppModel {
 
     func clearDraft() { draft = "" }
 
+    /// What Ⓐ can actually do with a settled transcript, which depends on whether
+    /// the text has anywhere to go. Named on screen, so it must not be guessed.
+    enum TranscriptAction { case insert, copy }
+
+    var transcriptAction: TranscriptAction {
+        free.active && free.focusedIsTextInput ? .insert : .copy
+    }
+
+    /// A settled transcript is on screen and therefore owns Ⓐ/Ⓑ. Mid-utterance and
+    /// mid-transcription there is nothing to act on yet.
+    var transcriptActionable: Bool {
+        guard let voice, voiceMode == .idle else { return false }
+        return voice.asrState != .transcribing && !voice.liveText.isEmpty
+    }
+
     /// Ⓐ. A command has already run by the time it lands here, so this only ever
     /// confirms a dictated draft.
     func confirmTranscript() {
         guard let text = voice?.liveText, !text.isEmpty else { return }
-        // Copy, not send: there is no session-hosting path yet, so the honest
-        // action is putting the text where you can use it. Becomes Send once the
-        // chat page can receive it.
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(text, forType: .string)
+        switch transcriptAction {
+        case .insert:
+            free.insert(text)
+        case .copy:
+            // Copy, not send: there is no session-hosting path yet, so the honest
+            // action is putting the text where you can use it. Becomes Send once
+            // the chat page can receive it.
+            NSPasteboard.general.clearContents()
+            NSPasteboard.general.setString(text, forType: .string)
+        }
         voice?.liveText = ""
         resetReadingScroll()
     }
@@ -221,6 +241,17 @@ final class AppModel {
     /// shelves. Exiting is the one thing that must always work, so ☰ is handled
     /// before anything else.
     func padIntent(_ intent: PadIntent) -> Bool {
+        // A settled transcript owns the face buttons wherever it appears — the same
+        // rule a decision card follows. Without this, free mode swallowed Ⓐ/Ⓑ and
+        // sent them to the AX target instead, so the Copy/Clear captions on screen
+        // were describing something that could not happen.
+        if transcriptActionable {
+            switch intent {
+            case .select: confirmTranscript(); return true
+            case .back:   dismissTranscript(); return true
+            default: break
+            }
+        }
         guard free.active else { return false }
         switch intent {
         case .menu:  exitFreeMode()
@@ -229,7 +260,7 @@ final class AppModel {
         case .up:    free.move(.up)
         case .down:  free.move(.down)
         case .select: free.press()
-        case .back:  free.escape()
+        case .back:  free.back()
         case .sectionPrev: cycleSection(-1)
         case .sectionNext: cycleSection(1)
         }
@@ -237,13 +268,11 @@ final class AppModel {
     }
 
     func handleTranscript(_ text: String, wasCommand: Bool) {
-        // In free mode a dictated transcript belongs to the other app.
-        if free.active, !wasCommand {
-            free.insert(text)
-            voice?.liveText = ""
-            return
-        }
-        guard wasCommand else { return }   // dictation waits for Ⓐ
+        // Dictation waits for Ⓐ — including in free mode, which used to insert
+        // straight into the other app. That broke D10 in the one place it matters
+        // most, since the text lands in someone else's document, and it also meant
+        // the transcript cleared itself before you could read it back.
+        guard wasCommand else { return }
         routing = true
         Task {
             let action = await router.classify(text)

@@ -69,6 +69,7 @@ struct VoiceOverlayState: Equatable {
     var waveform: [Float]
     var transcript: String
     var transcribing: Bool
+    var canInsert: Bool
 }
 
 private struct FreeModeOverlay: View {
@@ -157,7 +158,9 @@ private struct FreeModeOverlay: View {
                     hint("dpad", "move")
                     hint("l.joystick", "scroll")
                     hint("a.circle.fill", "click")
-                    hint("b.circle.fill", "esc")
+                    // Ⓑ clears the ring first and only then reaches the app, so the
+                    // caption tracks which of the two it is about to do.
+                    hint("b.circle.fill", target == nil ? "esc" : "hide")
                     hint("rt.rectangle.roundedtop", "dictate")
                     hint("line.3.horizontal", "home")
                 }
@@ -171,6 +174,7 @@ private struct FreeModeOverlay: View {
                 VoiceOverlay(mode: voice.mode, pressure: voice.pressure,
                              waveform: voice.waveform, transcript: voice.transcript,
                              transcribing: voice.transcribing,
+                             canInsert: voice.canInsert,
                              scroll: 0, onExtent: { _ in })
             }
         }

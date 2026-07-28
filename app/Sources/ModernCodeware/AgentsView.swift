@@ -50,6 +50,7 @@ struct RootView: View {
                          waveform: voice.waveform,
                          transcript: voice.liveText,
                          transcribing: voice.asrState == .transcribing,
+                         canInsert: model.transcriptAction == .insert,
                          scroll: model.readingScroll,
                          onExtent: { model.readingExtent = $0 })
         }

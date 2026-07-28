@@ -239,10 +239,7 @@ extension VoiceInput {
                     var sum: Float = 0
                     for i in 0..<n { sum += channel[i] * channel[i] }
                     let rms = (sum / Float(n)).squareRoot()
-                    // dBFS → 0…1 over a 50 dB window, roughly a voice at
-                    // conversational distance.
-                    let db = 20 * log10(max(rms, 1e-7))
-                    box.write(max(0, min(1, (db + 50) / 50)))
+                    box.write(20 * log10(max(rms, 1e-7)))
                 }
             }
 
@@ -306,20 +303,43 @@ final class SampleQueue: @unchecked Sendable {
     func reset() { lock.lock(); samples.removeAll(keepingCapacity: true); lock.unlock() }
 }
 
-/// Hand-off between the realtime audio thread and the main actor.
+/// Hand-off between the realtime audio thread and the main actor: dBFS in, 0…1
+/// display level out.
 ///
-/// Deliberately outside any actor: the audio tap must not touch isolated state.
-/// Smoothing lives here so it happens at audio rate — fast attack so the meter
-/// snaps up with your voice, slow release so it falls back instead of strobing on
-/// every syllable.
+/// Deliberately outside any actor — the audio tap must not touch isolated state —
+/// and the whole mapping lives here so it runs at audio rate rather than at the
+/// 30Hz pump, which would alias away the peaks.
+///
+/// Sized from measurement, not taste. Across four real captures the speech median
+/// was **-40 to -51 dBFS**, and the previous `(db + 50) / 50` mapped those to
+/// 0.20 down to **0.00** — so on a quiet take the bars sat at their 3pt minimum
+/// and the meter looked dead. Two separate faults produced that: the window was
+/// far too high at the bottom, and there was no accommodation for the 11 dB spread
+/// between takes as mic distance changes. Hence a wider window *and* normalisation
+/// against a decaying peak, which is what lets the display fill either way.
 private final class LevelBox: @unchecked Sendable {
+    /// Below the floor is room noise; above the ceiling is shouting.
+    private static let floor: Float = -58
+    private static let ceiling: Float = -20
+    /// Expands the bottom of the range, which is where speech actually sits.
+    private static let gamma: Float = 0.6
+    /// Decays slowly, so one loud syllable does not flatten the next second, and
+    /// is floored so silence is never normalised up into visible noise.
+    private static let peakDecay: Float = 0.995
+    private static let minPeak: Float = 0.35
+
     private let lock = NSLock()
     private var value: Float = 0
+    private var peak: Float = minPeak
 
-    func write(_ incoming: Float) {
+    func write(_ db: Float) {
+        let raw = max(0, min(1, (db - Self.floor) / (Self.ceiling - Self.floor)))
         lock.lock()
-        let smoothing: Float = incoming > value ? 0.5 : 0.12
-        value += (incoming - value) * smoothing
+        peak = max(raw, peak * Self.peakDecay)
+        let incoming = pow(min(1, raw / max(peak, Self.minPeak)), Self.gamma)
+        // Fast attack so the meter snaps up with your voice; release quick enough
+        // to fall between syllables, which is what reads as actually listening.
+        value += (incoming - value) * (incoming > value ? 0.6 : 0.22)
         lock.unlock()
     }
 
@@ -328,5 +348,5 @@ private final class LevelBox: @unchecked Sendable {
         return value
     }
 
-    func reset() { lock.lock(); value = 0; lock.unlock() }
+    func reset() { lock.lock(); value = 0; peak = Self.minPeak; lock.unlock() }
 }

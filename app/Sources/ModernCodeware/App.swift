@@ -53,7 +53,8 @@ struct ModernCodewareApp: App {
                                              pressure: model.triggerPressure,
                                              waveform: voice.waveform,
                                              transcript: voice.liveText,
-                                             transcribing: voice.asrState == .transcribing))
+                                             transcribing: voice.asrState == .transcribing,
+                                             canInsert: model.transcriptAction == .insert))
     }
 
     private func wirePad() {
