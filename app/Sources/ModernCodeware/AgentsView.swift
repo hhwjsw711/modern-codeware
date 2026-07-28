@@ -11,6 +11,8 @@ import AppKit
 /// need to be full-bleed so a focused card's shadow can spill into the margin
 /// instead of being clipped by the container edge.
 let safeMargin: CGFloat = 48
+private let heroHeight: CGFloat = 196
+private let heroGap: CGFloat = 20
 
 struct RootView: View {
     let model: AppModel
@@ -259,10 +261,12 @@ private struct AgentsPage: View {
             } else if model.sessions.isEmpty {
                 ProgressView("Reading sessions…").frame(maxHeight: .infinity)
             } else {
-                Hero(session: model.current, group: model.focusedGroup)
-                    .frame(height: 196)
-                    .padding(.horizontal, safeMargin)
-                Shelves(model: model)
+                ZStack(alignment: .top) {
+                    Shelves(model: model)
+                    Hero(session: model.current, group: model.focusedGroup)
+                        .frame(height: heroHeight)
+                        .padding(.horizontal, safeMargin)
+                }
             }
         }
         .frame(maxHeight: .infinity)
@@ -291,7 +295,10 @@ private struct Shelves: View {
                 // Bottom inset so the last shelf clears the footer bar.
                 .padding(.top, 4)
             }
-            // Room to scroll the last shelf clear of the floating footer.
+            // Content starts below the hero and ends clear of the footer, but the
+            // scroll itself spans the full height — so both clip edges land
+            // behind an opaque element rather than in open space.
+            .contentMargins(.top, heroHeight + heroGap, for: .scrollContent)
             .contentMargins(.bottom, 108, for: .scrollContent)
             .scrollIndicators(.never)
             // NOT scrollClipDisabled: on the vertical axis that lets shelf
@@ -407,7 +414,12 @@ private struct Hero: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
         .padding(26)
-        .background(.background.secondary, in: .rect(cornerRadius: 22))
+        .background {
+            // Opaque, not a material: this floats over scrolling content and its
+            // whole job is to conceal the clip edge.
+            RoundedRectangle(cornerRadius: 22)
+                .fill(Color(nsColor: .controlBackgroundColor))
+        }
         .overlay {
             RoundedRectangle(cornerRadius: 22).stroke(.separator, lineWidth: 1)
         }
