@@ -239,7 +239,8 @@ private struct AgentsPage: View {
     let model: AppModel
 
     var body: some View {
-        VStack(spacing: 0) {
+        // Explicit gap: the hero and the first shelf header were colliding.
+        VStack(spacing: 22) {
             if let err = model.loadError, model.sessions.isEmpty {
                 ContentUnavailableView("No sessions",
                     systemImage: "square.stack.3d.up.slash", description: Text(err))
@@ -266,7 +267,7 @@ private struct Shelves: View {
     var body: some View {
         ScrollViewReader { outer in
             ScrollView(.vertical) {
-                VStack(alignment: .leading, spacing: 6) {
+                VStack(alignment: .leading, spacing: 18) {
                     ForEach(Array(model.groups.enumerated()), id: \.element.id) { gi, group in
                         Shelf(group: group,
                               groupIndex: gi,
@@ -306,7 +307,7 @@ private struct Shelf: View {
     private var isActive: Bool { groupIndex == activeGroup }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 2) {
+        VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 8) {
                 Image(systemName: "folder")
                     .font(.system(size: 13, weight: .semibold))
@@ -328,25 +329,17 @@ private struct Shelf: View {
                         }
                     }
                     // Room for the focused card's scale and its shadow.
+                    // Modest now that overflow is allowed — the shadow may spill
+                    // past these bounds and that is fine.
                     .padding(.horizontal, 20)
-                    .padding(.top, 16)
-                    .padding(.bottom, 38)
+                    .padding(.top, 14)
+                    .padding(.bottom, 20)
                 }
                 .scrollIndicators(.never)
                 .scrollClipDisabled()
                 // Cards dissolve at the shelf edges rather than being sliced,
                 // which also signals there is more to scroll. Vertical extent is
                 // untouched so the focused card's shadow still escapes.
-                // A shelf is ~1824pt wide, so these fractions are roughly 14pt
-                // of fade — enough to soften the cut, not enough to clip a card.
-                .mask(
-                    LinearGradient(stops: [
-                        .init(color: .clear, location: 0),
-                        .init(color: .black, location: 0.008),
-                        .init(color: .black, location: 0.992),
-                        .init(color: .clear, location: 1),
-                    ], startPoint: .leading, endPoint: .trailing)
-                )
                 .onChange(of: activeItem) { _, i in
                     guard isActive, group.sessions.indices.contains(i) else { return }
                     withAnimation(.snappy(duration: 0.3)) {
@@ -386,7 +379,7 @@ private struct Hero: View {
                         Text("LAST SAID")
                             .font(.system(size: 10, weight: .bold)).tracking(1.5)
                             .foregroundStyle(.tertiary)
-                        Text(s.lastText)
+                        Text(MarkdownPreview.inline(s.lastText))
                             .font(.system(size: 16))
                             .foregroundStyle(.secondary)
                             .lineLimit(2)
@@ -446,7 +439,7 @@ private struct SessionCard: View {
             // The preview that makes the card worth looking at: what the agent
             // actually last said, not just what the session is called.
             if !session.lastText.isEmpty {
-                Text(session.lastText)
+                Text(MarkdownPreview.inline(session.lastText, limit: 180))
                     .font(.system(size: 12))
                     .foregroundStyle(.secondary)
                     .lineLimit(3).multilineTextAlignment(.leading)
