@@ -11,7 +11,7 @@ import AppKit
 /// need to be full-bleed so a focused card's shadow can spill into the margin
 /// instead of being clipped by the container edge.
 let safeMargin: CGFloat = 48
-private let heroHeight: CGFloat = 300
+private let heroHeight: CGFloat = 372
 private let heroGap: CGFloat = 20
 
 struct RootView: View {
@@ -261,7 +261,9 @@ struct StickScroll<Content: View>: View {
                 .background {
                     GeometryReader { inner in
                         Color.clear.onChange(of: inner.size.height, initial: true) { _, h in
-                            extent(max(0, h - outer.size.height))
+                            let e = max(0, h - outer.size.height)
+                            Diag.log("stickscroll: content \(Int(h))pt, viewport \(Int(outer.size.height))pt, extent \(Int(e))pt")
+                            extent(e)
                         }
                     }
                 }
@@ -488,11 +490,10 @@ private struct Shelf: View {
                 }
             }
         }
-        // Not `.opacity` on the whole shelf: that composites every card in the row
-        // and animating it made vertical navigation stutter while horizontal (which
-        // changes no shelf's active state) stayed smooth.
-        .brightness(isActive ? 0 : -0.16)
-        .saturation(isActive ? 1 : 0.7)
+        // Opacity, but NOT animated. The compositing group is cheap when static;
+        // animating it was the stutter. brightness/saturation avoided the group but
+        // crushed already-dark cards to black.
+        .opacity(isActive ? 1 : 0.62)
     }
 }
 
@@ -506,7 +507,7 @@ private struct Hero: View {
     let heroText: AttributedString
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        VStack(alignment: .leading, spacing: 10) {
             if let s = session {
                 HStack(spacing: 12) {
                     StatePill(recent: s.isRecent)
@@ -520,7 +521,7 @@ private struct Hero: View {
                     Text(s.relative).optical(14).foregroundStyle(.tertiary)
                 }
                 Text(s.title)
-                    .optical(28, .semibold)
+                    .optical(24, .semibold)
                     .lineLimit(1).minimumScaleFactor(0.7)
                 if !s.lastText.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
@@ -540,9 +541,14 @@ private struct Hero: View {
                     }
                     .padding(.leading, 12)
                     .overlay(alignment: .leading) { Capsule().fill(.tint).frame(width: 3) }
+                    // No Spacer below this: a Spacer competes with maxHeight for the
+                    // free space and they split it, which left the scroll viewport at
+                    // ~100pt inside a 300pt hero — nothing to scroll because the
+                    // container was tiny, not because the text was short.
                     .frame(maxHeight: .infinity, alignment: .top)
+                } else {
+                    Spacer(minLength: 0)
                 }
-                Spacer(minLength: 0)
                 Text(s.activity).optical(13).foregroundStyle(.tertiary)
             }
         }

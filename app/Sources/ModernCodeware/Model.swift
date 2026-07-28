@@ -185,7 +185,11 @@ final class AppModel {
     /// be applied per frame rather than per event.
     func leftStick(_ y: Float) {
         let deadzone: Float = 0.18
+        let wasActive = stickY != 0
         stickY = abs(y) < deadzone ? 0 : y
+        if (stickY != 0) != wasActive {
+            Diag.log("stick: \(stickY == 0 ? "released" : "engaged y=\(stickY)") extent=\(Int(readingExtent)) scroll=\(Int(readingScroll))")
+        }
         if stickY == 0 {
             scroller?.invalidate(); scroller = nil
             return
