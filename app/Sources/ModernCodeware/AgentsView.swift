@@ -11,7 +11,7 @@ import AppKit
 /// need to be full-bleed so a focused card's shadow can spill into the margin
 /// instead of being clipped by the container edge.
 let safeMargin: CGFloat = 48
-private let heroHeight: CGFloat = 196
+private let heroHeight: CGFloat = 238
 private let heroGap: CGFloat = 20
 
 struct RootView: View {
@@ -477,13 +477,22 @@ private struct Hero: View {
                         Text("LAST SAID")
                             .optical(10, .bold).tracking(1.5)
                             .foregroundStyle(.tertiary)
-                        Text(MarkdownPreview.inline(s.lastText))
-                            .optical(16, .medium)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(2)
+                        // Full message, scrollable. The hero is the detail view for
+                        // the focused session, so truncating here defeats its
+                        // purpose — cards stay truncated because a shelf needs
+                        // uniform card heights.
+                        ScrollView(.vertical) {
+                            Text(MarkdownPreview.inline(s.lastText, limit: 4000))
+                                .optical(16, .medium)
+                                .foregroundStyle(.secondary)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                                .textSelection(.enabled)
+                        }
+                        .scrollIndicators(.automatic)
                     }
                     .padding(.leading, 12)
                     .overlay(alignment: .leading) { Capsule().fill(.tint).frame(width: 3) }
+                    .frame(maxHeight: .infinity, alignment: .top)
                 }
                 Spacer(minLength: 0)
                 Text(s.activity).optical(13).foregroundStyle(.tertiary)

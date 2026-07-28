@@ -37,7 +37,9 @@ try {
       summary: s.summary ?? '',
       lastModified: s.lastModified ?? 0,
       cwd: s.cwd ?? s.projectPath ?? '',
-      lastText: lastText(msgs).slice(0, 400),
+      // Generous: the hero shows this in full and scrolls, so the cap only
+      // exists to stop a pathological message bloating the JSON.
+      lastText: lastText(msgs).slice(0, 4000),
       turns: msgs.length,
       tools: toolCount(msgs),
     }

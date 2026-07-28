@@ -71,6 +71,7 @@ struct VoiceOverlay: View {
                     content
                 }
                 .frame(width: 620, alignment: .leading)
+                .fixedSize(horizontal: false, vertical: true)
                 .padding(.horizontal, 24)
                 .padding(.vertical, 16)
                 .chromeSurface(corner: 24)
@@ -137,7 +138,17 @@ struct VoiceOverlay: View {
                 Spacer(minLength: 12)
                 ProgressView().controlSize(.small)
             } else {
-                Text(transcript).optical(19, .medium).lineLimit(3)
+                // Whole transcript, never truncated: this is the text about to be
+                // sent, so a hidden tail is exactly the thing you need to catch.
+                // Scrolls past the cap rather than growing without bound.
+                ScrollView(.vertical) {
+                    Text(transcript)
+                        .optical(19, .medium)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .textSelection(.enabled)
+                }
+                .scrollIndicators(.automatic)
+                .frame(maxHeight: 190)
                 Spacer(minLength: 12)
                 HStack(spacing: 14) {
                     action("a.circle.fill", .green, "Send")
