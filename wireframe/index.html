@@ -5,232 +5,244 @@
 <title>modern-codeware — 10ft wireframe</title>
 <style>
 /* ───────────────────────────────────────────────────────────────
-   Designed at true 1920×1080 and scaled to fit the viewport, so
-   every px here is a real TV pixel. What you see on the laptop is
-   what shows on the TV — no mental conversion needed.
+   Drawn at true 1920×1080 and scaled to fit the viewport, so every
+   px here is a real TV pixel. What you see is what the TV shows.
    ─────────────────────────────────────────────────────────────── */
 :root{
   --bg:#08080a; --surface:#131317; --surface-2:#1b1b21; --line:#2a2a32;
   --fg:#f2f2f5; --fg-dim:#9a9aa6; --fg-faint:#63636e;
-  --focus:#5b9dff; --run:#37d3a0; --need:#ffb020; --done:#6b6b78; --alert:#ff5c5c;
-  --safe:64px;                 /* TV overscan safe area */
+  --focus:#5b9dff; --run:#37d3a0; --need:#ffb020; --idle:#6b6b78; --alert:#ff5c5c;
+  --slack:#e01e5a; --gh:#8957e5;
+  --safe:56px;
 }
 *{box-sizing:border-box;margin:0;padding:0}
 body{background:#000;font-family:ui-sans-serif,-apple-system,"SF Pro Display",system-ui,sans-serif;
      overflow:hidden;height:100vh}
 #fit{position:absolute;top:0;left:0;transform-origin:top left}
 .tv{width:1920px;height:1080px;background:var(--bg);color:var(--fg);
-    display:flex;flex-direction:column;position:relative;overflow:hidden}
+    display:flex;position:relative;overflow:hidden}
 
-/* ── chrome ─────────────────────────────────────────────── */
-header{display:flex;align-items:center;gap:24px;
-       padding:var(--safe) var(--safe) 28px}
-.brand{font-size:26px;font-weight:600;letter-spacing:.14em;color:var(--fg-faint)}
-.crumb{font-size:40px;font-weight:600}
+/* ══ SIDEBAR ══ persistent across every screen ══════════════ */
+.side{width:340px;flex:none;background:#0d0d10;border-right:1px solid var(--line);
+      padding:var(--safe) 0;display:flex;flex-direction:column}
+.mark{font-size:22px;font-weight:700;letter-spacing:.16em;color:var(--fg-faint);
+      padding:0 32px;margin-bottom:44px;line-height:1.5}
+.mark b{display:block;color:var(--focus)}
+.nav{display:flex;flex-direction:column;gap:8px;padding:0 20px;flex:1}
+.nav-item{display:flex;align-items:center;gap:20px;padding:20px 22px;border-radius:14px;
+          border:2px solid transparent;position:relative}
+.nav-item .ico{width:44px;height:44px;border-radius:11px;flex:none;display:grid;
+               place-items:center;background:var(--surface-2)}
+.nav-item .ico svg{width:24px;height:24px;fill:none;stroke:var(--fg-dim);stroke-width:2;
+                   stroke-linecap:round;stroke-linejoin:round}
+.nav-item .name{font-size:29px;font-weight:500;color:var(--fg-dim);flex:1}
+.nav-item .badge{min-width:38px;height:38px;padding:0 12px;border-radius:999px;
+                 display:grid;place-items:center;font-size:22px;font-weight:700;
+                 background:var(--surface-2);color:var(--fg-dim)}
+.nav-item .badge.hot{background:var(--need);color:#08080a}
+.nav-item .badge.slack{background:var(--slack);color:#fff}
+.nav-item .badge.gh{background:var(--gh);color:#fff}
+.nav-item.active{background:var(--surface)}
+.nav-item.active .name{color:var(--fg);font-weight:600}
+.nav-item.active .ico{background:rgba(91,157,255,.14)}
+.nav-item.active .ico svg{stroke:var(--focus)}
+.nav-item.active::before{content:"";position:absolute;left:-20px;top:14px;bottom:14px;
+                         width:5px;border-radius:0 4px 4px 0;background:var(--focus)}
+.nav-item.focused{border-color:var(--focus);box-shadow:0 0 0 5px rgba(91,157,255,.16)}
+.side .foot{padding:0 32px;font-size:21px;color:var(--fg-faint);line-height:1.7}
+
+/* ══ CONTENT ══════════════════════════════════════════════ */
+.pane{flex:1;display:flex;flex-direction:column;min-width:0}
+header{display:flex;align-items:baseline;gap:22px;padding:var(--safe) var(--safe) 30px}
+.crumb{font-size:44px;font-weight:600}
+.sub{font-size:26px;color:var(--fg-dim)}
 .spacer{flex:1}
-.clock{font-size:26px;color:var(--fg-dim);font-variant-numeric:tabular-nums}
-
-main{flex:1;display:flex;gap:40px;padding:0 var(--safe);min-height:0}
-
-footer{display:flex;align-items:center;gap:40px;
-       padding:24px var(--safe) var(--safe);border-top:1px solid var(--line)}
-.hint{display:flex;align-items:center;gap:12px;font-size:24px;color:var(--fg-dim)}
-.key{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;
-     font-size:20px;font-weight:700;color:#08080a}
+main{flex:1;padding:0 var(--safe);min-height:0;overflow:hidden}
+footer{display:flex;align-items:center;gap:38px;padding:22px var(--safe) var(--safe);
+       border-top:1px solid var(--line)}
+.hint{display:flex;align-items:center;gap:11px;font-size:23px;color:var(--fg-dim)}
+.key{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;
+     font-size:19px;font-weight:700;color:#08080a}
 .k-a{background:#6ee787}.k-b{background:#ff7b72}.k-x{background:#79c0ff}.k-y{background:#ffd866}
-.k-t{width:auto;padding:0 14px;border-radius:10px;background:var(--surface-2);
-     color:var(--fg-dim);font-size:19px;font-weight:600;height:38px}
+.k-t{width:auto;padding:0 13px;border-radius:9px;background:var(--surface-2);
+     color:var(--fg-dim);font-size:18px;font-weight:600;height:36px}
 
-/* ── session list ───────────────────────────────────────── */
-.list{flex:1;display:flex;flex-direction:column;gap:16px;min-width:0}
-.card{display:flex;align-items:center;gap:28px;padding:26px 32px;
-      background:var(--surface);border:2px solid transparent;border-radius:16px}
-.card.focused{border-color:var(--focus);background:var(--surface-2);
-              box-shadow:0 0 0 6px rgba(91,157,255,.16)}
-.dot{width:16px;height:16px;border-radius:50%;flex:none}
-.d-run{background:var(--run);box-shadow:0 0 18px var(--run)}
-.d-need{background:var(--need);box-shadow:0 0 18px var(--need)}
-.d-idle{background:var(--done)}
-.card .body{flex:1;min-width:0}
-.title{font-size:36px;font-weight:600;white-space:nowrap;overflow:hidden;
-       text-overflow:ellipsis;margin-bottom:8px}
-.meta{font-size:24px;color:var(--fg-dim);display:flex;gap:16px}
-.meta .sep{color:var(--fg-faint)}
-.state{font-size:23px;font-weight:600;padding:9px 18px;border-radius:999px;flex:none}
-.s-run{color:var(--run);background:rgba(55,211,160,.12)}
-.s-need{color:var(--need);background:rgba(255,176,32,.14)}
-.s-idle{color:var(--fg-faint);background:rgba(255,255,255,.05)}
+/* ══ rows (shared by agents / slack / github) ═════════════ */
+.rows{display:flex;flex-direction:column;gap:14px}
+.row{display:flex;align-items:center;gap:26px;padding:24px 30px;background:var(--surface);
+     border:2px solid transparent;border-radius:16px}
+.row.focused{border-color:var(--focus);background:var(--surface-2);
+             box-shadow:0 0 0 5px rgba(91,157,255,.16)}
+.row .body{flex:1;min-width:0}
+.row .title{font-size:34px;font-weight:600;white-space:nowrap;overflow:hidden;
+            text-overflow:ellipsis;margin-bottom:7px}
+.row .meta{font-size:23px;color:var(--fg-dim);display:flex;gap:14px}
+.row .meta .sep{color:var(--fg-faint)}
+.dot{width:15px;height:15px;border-radius:50%;flex:none}
+.d-run{background:var(--run);box-shadow:0 0 16px var(--run)}
+.d-need{background:var(--need);box-shadow:0 0 16px var(--need)}
+.d-idle{background:var(--idle)}
+.pill{font-size:22px;font-weight:600;padding:8px 17px;border-radius:999px;flex:none}
+.p-run{color:var(--run);background:rgba(55,211,160,.12)}
+.p-need{color:var(--need);background:rgba(255,176,32,.14)}
+.p-idle{color:var(--fg-faint);background:rgba(255,255,255,.05)}
+.p-ok{color:var(--run);background:rgba(55,211,160,.12)}
+.p-fail{color:var(--alert);background:rgba(255,92,92,.12)}
+.av{width:56px;height:56px;border-radius:50%;flex:none;display:grid;place-items:center;
+    font-size:24px;font-weight:700;color:#08080a}
+.unread{width:13px;height:13px;border-radius:50%;background:var(--slack);flex:none}
 
-/* ── notification rail ──────────────────────────────────── */
-.rail{width:440px;flex:none;display:flex;flex-direction:column;gap:16px}
-.rail h2{font-size:22px;letter-spacing:.14em;color:var(--fg-faint);
-         font-weight:600;margin-bottom:4px}
-.note{display:flex;gap:18px;padding:20px 22px;background:var(--surface);
-      border-radius:14px;border-left:4px solid var(--line)}
-.note.slack{border-left-color:#e01e5a}
-.note.gh{border-left-color:#8957e5}
-.note .src{font-size:20px;color:var(--fg-faint);margin-bottom:6px;
-           letter-spacing:.08em;font-weight:600}
-.note .txt{font-size:26px;line-height:1.35}
-.note .txt b{font-weight:600}
-
-/* ── chat ───────────────────────────────────────────────── */
-.chat{flex:1;display:flex;flex-direction:column;min-width:0;max-width:1240px}
-.stream{flex:1;display:flex;flex-direction:column;gap:32px;overflow:hidden}
-.msg .who{font-size:21px;letter-spacing:.14em;color:var(--fg-faint);
-          font-weight:600;margin-bottom:12px}
+/* ══ chat ═════════════════════════════════════════════════ */
+.chat{display:flex;flex-direction:column;height:100%;max-width:1260px}
+.stream{flex:1;display:flex;flex-direction:column;gap:30px;overflow:hidden}
+.msg .who{font-size:20px;letter-spacing:.14em;color:var(--fg-faint);font-weight:600;
+          margin-bottom:11px}
 .msg.me .who{color:#7d8cff}
-.msg p{font-size:34px;line-height:1.5;margin-bottom:16px}
-.msg.me p{color:var(--fg-dim);font-size:30px}
-.headline{border-left:4px solid var(--focus);padding-left:24px}
-.headline p{font-size:38px;font-weight:500}
-.chip{display:inline-flex;align-items:center;gap:14px;padding:16px 24px;
+.msg p{font-size:33px;line-height:1.5}
+.msg.me p{color:var(--fg-dim);font-size:29px}
+.headline{border-left:4px solid var(--focus);padding-left:22px}
+.headline p{font-size:37px;font-weight:500}
+.chip{display:inline-flex;align-items:center;gap:13px;padding:15px 22px;
       background:var(--surface);border:1px solid var(--line);border-radius:12px;
-      font-size:26px;color:var(--fg-dim);margin-bottom:12px}
-.chip .arrow{color:var(--focus);font-size:22px}
+      font-size:25px;color:var(--fg-dim);margin-top:14px}
+.chip .arrow{color:var(--focus);font-size:21px}
 .chip.focused{border-color:var(--focus);background:var(--surface-2);color:var(--fg)}
-.tool{font-size:24px;color:var(--fg-faint);display:flex;gap:14px;align-items:center}
+.tool{font-size:23px;color:var(--fg-faint);display:flex;gap:12px;margin-top:14px}
 .tool .tick{color:var(--run)}
+.speaking{display:inline-flex;align-items:center;gap:12px;font-size:21px;
+          color:var(--focus);margin-top:14px;font-weight:600;letter-spacing:.06em}
+.speaking i{width:5px;height:16px;background:var(--focus);border-radius:3px;
+            animation:vu .7s ease-in-out infinite;display:block}
+.speaking i:nth-child(2){animation-delay:.12s}
+.speaking i:nth-child(3){animation-delay:.24s}
 
-/* ── mic bar ────────────────────────────────────────────── */
-.mic{display:flex;align-items:center;gap:26px;padding:26px 32px;
-     background:var(--surface);border-radius:16px;margin-top:28px;
-     border:2px solid transparent}
+.mic{display:flex;align-items:center;gap:24px;padding:24px 30px;background:var(--surface);
+     border-radius:16px;margin-top:26px;border:2px solid transparent}
+.mic .label{font-size:25px;color:var(--fg-dim);flex:none;letter-spacing:.06em}
 .mic.live{border-color:var(--alert);background:rgba(255,92,92,.07)}
-.mic .label{font-size:26px;color:var(--fg-dim);flex:none}
-.mic.live .label{color:var(--alert);font-weight:600}
-.bars{display:flex;align-items:center;gap:5px;height:44px;flex:1}
-.bars i{width:6px;background:var(--fg-faint);border-radius:3px;height:8px;display:block}
+.mic.live .label{color:var(--alert);font-weight:700}
+.bars{display:flex;align-items:center;gap:5px;height:42px;flex:1}
+.bars i{width:6px;background:var(--fg-faint);border-radius:3px;height:7px;display:block}
 .mic.live .bars i{background:var(--alert);animation:vu .7s ease-in-out infinite}
-@keyframes vu{0%,100%{height:8px}50%{height:38px}}
-.transcript{font-size:28px;color:var(--fg);flex:1}
+.bars i:nth-child(3n){animation-delay:.1s}.bars i:nth-child(3n+1){animation-delay:.22s}
+@keyframes vu{0%,100%{height:7px}50%{height:36px}}
 
-/* ── approval overlay ───────────────────────────────────── */
-.scrim{position:absolute;inset:0;background:rgba(0,0,0,.78);
-       display:none;place-items:center;backdrop-filter:blur(3px)}
+/* ══ approval overlay ═════════════════════════════════════ */
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.8);display:none;place-items:center;
+       backdrop-filter:blur(3px);z-index:5}
 .scrim.on{display:grid}
-.dialog{width:1180px;background:var(--surface);border:2px solid var(--need);
-        border-radius:24px;padding:56px 60px}
-.dialog .tag{font-size:23px;letter-spacing:.14em;color:var(--need);
-             font-weight:700;margin-bottom:20px}
-.dialog h3{font-size:46px;font-weight:600;margin-bottom:24px;line-height:1.25}
-.dialog code{display:block;font-family:ui-monospace,"SF Mono",monospace;
-             font-size:30px;background:#000;border:1px solid var(--line);
-             border-radius:12px;padding:24px 28px;color:#8ee08e;margin-bottom:36px;
-             overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.opts{display:flex;gap:20px}
-.opt{flex:1;display:flex;align-items:center;gap:16px;padding:24px 28px;
+.dialog{width:1150px;background:var(--surface);border:2px solid var(--need);
+        border-radius:24px;padding:52px 56px}
+.dialog .tag{font-size:22px;letter-spacing:.16em;color:var(--need);font-weight:700;
+             margin-bottom:18px}
+.dialog h3{font-size:44px;font-weight:600;margin-bottom:22px;line-height:1.25}
+.dialog code{display:block;font-family:ui-monospace,"SF Mono",monospace;font-size:29px;
+             background:#000;border:1px solid var(--line);border-radius:12px;
+             padding:22px 26px;color:#8ee08e;margin-bottom:34px;white-space:nowrap;
+             overflow:hidden;text-overflow:ellipsis}
+.opts{display:flex;gap:18px}
+.opt{flex:1;display:flex;align-items:center;gap:15px;padding:22px 26px;
      background:var(--surface-2);border:2px solid var(--line);border-radius:14px;
-     font-size:28px;font-weight:500}
-.opt.focused{border-color:var(--focus);box-shadow:0 0 0 6px rgba(91,157,255,.16)}
+     font-size:27px;font-weight:500}
+.opt.focused{border-color:var(--focus);box-shadow:0 0 0 5px rgba(91,157,255,.16)}
 
-/* ── sim helper (not part of the design) ────────────────── */
 #sim{position:fixed;right:14px;bottom:14px;z-index:99;font:12px ui-monospace,monospace;
-     color:#7a7a86;background:rgba(0,0,0,.85);border:1px solid #23232a;
-     border-radius:8px;padding:10px 14px;line-height:1.7}
+     color:#7a7a86;background:rgba(0,0,0,.88);border:1px solid #23232a;border-radius:8px;
+     padding:10px 14px;line-height:1.7}
 #sim b{color:#c8c8d2}
 .hide{display:none !important}
 </style>
 </head>
 <body>
-<div id="fit">
+<div id="fit"><div class="tv">
 
-  <!-- ══════════ CONSOLE ══════════ -->
-  <section class="tv" id="screen-console">
-    <header>
-      <span class="brand">MODERN CODEWARE</span>
-      <span class="crumb">Agents</span>
-      <span class="spacer"></span>
-      <span class="clock">2 running · 1 waiting</span>
-    </header>
+  <!-- ══════════ PERSISTENT SIDEBAR ══════════ -->
+  <nav class="side">
+    <div class="mark">MODERN<b>CODEWARE</b></div>
+    <div class="nav" id="nav">
+      <div class="nav-item active" data-screen="agents">
+        <span class="ico"><svg viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg></span>
+        <span class="name">Agents</span>
+        <span class="badge hot">1</span>
+      </div>
+      <div class="nav-item" data-screen="slack">
+        <span class="ico"><svg viewBox="0 0 24 24"><path d="M4 7h16M4 13h16M9 3 7 21M17 3l-2 18"/></svg></span>
+        <span class="name">Slack</span>
+        <span class="badge slack">3</span>
+      </div>
+      <div class="nav-item" data-screen="github">
+        <span class="ico"><svg viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.5"/><circle cx="6" cy="18" r="2.5"/><circle cx="18" cy="9" r="2.5"/><path d="M6 8.5v7M18 11.5c0 4-6 2.5-6 6.5"/></svg></span>
+        <span class="name">GitHub</span>
+        <span class="badge gh">2</span>
+      </div>
+      <div class="nav-item" data-screen="browser">
+        <span class="ico"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="M3 12h18M12 3c2.5 3 2.5 15 0 18M12 3c-2.5 3-2.5 15 0 18"/></svg></span>
+        <span class="name">Browser</span>
+      </div>
+    </div>
+    <div class="foot">Opus 4.8 · high<br>reading aloud · 1.4×</div>
+  </nav>
 
+  <!-- ══════════ AGENTS ══════════ -->
+  <div class="pane" id="s-agents">
+    <header><span class="crumb">Agents</span><span class="sub">2 running · 1 waiting</span></header>
     <main>
-      <div class="list" id="cards">
-        <div class="card" data-status="need">
+      <div class="rows focusgroup">
+        <div class="row focused">
           <span class="dot d-need"></span>
           <div class="body">
             <div class="title">Custom Next.js error pages PR review</div>
             <div class="meta"><span>web-app</span><span class="sep">·</span><span>wants to run <b>npm test</b></span></div>
           </div>
-          <span class="state s-need">NEEDS YOU</span>
+          <span class="pill p-need">NEEDS YOU</span>
         </div>
-        <div class="card">
+        <div class="row">
           <span class="dot d-run"></span>
           <div class="body">
             <div class="title">Branch rename to noah/backfill-c-curation</div>
             <div class="meta"><span>web-app</span><span class="sep">·</span><span>editing migration files</span></div>
           </div>
-          <span class="state s-run">RUNNING</span>
+          <span class="pill p-run">RUNNING</span>
         </div>
-        <div class="card">
+        <div class="row">
           <span class="dot d-run"></span>
           <div class="body">
             <div class="title">Grafana chart pod deployments</div>
             <div class="meta"><span>infra</span><span class="sep">·</span><span>reading dashboards</span></div>
           </div>
-          <span class="state s-run">RUNNING</span>
+          <span class="pill p-run">RUNNING</span>
         </div>
-        <div class="card">
+        <div class="row">
           <span class="dot d-idle"></span>
           <div class="body">
             <div class="title">FAL share purchase document signing</div>
             <div class="meta"><span>web-app</span><span class="sep">·</span><span>4 hours ago</span></div>
           </div>
-          <span class="state s-idle">IDLE</span>
+          <span class="pill p-idle">IDLE</span>
         </div>
-        <div class="card">
+        <div class="row">
           <span class="dot d-idle"></span>
           <div class="body">
             <div class="title">Indoor shrimp aquaponics</div>
             <div class="meta"><span>~/game</span><span class="sep">·</span><span>yesterday</span></div>
           </div>
-          <span class="state s-idle">IDLE</span>
+          <span class="pill p-idle">IDLE</span>
         </div>
       </div>
-
-      <aside class="rail">
-        <h2>INBOX</h2>
-        <div class="note slack">
-          <div>
-            <div class="src">SLACK · DIMI</div>
-            <div class="txt">can you look at the catalog webhook before standup?</div>
-          </div>
-        </div>
-        <div class="note slack">
-          <div>
-            <div class="src">SLACK · ALEX</div>
-            <div class="txt">shipped the credit balance thing 🎉</div>
-          </div>
-        </div>
-        <div class="note gh">
-          <div>
-            <div class="src">GITHUB · #6583</div>
-            <div class="txt"><b>CI passed</b> — enrich-only media_metadata</div>
-          </div>
-        </div>
-      </aside>
     </main>
-
     <footer>
       <span class="hint"><span class="key k-a">A</span>Open</span>
       <span class="hint"><span class="key k-x">X</span>Stop agent</span>
       <span class="hint"><span class="key k-y">Y</span>Menu</span>
       <span class="spacer"></span>
       <span class="hint"><span class="key k-t">LT</span>Talk</span>
-      <span class="hint"><span class="key k-t">RT</span>Dictate</span>
       <span class="hint"><span class="key k-t">☰</span>Home</span>
     </footer>
-  </section>
+  </div>
 
   <!-- ══════════ CHAT ══════════ -->
-  <section class="tv hide" id="screen-chat">
-    <header>
-      <span class="brand">MODERN CODEWARE</span>
-      <span class="crumb">Custom Next.js error pages PR review</span>
-      <span class="spacer"></span>
-      <span class="clock">web-app</span>
-    </header>
-
+  <div class="pane hide" id="s-chat">
+    <header><span class="crumb">Error pages PR review</span><span class="sub">web-app</span></header>
     <main>
       <div class="chat">
         <div class="stream">
@@ -238,42 +250,24 @@ footer{display:flex;align-items:center;gap:40px;
             <div class="who">YOU</div>
             <p>why is the 500 page rendering twice in production but not locally</p>
           </div>
-
           <div class="msg">
             <div class="who">CLAUDE</div>
             <div class="headline">
-              <p>The error boundary is mounted in both the root layout and the error
-                 page itself, so production double-renders it. Local dev hides this
-                 because Fast Refresh remounts only one.</p>
+              <p>The error boundary is mounted in both the root layout and the error page
+                 itself, so production double-renders it. Local dev hides this because
+                 Fast Refresh remounts only one.</p>
             </div>
-            <div class="chip"><span class="arrow">▸</span>24-line TypeScript block</div>
+            <div class="speaking"><i></i><i></i><i></i> READING ALOUD</div>
+            <div><span class="chip focused"><span class="arrow">▸</span>24-line TypeScript block</span></div>
             <div class="tool"><span class="tick">✓</span> Read 3 files · error.tsx, layout.tsx, global-error.tsx</div>
           </div>
         </div>
-
         <div class="mic" id="micbar">
           <span class="label">HOLD LT TO TALK</span>
-          <div class="bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+          <div class="bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
         </div>
       </div>
-
-      <aside class="rail">
-        <h2>THIS SESSION</h2>
-        <div class="note">
-          <div>
-            <div class="src">MODEL</div>
-            <div class="txt">Opus 4.8 · high reasoning</div>
-          </div>
-        </div>
-        <div class="note">
-          <div>
-            <div class="src">READING ALOUD</div>
-            <div class="txt">headline only · 1.4×</div>
-          </div>
-        </div>
-      </aside>
     </main>
-
     <footer>
       <span class="hint"><span class="key k-a">A</span>Send</span>
       <span class="hint"><span class="key k-b">B</span>Stop reading</span>
@@ -283,8 +277,6 @@ footer{display:flex;align-items:center;gap:40px;
       <span class="hint"><span class="key k-t">R3</span>Magnify</span>
       <span class="hint"><span class="key k-t">☰</span>Home</span>
     </footer>
-
-    <!-- approval overlay -->
     <div class="scrim" id="scrim">
       <div class="dialog">
         <div class="tag">NEEDS YOUR APPROVAL</div>
@@ -297,51 +289,168 @@ footer{display:flex;align-items:center;gap:40px;
         </div>
       </div>
     </div>
-  </section>
+  </div>
 
-</div>
+  <!-- ══════════ SLACK ══════════ -->
+  <div class="pane hide" id="s-slack">
+    <header><span class="crumb">Slack</span><span class="sub">fal · 3 unread</span></header>
+    <main>
+      <div class="rows focusgroup">
+        <div class="row focused">
+          <span class="av" style="background:#f2a8c0">D</span>
+          <div class="body">
+            <div class="title">Dimi</div>
+            <div class="meta"><span>can you look at the catalog webhook before standup?</span></div>
+          </div>
+          <span class="unread"></span>
+        </div>
+        <div class="row">
+          <span class="av" style="background:#a8d5f2">A</span>
+          <div class="body">
+            <div class="title">Alex</div>
+            <div class="meta"><span>shipped the credit balance thing 🎉</span></div>
+          </div>
+          <span class="unread"></span>
+        </div>
+        <div class="row">
+          <span class="av" style="background:#c9b8f2">#</span>
+          <div class="body">
+            <div class="title">#eng-platform</div>
+            <div class="meta"><span>3 new messages</span><span class="sep">·</span><span>surge thresholds thread</span></div>
+          </div>
+          <span class="unread"></span>
+        </div>
+        <div class="row">
+          <span class="av" style="background:#8a8a94">M</span>
+          <div class="body">
+            <div class="title">Matthew</div>
+            <div class="meta"><span>thanks!</span><span class="sep">·</span><span>2h ago</span></div>
+          </div>
+        </div>
+      </div>
+    </main>
+    <footer>
+      <span class="hint"><span class="key k-a">A</span>Open</span>
+      <span class="hint"><span class="key k-b">B</span>Back</span>
+      <span class="hint"><span class="key k-y">Y</span>Menu</span>
+      <span class="spacer"></span>
+      <span class="hint"><span class="key k-t">LT</span>"summarize this thread"</span>
+      <span class="hint"><span class="key k-t">RT</span>Reply</span>
+    </footer>
+  </div>
+
+  <!-- ══════════ GITHUB ══════════ -->
+  <div class="pane hide" id="s-github">
+    <header><span class="crumb">GitHub</span><span class="sub">fal-ai/web-app</span></header>
+    <main>
+      <div class="rows focusgroup">
+        <div class="row focused">
+          <div class="body">
+            <div class="title">#6583 · enrich-only media_metadata on catalog webhook</div>
+            <div class="meta"><span>you</span><span class="sep">·</span><span>2 approvals</span><span class="sep">·</span><span>ready to merge</span></div>
+          </div>
+          <span class="pill p-ok">CI PASSED</span>
+        </div>
+        <div class="row">
+          <div class="body">
+            <div class="title">#6590 · Improve nav credit balance ux</div>
+            <div class="meta"><span>alex</span><span class="sep">·</span><span>review requested</span></div>
+          </div>
+          <span class="pill p-fail">1 FAILING</span>
+        </div>
+        <div class="row">
+          <div class="body">
+            <div class="title">#12543 · Branch rename to noah/backfill-c-curation</div>
+            <div class="meta"><span>you</span><span class="sep">·</span><span>draft</span></div>
+          </div>
+          <span class="pill p-idle">DRAFT</span>
+        </div>
+      </div>
+    </main>
+    <footer>
+      <span class="hint"><span class="key k-a">A</span>Open</span>
+      <span class="hint"><span class="key k-b">B</span>Back</span>
+      <span class="hint"><span class="key k-y">Y</span>Menu</span>
+      <span class="spacer"></span>
+      <span class="hint"><span class="key k-t">LT</span>"what's failing on 6590"</span>
+      <span class="hint"><span class="key k-t">☰</span>Home</span>
+    </footer>
+  </div>
+
+</div></div>
 
 <div id="sim">
   <b>wireframe sim</b> — not in the real app<br>
-  <b>1</b> console &nbsp; <b>2</b> chat<br>
-  <b>↑ ↓</b> move focus &nbsp; <b>a</b> approval card<br>
-  <b>l</b> mic listening &nbsp; <b>h</b> hide this
+  <b>1</b> agents <b>2</b> chat <b>3</b> slack <b>4</b> github<br>
+  <b>↑ ↓</b> focus &nbsp; <b>←</b> into sidebar &nbsp; <b>→</b> back to list<br>
+  <b>a</b> approval &nbsp; <b>l</b> mic &nbsp; <b>h</b> hide
 </div>
 
 <script>
-// Scale the 1920×1080 canvas to fit whatever we're viewing on.
 const fit = () => {
-  const s = Math.min(innerWidth / 1920, innerHeight / 1080);
-  const el = document.getElementById('fit');
+  const s = Math.min(innerWidth / 1920, innerHeight / 1080), el = document.getElementById('fit');
   el.style.transform = `scale(${s})`;
   el.style.left = (innerWidth - 1920 * s) / 2 + 'px';
-  el.style.top = (innerHeight - 1080 * s) / 2 + 'px';
+  el.style.top  = (innerHeight - 1080 * s) / 2 + 'px';
 };
 addEventListener('resize', fit); fit();
 
-const $ = (s) => document.querySelector(s);
-const screens = { '1': 'screen-console', '2': 'screen-chat' };
-let current = 'screen-console';
+const $  = (s) => document.querySelector(s);
+const $$ = (s) => [...document.querySelectorAll(s)];
 
-function show(id) {
-  Object.values(screens).forEach(s => $('#' + s).classList.add('hide'));
+const panes = { '1':'s-agents', '2':'s-chat', '3':'s-slack', '4':'s-github' };
+const navFor = { 's-agents':'agents', 's-chat':'agents', 's-slack':'slack', 's-github':'github' };
+let pane = 's-agents';
+// Focus lives in one of two zones. D-pad left/right moves between them —
+// the standard TV spatial model, no dedicated button needed.
+let zone = 'content', navIdx = 0;
+
+function show(id){
+  $$('.pane').forEach(p => p.classList.add('hide'));
   $('#' + id).classList.remove('hide');
-  current = id;
+  pane = id;
+  $$('.nav-item').forEach(n => n.classList.toggle('active', n.dataset.screen === navFor[id]));
+  paint();
 }
 
-// Spatial focus model: selection moves between elements, never a free cursor.
-let idx = 0;
-const cards = [...document.querySelectorAll('#cards .card')];
-const paint = () => cards.forEach((c, i) => c.classList.toggle('focused', i === idx));
+function rows(){ return $$('#' + pane + ' .focusgroup .row'); }
+let idx = {};
+
+function paint(){
+  const r = rows();
+  if (idx[pane] === undefined) idx[pane] = 0;
+  r.forEach((el, i) => el.classList.toggle('focused', zone === 'content' && i === idx[pane]));
+  $$('.nav-item').forEach((n, i) => n.classList.toggle('focused', zone === 'nav' && i === navIdx));
+}
 paint();
 
 addEventListener('keydown', (e) => {
-  if (screens[e.key]) return show(screens[e.key]);
-  if (e.key === 'ArrowDown') { idx = Math.min(idx + 1, cards.length - 1); paint(); }
-  if (e.key === 'ArrowUp')   { idx = Math.max(idx - 1, 0); paint(); }
-  if (e.key === 'a') { show('screen-chat'); $('#scrim').classList.toggle('on'); }
+  if (panes[e.key]) { zone = 'content'; return show(panes[e.key]); }
+
+  if (e.key === 'ArrowLeft')  { zone = 'nav';     paint(); }
+  if (e.key === 'ArrowRight') { zone = 'content'; paint(); }
+
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    const d = e.key === 'ArrowDown' ? 1 : -1;
+    if (zone === 'nav') {
+      navIdx = Math.max(0, Math.min(navIdx + d, $$('.nav-item').length - 1));
+    } else {
+      idx[pane] = Math.max(0, Math.min((idx[pane] ?? 0) + d, rows().length - 1));
+    }
+    paint();
+  }
+
+  if (e.key === 'Enter' && zone === 'nav') {
+    const t = $$('.nav-item')[navIdx].dataset.screen;
+    if (t === 'agents') show('s-agents');
+    if (t === 'slack')  show('s-slack');
+    if (t === 'github') show('s-github');
+    zone = 'content'; paint();
+  }
+
+  if (e.key === 'a') { show('s-chat'); $('#scrim').classList.toggle('on'); }
   if (e.key === 'l') {
-    const m = $('#micbar');
+    const m = $('#micbar'); if (!m) return;
     m.classList.toggle('live');
     m.querySelector('.label').textContent =
       m.classList.contains('live') ? 'LISTENING' : 'HOLD LT TO TALK';
