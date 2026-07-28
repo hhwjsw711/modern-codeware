@@ -55,5 +55,21 @@ for want in claude github chrome slack; do
   else echo "  icon MISSING: $want (using SF Symbol placeholder)"; fi
 done
 
-codesign --force --sign - "$APP" 2>/dev/null || echo "(ad-hoc signing skipped)"
+# Sign with a stable identity, not ad-hoc.
+#
+# TCC binds a permission grant to the code signature. Ad-hoc signing produces a
+# fresh hash on every build, so macOS treats each rebuild as a different app and
+# silently drops Accessibility and Microphone access — the System Settings entry
+# still shows the app while pointing at a build that no longer exists.
+IDENTITY=$(security find-identity -v -p codesigning 2>/dev/null \
+  | grep "Apple Development" | head -1 | sed 's/.*"\(.*\)"/\1/')
+
+if [ -n "$IDENTITY" ]; then
+  codesign --force --deep --sign "$IDENTITY" "$APP" 2>&1 | grep -v "replacing existing signature" || true
+  echo "  signed: $IDENTITY"
+else
+  codesign --force --sign - "$APP" 2>/dev/null
+  echo "  WARNING: ad-hoc signed — TCC will revoke permissions on every rebuild."
+  echo "           Create an Apple Development certificate to avoid this."
+fi
 echo "built $APP"
