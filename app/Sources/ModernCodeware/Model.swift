@@ -509,24 +509,28 @@ final class AppModel {
         }
     }
 
-    /// Ⓐ on a session card: hand the session over to the Claude desktop app.
+    /// Ⓐ on a session card: open the session in the Claude desktop app.
     ///
-    /// It cannot be opened directly. The desktop app registers a `claude://` scheme but
-    /// exposes only `code/new` and `cowork/new` — there is no route that takes a session
-    /// id, so "open this one" is not expressible. What is expressible: bring the app
-    /// forward, put the session's title on the clipboard, and enter free mode so Ⓨ
-    /// pastes it into its search and the pad does the rest.
+    /// `claude://claude.ai/code/<id>` — the route is not documented, but the scheme is
+    /// registered and the bundle contains the `claude://claude.ai/code/` prefix with a
+    /// trailing slash. Opening it navigates the app from "Claude" to "Code", measured on
+    /// the window title.
     ///
-    /// Deliberately not `claude --resume <id>` in a terminal, which *would* open the
-    /// real session — a terminal measured 79% AX labelling against Slack's 92%, so the
-    /// pad would arrive somewhere it cannot navigate.
+    /// The previous version copied the title to the clipboard and asked you to paste it
+    /// into search. That was a workaround masquerading as a feature: it landed in
+    /// whichever session was already open, so the instruction referred to one session
+    /// while the app showed another.
     func openCurrentSession() {
         guard let session = current else { return }
-        NSPasteboard.general.clearContents()
-        NSPasteboard.general.setString(session.title, forType: .string)
-        agentNote = "\(session.title) — Ⓨ to paste the title into search"
-        Diag.log("open: handing '\(session.title)' to Claude desktop")
-        free.activate(bundleID: "com.anthropic.claudefordesktop")
+        guard let url = URL(string: "claude://claude.ai/code/\(session.sessionId)") else { return }
+        Diag.log("open: \(url.absoluteString)")
+        NSWorkspace.shared.open(url)
+        agentNote = "opening \(session.title)"
+        // Free mode after the app has drawn, so the pad can carry on inside it.
+        Task {
+            try? await Task.sleep(for: .milliseconds(900))
+            free.activate(bundleID: "com.anthropic.claudefordesktop")
+        }
     }
 
     func exitFreeMode() {
