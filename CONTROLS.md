@@ -1,0 +1,89 @@
+# Control map
+
+Two principles do the work:
+
+**Frequency determines placement.** Dedicated button for 100×/session, radial for
+1×/session. Model and reasoning level are settings you change rarely — they don't
+earn buttons.
+
+**System buttons are global and never change meaning; face buttons are contextual and
+always labeled on screen.** That's how consoles stay learnable, and it's the same
+determinism the rest of the design follows — you never guess what Ⓐ does, because
+the screen says.
+
+---
+
+## Global — identical on every screen
+
+| Input | Action |
+|---|---|
+| **Menu ☰** | Home. Returns to app, fullscreen, always. Never contextual. |
+| **View ⧉** | Screen radial — Console / Chat / Slack / PRs / Free |
+| **LT** (hold) | Command speech → router. Auto-mutes active call while held. |
+| **RT** (hold) | Dictate → focused field. Auto-mutes active call while held. |
+| **LB / RB** | Previous / next section (TTS + scroll navigation) |
+| **Left stick** | Scroll |
+| **L3** | Play/pause TTS on current selection |
+| **Right stick** | Magnetic cursor (snaps to targets; hold a bumper to free it) |
+| **R3** | Magnify block under cursor → fullscreen |
+| **Share** | Magnify last block (free binding — only exists on direct connection) |
+| **D-pad ↑↓** | Move selection between messages |
+| **D-pad ←→** | Previous / next agent session |
+| **LB + RB** | **Panic** — stop TTS, agent generation, and dictation at once |
+
+## Face buttons — default context
+
+| Input | Action |
+|---|---|
+| **Ⓐ** | Confirm / send / approve / select |
+| **Ⓑ** | Back, dismiss, and stop TTS |
+| **Ⓧ** | **Stop the agent.** Dedicated, unambiguous, always the same. |
+| **Ⓨ** | Context radial |
+
+**Two different stops, never merged.** Ⓑ is audio, Ⓧ is the agent. Sharing one
+button feels clever for a week and then bites every time an agent runs away while
+you're trying to silence the narrator.
+
+## When a decision card is up
+
+The card **owns** the face buttons and labels them — agent options 1–4 map to
+Ⓐ/Ⓑ/Ⓧ/Ⓨ, or Ⓐ=allow / Ⓑ=deny for an approval.
+
+This looks like it collides with Ⓧ-as-stop, but it resolves itself: a card is only on
+screen when the agent is *already stopped waiting for you*. Nothing to stop.
+
+## The Ⓨ radial (Chat screen)
+
+Eight sectors, each **cycles on select** rather than opening a submenu — one flick
+per change, no nesting:
+
+Model · Reasoning level · Voice speed · Permission mode · New session ·
+Re-run last prompt · Magnify last block · Open in Chrome
+
+---
+
+## Haptics
+
+Per-handle and per-trigger localities are independently addressable
+(verified — see FINDINGS).
+
+| Event | Feedback |
+|---|---|
+| Slack DM | left handle, short |
+| Agent needs you | right handle, double |
+| PTT engaged | trigger detent on LT/RT |
+
+Haptics don't compete with TTS for the audio channel, which makes them the right
+notification medium here. Earcons are second choice; **spoken** notifications are
+reserved for one case only — an agent blocked and waiting.
+
+## Notes
+
+- **Menu ☰ is the one button that always works**, no matter how lost you are. Not the
+  Xbox Home button — it's exposed as `Button Home` but may be system-intercepted;
+  verify before binding anything load-bearing to it.
+- **Don't iterate `extendedGamepad.buttons` blindly.** It includes stick-derived
+  pseudo-buttons (`Left Thumbstick Up/Down/Left/Right`), so stick deflection
+  masquerades as button presses. Read named elements explicitly.
+- No on-screen keyboard, ever. Escape hatches: phone handoff (best — and correct for
+  passwords anyway) and voice spell mode.
