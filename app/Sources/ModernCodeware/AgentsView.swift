@@ -93,16 +93,18 @@ private struct TopBar: View {
     var body: some View {
         GlassEffectContainer(spacing: 18) {
             HStack(spacing: 6) {
-                Text("LB").font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(.secondary).padding(.horizontal, 6)
+                Image(systemName: "lb.rectangle.roundedbottom")
+                    .font(.system(size: 20)).foregroundStyle(.tertiary)
+                    .padding(.trailing, 2)
 
                 ForEach(Section.allCases) { s in
                     SectionTab(section: s, active: s == model.section)
                         .glassEffectID(s.rawValue, in: ns)
                 }
 
-                Text("RB").font(.system(size: 13, weight: .bold))
-                    .foregroundStyle(.secondary).padding(.horizontal, 6)
+                Image(systemName: "rb.rectangle.roundedbottom")
+                    .font(.system(size: 20)).foregroundStyle(.tertiary)
+                    .padding(.leading, 2)
 
                 Spacer()
 
@@ -155,14 +157,14 @@ private struct SectionTab: View {
 
 private struct FooterBar: View {
     var body: some View {
-        HStack(spacing: 26) {
-            Hint(key: "A", tint: .green,  label: "Open")
-            Hint(key: "X", tint: .blue,   label: "Stop agent")
-            Hint(key: "Y", tint: .yellow, label: "Menu")
+        HStack(spacing: 24) {
+            Hint("a.circle.fill", tint: .green,  "Open")
+            Hint("x.circle.fill", tint: .blue,   "Stop agent")
+            Hint("y.circle.fill", tint: .yellow, "Menu")
             Spacer()
-            Hint(key: "LT", tint: nil, label: "Talk")
-            Hint(key: "RT", tint: nil, label: "Dictate")
-            Hint(key: "☰", tint: nil, label: "Home")
+            Hint("lt.rectangle.roundedtop", "Talk")
+            Hint("rt.rectangle.roundedtop", "Dictate")
+            Hint("line.3.horizontal", "Home")
         }
         .padding(.horizontal, 20).padding(.vertical, 12)
         .glassEffect(.regular, in: .rect(cornerRadius: 18))
@@ -170,19 +172,36 @@ private struct FooterBar: View {
     }
 }
 
+/// Button hints use Apple's own controller glyphs rather than hand-drawn
+/// circles — `a.circle.fill`, `lt.rectangle.roundedtop`, and friends all ship
+/// in SF Symbols, so they carry correct optical weight and align on the text
+/// baseline for free. Palette rendering knocks the letter out of the coloured
+/// disc instead of stacking a Text on a Circle.
 private struct Hint: View {
-    let key: String; let tint: Color?; let label: String
+    private let symbol: String
+    private let tint: Color?
+    private let label: String
+
+    init(_ symbol: String, tint: Color? = nil, _ label: String) {
+        self.symbol = symbol; self.tint = tint; self.label = label
+    }
+
     var body: some View {
-        HStack(spacing: 8) {
-            if let tint {
-                Text(key).font(.system(size: 12, weight: .black)).foregroundStyle(.black)
-                    .frame(width: 24, height: 24).background(tint, in: .circle)
-            } else {
-                Text(key).font(.system(size: 12, weight: .bold)).foregroundStyle(.secondary)
-                    .padding(.horizontal, 8).frame(height: 24)
-                    .background(.white.opacity(0.12), in: .rect(cornerRadius: 6))
+        HStack(spacing: 7) {
+            Group {
+                if let tint {
+                    Image(systemName: symbol)
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(.black.opacity(0.82), tint)
+                } else {
+                    Image(systemName: symbol)
+                        .foregroundStyle(.secondary)
+                }
             }
-            Text(label).font(.system(size: 14)).foregroundStyle(.secondary)
+            .font(.system(size: 21, weight: .regular))
+            Text(label)
+                .font(.system(size: 14, weight: .medium))
+                .foregroundStyle(.secondary)
         }
     }
 }
