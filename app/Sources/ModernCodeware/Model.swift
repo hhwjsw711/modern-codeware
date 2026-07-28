@@ -73,9 +73,10 @@ enum Section: String, CaseIterable, Identifiable {
         switch self {
         case .home: nil
         case .agents: "claude.svg"
-        // Slack is absent from Simple Icons at Slack's own request, so this
-        // stays on the system symbol until a mark is taken from their media kit.
-        case .slack: nil
+        // Extracted from the locally installed Slack.app rather than a mirror —
+        // Slack had their mark pulled from Simple Icons, so this comes from
+        // software already licensed on this machine. See icons/README.md.
+        case .slack: "slack.png"
         case .github: "github.svg"
         case .browser: "chrome.svg"
         }

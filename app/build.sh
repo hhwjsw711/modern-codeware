@@ -44,7 +44,7 @@ mkdir -p "$APP/Contents/Resources/icons"
 cp icons/*.svg icons/*.pdf icons/*.png "$APP/Contents/Resources/icons/" 2>/dev/null || true
 # Check each extension separately: `ls a.svg a.pdf a.png` exits non-zero when
 # ANY argument is absent, which reported false misses when only the svg existed.
-for want in claude github chrome; do
+for want in claude github chrome slack; do
   found=""
   for ext in svg pdf png; do
     [ -f "$APP/Contents/Resources/icons/$want.$ext" ] && found="$ext"

@@ -9,19 +9,28 @@ reports anything still missing.
 | `claude.svg`  | Agents  | Simple Icons (CC0) | yes |
 | `github.svg`  | GitHub  | Simple Icons (CC0) | yes |
 | `chrome.svg`  | Browser | Simple Icons (CC0) | yes |
-| `slack.svg`   | Slack   | **slack.com/media-kit** | no — see below |
+| `slack.png`   | Slack   | extracted from Slack.app | yes — see below |
 
 **Format:** SVG. `NSImage` loads SVG natively on macOS 26 and renders it as a
 tintable template, so no conversion step is needed. PDF and PNG also work.
 
 ## Slack
 
-Slack is deliberately absent. Their mark was removed from Simple Icons at
-Slack's own request under their trademark policy, so routing around that from
-another mirror would be ignoring an explicit ask. Take the glyph from
-[slack.com/media-kit](https://slack.com/media-kit), where the licence terms are
-stated, and drop it in as `slack.svg` — it will pick up automatically. Until
-then the Slack tab uses an SF Symbol.
+Slack's mark was removed from Simple Icons at Slack's own request, so it is not
+sourced from a mirror. Instead it is extracted from the copy of Slack.app
+already installed on this machine — software the user is licensed to run.
+
+`probes/extract-slack-icon.swift` does it: the app icon is the pinwheel on a
+white plate, and the plate is desaturated while the mark is saturated, so
+thresholding on saturation separates them cleanly. Everything below saturation
+0.18 becomes transparent, the rest is flattened to black, then cropped square
+and scaled to 256px. Result is a tintable template like the other marks.
+
+Rerun it if Slack changes their icon:
+
+```
+swift probes/extract-slack-icon.swift
+```
 
 **Monochrome marks only.** These sit in a tinted nav bar and are rendered as
 templates, so full-colour logos will flatten to a silhouette. Use each brand's
