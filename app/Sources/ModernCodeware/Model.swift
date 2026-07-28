@@ -120,6 +120,10 @@ final class AppModel {
     var readingExtent: CGFloat = 0     // content height minus viewport
     private var stickY: Float = 0
     private var scroller: Timer?
+    /// Parsed markdown, keyed by session. Built once per load so navigating never
+    /// parses on the main thread mid-animation.
+    private var heroPreviews: [String: AttributedString] = [:]
+    private var cardPreviews: [String: AttributedString] = [:]
 
     /// Injected so the trigger state machine can drive Flow on edges only.
     var voice: VoiceInput?
@@ -201,6 +205,24 @@ final class AppModel {
 
     func resetReadingScroll() { readingScroll = 0 }
 
+    func preview(for session: Session?) -> AttributedString {
+        guard let session else { return AttributedString() }
+        return heroPreviews[session.id] ?? AttributedString(session.lastText)
+    }
+
+    func cardPreview(for session: Session) -> AttributedString {
+        cardPreviews[session.id] ?? AttributedString()
+    }
+
+    private func buildPreviews() {
+        heroPreviews.removeAll(keepingCapacity: true)
+        cardPreviews.removeAll(keepingCapacity: true)
+        for s in sessions where !s.lastText.isEmpty {
+            heroPreviews[s.id] = MarkdownPreview.inline(s.lastText, limit: 4000)
+            cardPreviews[s.id] = MarkdownPreview.inline(s.lastText, limit: 180)
+        }
+    }
+
     private func regroup() {
         groups = Dictionary(grouping: sessions, by: \.project)
             .map { ProjectGroup(project: $0.key,
@@ -227,6 +249,7 @@ final class AppModel {
         do {
             let data = try await Self.run(script: script)
             sessions = try JSONDecoder().decode([Session].self, from: data)
+            buildPreviews()
             regroup()
             loadError = sessions.isEmpty ? "no sessions found" : nil
         } catch {

@@ -253,6 +253,11 @@ struct StickScroll<Content: View>: View {
     var body: some View {
         GeometryReader { outer in
             content
+                // Without this the GeometryReader proposes its own height to the
+                // content, so Text ellipsizes instead of laying out tall and being
+                // clipped — which is why the message showed "…" rather than
+                // overflowing into scrollable space.
+                .fixedSize(horizontal: false, vertical: true)
                 .background {
                     GeometryReader { inner in
                         Color.clear.onChange(of: inner.size.height, initial: true) { _, h in
@@ -364,7 +369,8 @@ private struct AgentsPage: View {
                     Shelves(model: model)
                     Hero(session: model.current, group: model.focusedGroup,
                          scroll: model.readingScroll,
-                         onExtent: { model.readingExtent = $0 })
+                         onExtent: { model.readingExtent = $0 },
+                         heroText: model.preview(for: model.current))
                         .frame(height: heroHeight)
                         .padding(.horizontal, safeMargin)
                 }
@@ -388,6 +394,7 @@ private struct Shelves: View {
                 VStack(alignment: .leading, spacing: 18) {
                     ForEach(Array(model.groups.enumerated()), id: \.element.id) { gi, group in
                         Shelf(group: group,
+                              cardPreview: { model.cardPreview(for: $0) },
                               groupIndex: gi,
                               activeGroup: model.groupIndex,
                               activeItem: model.itemIndex)
@@ -430,6 +437,7 @@ private struct Shelves: View {
 private struct Shelf: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let group: ProjectGroup
+    let cardPreview: (Session) -> AttributedString
     let groupIndex: Int
     let activeGroup: Int
     let activeItem: Int
@@ -454,7 +462,8 @@ private struct Shelf: View {
                 ScrollView(.horizontal) {
                     HStack(spacing: 14) {
                         ForEach(Array(group.sessions.enumerated()), id: \.element.id) { i, s in
-                            SessionCard(session: s, focused: isActive && i == activeItem)
+                            SessionCard(session: s, focused: isActive && i == activeItem,
+                                        cardText: cardPreview(s))
                                 .id(s.id)
                         }
                     }
@@ -479,8 +488,11 @@ private struct Shelf: View {
                 }
             }
         }
-        .opacity(isActive ? 1 : 0.62)
-        .animation(.easeInOut(duration: 0.2), value: isActive)
+        // Not `.opacity` on the whole shelf: that composites every card in the row
+        // and animating it made vertical navigation stutter while horizontal (which
+        // changes no shelf's active state) stayed smooth.
+        .brightness(isActive ? 0 : -0.16)
+        .saturation(isActive ? 1 : 0.7)
     }
 }
 
@@ -489,6 +501,9 @@ private struct Hero: View {
     let group: ProjectGroup?
     let scroll: CGFloat
     let onExtent: (CGFloat) -> Void
+    /// Parsed once at load, not per shelf change. Parsing 4000 characters of
+    /// markdown on the main thread during a scroll animation was the jank.
+    let heroText: AttributedString
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -516,7 +531,7 @@ private struct Hero: View {
                         // SwiftUI scrolling has no controller path, so this is a
                         // clipped container with an offset the pad drives directly.
                         StickScroll(offset: scroll, extent: onExtent) {
-                            Text(MarkdownPreview.inline(s.lastText, limit: 4000))
+                            Text(heroText)
                                 .optical(16, .medium)
                                 .foregroundStyle(.secondary)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -560,6 +575,7 @@ private struct SessionCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let session: Session
     let focused: Bool
+    let cardText: AttributedString
 
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
@@ -585,7 +601,7 @@ private struct SessionCard: View {
             // The preview that makes the card worth looking at: what the agent
             // actually last said, not just what the session is called.
             if !session.lastText.isEmpty {
-                Text(MarkdownPreview.inline(session.lastText, limit: 180))
+                Text(cardText)
                     .optical(12, .medium)
                     .foregroundStyle(.secondary)
                     .lineLimit(3).multilineTextAlignment(.leading)
