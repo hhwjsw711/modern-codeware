@@ -32,23 +32,18 @@ struct RootView: View {
 
             // Footer floats above the content so shelves scroll UNDER it and
             // blur behind the glass, rather than hard-cutting short of it.
-            VStack(spacing: 12) {
+            VStack {
                 Spacer()
-                DictateBar(mode: model.voiceMode,
-                           pressure: model.triggerPressure,
-                           waveform: voice.waveform,
-                           liveText: voice.liveText,
-                           transcribing: voice.asrState == .transcribing,
-                           draft: model.draft)
-                    .padding(.horizontal, safeMargin)
                 FooterBar().padding(.horizontal, safeMargin)
             }
             .padding(.bottom, 40)
 
-            CommandOverlay(mode: model.voiceMode,
-                           pressure: model.triggerPressure,
-                           waveform: voice.waveform,
-                           liveText: voice.liveText)
+            // Every voice state lives here, in one place, at one width.
+            VoiceOverlay(mode: model.voiceMode,
+                         pressure: model.triggerPressure,
+                         waveform: voice.waveform,
+                         transcript: voice.liveText,
+                         transcribing: voice.asrState == .transcribing)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea()

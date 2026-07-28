@@ -40,119 +40,101 @@ struct Waveform: View {
     }
 }
 
-/// LT — command speech. Centred like Spotlight, because it acts on the whole
-/// app rather than on one field (§16 grouping & mapping).
-struct CommandOverlay: View {
+/// One overlay for every voice state, centred, at a fixed width.
+///
+/// Command and dictate were originally two surfaces in two places — the idea being
+/// that position would distinguish them, since pressing the wrong trigger is the
+/// main failure mode. Collapsed to one because the distinction stopped earning its
+/// keep: with no live partials there is nothing to show *at the destination*, so a
+/// second location was two places to look instead of one.
+///
+/// Width is fixed so the capsule does not resize as text arrives. It jumping around
+/// mid-utterance was worse than the wasted space.
+struct VoiceOverlay: View {
     let mode: VoiceMode
     let pressure: Float
     let waveform: [Float]
-    let liveText: String
-
-    private var arming: Double { min(1, Double(pressure) / 0.5) }
-
-    var body: some View {
-        Group {
-            switch mode {
-            case .command:
-                capsule {
-                    Image(systemName: "lt.rectangle.roundedtop").optical(22)
-                    // Live text once there is any, otherwise the prompt. The
-                    // waveform stays either way — it is the proof the mic is hot.
-                    if liveText.isEmpty {
-                        Text("Listening").optical(19, .medium)
-                            .foregroundStyle(.secondary)
-                            .frame(width: 420, alignment: .leading)
-                    } else {
-                        Text(liveText).optical(19, .medium).lineLimit(2)
-                            .frame(width: 420, alignment: .leading)
-                    }
-                    Waveform(samples: waveform, tint: .green)
-                }
-            case .parsed(let intent):
-                capsule {
-                    Image(systemName: "arrow.right").optical(18, .semibold)
-                    Text(intent).optical(19, .medium)
-                }
-            default:
-                EmptyView()
-            }
-        }
-        // Pressure drives the visual 1:1 while engagement stays a threshold —
-        // fluid without making "am I recording?" ambiguous.
-        .scaleEffect(0.94 + 0.06 * arming)
-        .opacity(mode == .idle ? 0 : 0.35 + 0.65 * arming)
-        .animation(.spring(duration: 0.28, bounce: 0), value: mode)
-    }
-
-    private func capsule<C: View>(@ViewBuilder _ content: () -> C) -> some View {
-        HStack(spacing: 14, content: content)
-            .padding(.horizontal, 22)
-            .padding(.vertical, 14)
-            .fixedSize()
-            .chromeSurface(corner: 26)
-            .shadow(color: .black.opacity(0.4), radius: 24, y: 10)
-    }
-}
-
-/// RT — dictation. Docked at the destination rather than centred, because it
-/// fills a specific thing. Same glyph language and meter as the command
-/// overlay so they read as siblings, different position so they never blur.
-struct DictateBar: View {
-    let mode: VoiceMode
-    let pressure: Float
-    let waveform: [Float]
-    let liveText: String
+    let transcript: String
     let transcribing: Bool
-    let draft: String
 
     private var arming: Double { min(1, Double(pressure) / 0.5) }
-    private var visible: Bool { mode == .dictate || transcribing || !draft.isEmpty }
+
+    private var visible: Bool {
+        mode != .idle || transcribing || !transcript.isEmpty
+    }
 
     var body: some View {
         Group {
             if visible {
                 HStack(spacing: 16) {
-                    Image(systemName: "rt.rectangle.roundedtop").optical(20)
-                        .foregroundStyle(mode == .dictate ? .red : .secondary)
-
-                    if mode == .dictate {
-                        Text("Dictating").optical(17, .medium).foregroundStyle(.red)
-                        Spacer(minLength: 12)
-                        Waveform(samples: waveform, tint: .red)
-                    } else if transcribing {
-                        // No partials from the hosted endpoint, so this is the
-                        // honest state rather than a stalled empty transcript.
-                        Text("Transcribing…").optical(17, .medium).foregroundStyle(.blue)
-                        Spacer()
-                        ProgressView().controlSize(.small)
-                    } else if !liveText.isEmpty {
-                        Text(liveText).optical(18, .medium).lineLimit(2)
-                        Spacer()
-                    } else {
-                        // Never auto-sent (D10): you always see what it heard.
-                        Text(draft).optical(18, .medium).lineLimit(2)
-                        Spacer()
-                        HStack(spacing: 14) {
-                            Label("Send", systemImage: "a.circle.fill")
-                                .symbolRenderingMode(.palette)
-                                .foregroundStyle(.black.opacity(0.82), .green)
-                            Label("Discard", systemImage: "b.circle.fill")
-                                .symbolRenderingMode(.palette)
-                                .foregroundStyle(.black.opacity(0.82), .red)
-                        }
-                        .optical(15, .medium)
-                        .labelStyle(.titleAndIcon)
-                    }
+                    glyph
+                    content
                 }
-                .padding(.horizontal, 22)
-                .padding(.vertical, 15)
-                .chromeSurface(corner: 20)
-                .shadow(color: .black.opacity(0.35), radius: 18, y: 8)
-                .opacity(mode == .dictate ? 0.4 + 0.6 * arming : 1)
-                .scaleEffect(y: mode == .dictate ? 0.96 + 0.04 * arming : 1, anchor: .bottom)
+                .frame(width: 620, alignment: .leading)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 16)
+                .chromeSurface(corner: 24)
+                .shadow(color: .black.opacity(0.4), radius: 22, y: 10)
+                // Pressure drives the visual 1:1 while engagement stays a
+                // threshold — fluid without making "am I recording?" ambiguous.
+                .scaleEffect(0.96 + 0.04 * (mode == .idle ? 1 : arming))
+                .opacity(mode == .idle ? 1 : 0.45 + 0.55 * arming)
             }
         }
-        .animation(.spring(duration: 0.28, bounce: 0), value: mode)
-        .animation(.spring(duration: 0.28, bounce: 0), value: draft)
+        .animation(.spring(duration: 0.28, bounce: 0), value: visible)
+        .animation(.spring(duration: 0.28, bounce: 0), value: transcribing)
+    }
+
+    @ViewBuilder private var glyph: some View {
+        switch mode {
+        case .command:
+            Image(systemName: "lt.rectangle.roundedtop").optical(21).foregroundStyle(.green)
+        case .dictate:
+            Image(systemName: "rt.rectangle.roundedtop").optical(21).foregroundStyle(.red)
+        case .parsed:
+            Image(systemName: "arrow.right").optical(19, .semibold).foregroundStyle(.green)
+        case .idle:
+            Image(systemName: "waveform").optical(20).foregroundStyle(.blue)
+        }
+    }
+
+    @ViewBuilder private var content: some View {
+        switch mode {
+        case .command:
+            Text("Listening").optical(19, .medium).foregroundStyle(.secondary)
+            Spacer(minLength: 12)
+            Waveform(samples: waveform, tint: .green)
+
+        case .dictate:
+            Text("Dictating").optical(19, .medium).foregroundStyle(.secondary)
+            Spacer(minLength: 12)
+            Waveform(samples: waveform, tint: .red)
+
+        case .parsed(let intent):
+            Text(intent).optical(19, .medium)
+            Spacer(minLength: 0)
+
+        case .idle:
+            if transcribing {
+                // No partials from the hosted endpoint, so this is the honest
+                // state rather than an empty transcript that reads as stalled.
+                Text("Transcribing…").optical(19, .medium).foregroundStyle(.secondary)
+                Spacer(minLength: 12)
+                ProgressView().controlSize(.small)
+            } else {
+                Text(transcript).optical(19, .medium).lineLimit(3)
+                Spacer(minLength: 12)
+                HStack(spacing: 12) {
+                    Label("Send", systemImage: "a.circle.fill")
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(.black.opacity(0.82), .green)
+                    Label("Discard", systemImage: "b.circle.fill")
+                        .symbolRenderingMode(.palette)
+                        .foregroundStyle(.black.opacity(0.82), .red)
+                }
+                .optical(14, .medium)
+                .fixedSize()
+            }
+        }
     }
 }

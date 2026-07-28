@@ -47,17 +47,28 @@ actor FalASR {
     /// Text, or a human-readable reason.
     func transcribe(wav: URL) async -> Outcome {
         guard let key else {
+            Diag.log("asr: no key at \(Self.keyPath.path)")
             return .failed("no fal key at ~/.config/modern-codeware/fal-key")
         }
+        let bytes = (try? FileManager.default.attributesOfItem(atPath: wav.path)[.size] as? Int) ?? 0
+        Diag.log("asr: begin, \(bytes ?? 0) bytes")
+        let t0 = Date()
         do {
             let remote = try await upload(wav, key: key)
+            Diag.log("asr: uploaded in \(ms(since: t0))ms -> \(remote)")
+            let t1 = Date()
             let text = try await run(audioURL: remote, key: key)
+            Diag.log("asr: inference \(ms(since: t1))ms, total \(ms(since: t0))ms")
+            Diag.log("asr: text=\(text.debugDescription)")
             let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
             return trimmed.isEmpty ? .failed("empty transcript") : .text(trimmed)
         } catch {
+            Diag.log("asr: FAILED after \(ms(since: t0))ms — \(error)")
             return .failed(error.localizedDescription)
         }
     }
+
+    private func ms(since: Date) -> Int { Int(Date().timeIntervalSince(since) * 1000) }
 
     // MARK: Wire
 
@@ -75,7 +86,13 @@ actor FalASR {
         req.httpBody = try JSONEncoder().encode(
             ["content_type": "audio/wav", "file_name": file.lastPathComponent])
 
-        let (data, _) = try await URLSession.shared.data(for: req)
+        let (data, response) = try await URLSession.shared.data(for: req)
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            let body = String(decoding: data.prefix(400), as: UTF8.self)
+            Diag.log("asr: upload-initiate HTTP \(http.statusCode) — \(body)")
+            throw NSError(domain: "fal", code: http.statusCode,
+                          userInfo: [NSLocalizedDescriptionKey: "upload HTTP \(http.statusCode)"])
+        }
         let slot = try JSONDecoder().decode(InitiateResponse.self, from: data)
 
         var put = URLRequest(url: URL(string: slot.upload_url)!)
@@ -95,7 +112,13 @@ actor FalASR {
             "language": "en-US",
             "acceleration": acceleration,
         ])
-        let (data, _) = try await URLSession.shared.data(for: req)
+        let (data, response) = try await URLSession.shared.data(for: req)
+        if let http = response as? HTTPURLResponse, !(200..<300).contains(http.statusCode) {
+            let body = String(decoding: data.prefix(400), as: UTF8.self)
+            Diag.log("asr: HTTP \(http.statusCode) — \(body)")
+            throw NSError(domain: "fal", code: http.statusCode,
+                          userInfo: [NSLocalizedDescriptionKey: "HTTP \(http.statusCode)"])
+        }
         let decoded = try JSONDecoder().decode(ASRResponse.self, from: data)
         return decoded.output ?? ""
     }

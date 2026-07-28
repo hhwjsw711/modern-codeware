@@ -100,7 +100,11 @@ final class VoiceInput {
         let samples = utterance
         utterance.removeAll(keepingCapacity: true)
 
-        guard samples.count > 4_800 else { return }   // < 0.3s is a stray press
+        Diag.log("hold ended: \(samples.count) samples (\(String(format: "%.2f", Double(samples.count)/uploadRate))s)")
+        guard samples.count > 4_800 else {   // < 0.3s is a stray press
+            Diag.log("too short, discarded")
+            return
+        }
         asrState = .transcribing
         Task {
             guard let wav = Self.writeWAV(samples, rate: uploadRate) else {
