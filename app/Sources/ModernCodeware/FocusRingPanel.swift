@@ -81,85 +81,101 @@ private struct FreeModeOverlay: View {
     let voice: VoiceOverlayState?
 
     var body: some View {
-        ZStack(alignment: .top) {
+        ZStack(alignment: .topLeading) {
             Color.clear
-
-            if let target {
-                let r = flipped(target.frame)
-                RoundedRectangle(cornerRadius: 7)
-                    .stroke(.tint, lineWidth: 3)
-                    .background {
-                        RoundedRectangle(cornerRadius: 7).fill(.tint.opacity(0.14))
-                    }
-                    .frame(width: r.width, height: r.height)
-                    .position(x: r.midX, y: r.midY)
-                    .shadow(color: .black.opacity(0.5), radius: 10)
-                    .animation(.spring(duration: 0.22, bounce: 0), value: target.id)
-
-                if !target.label.isEmpty {
-                    Text(target.label)
-                        .optical(13, .semibold)
-                        .padding(.horizontal, 9).padding(.vertical, 5)
-                        .background(.black.opacity(0.8), in: .capsule)
-                        .foregroundStyle(.white)
-                        .position(x: r.midX, y: max(14, r.minY - 14))
-                        .animation(.spring(duration: 0.22, bounce: 0), value: target.id)
-                }
-            }
-
-            VStack(spacing: 10) {
-                HStack(spacing: 10) {
-                    Image(systemName: "arrow.up.left.and.arrow.down.right")
-                        .optical(12, .semibold)
-                    Text("FREE MODE · \(appName.uppercased())")
-                        .optical(12, .bold).tracking(0.8)
-                    if trusted {
-                        Text("\(targetCount) targets").optical(12).foregroundStyle(.secondary)
-                    }
-                }
-                .padding(.horizontal, 14).padding(.vertical, 8)
-                .background(.black.opacity(0.78), in: .capsule)
-                .foregroundStyle(.white)
-
-                if !trusted {
-                    // Explicit, because the failure is otherwise invisible: AX just
-                    // returns an empty tree with no error.
-                    VStack(spacing: 4) {
-                        Text("Accessibility permission needed")
-                            .optical(15, .semibold)
-                        Text("System Settings › Privacy & Security › Accessibility → enable Modern Codeware")
-                            .optical(12).foregroundStyle(.secondary)
-                    }
-                    .padding(.horizontal, 18).padding(.vertical, 12)
-                    .background(.black.opacity(0.85), in: .rect(cornerRadius: 14))
-                    .overlay { RoundedRectangle(cornerRadius: 14).stroke(.orange, lineWidth: 1.5) }
-                    .foregroundStyle(.white)
-                } else {
-                    // Discoverability: there is no menu bar out here and nothing on
-                    // screen otherwise says what the pad does.
-                    HStack(spacing: 16) {
-                        hint("dpad", "move")
-                        hint("l.joystick", "scroll")
-                        hint("a.circle.fill", "click")
-                        hint("b.circle.fill", "esc")
-                        hint("rt.rectangle.roundedtop", "dictate")
-                        hint("line.3.horizontal", "home")
-                    }
-                    .padding(.horizontal, 14).padding(.vertical, 7)
-                    .background(.black.opacity(0.72), in: .capsule)
-                    .foregroundStyle(.white)
-                }
-
-                if let voice {
-                    VoiceOverlay(mode: voice.mode, pressure: voice.pressure,
-                                 waveform: voice.waveform, transcript: voice.transcript,
-                                 transcribing: voice.transcribing,
-                                 scroll: 0, onExtent: { _ in })
-                }
-            }
-            .padding(.top, 22)
+            ring
+            hud
         }
         .ignoresSafeArea()
+    }
+
+    // MARK: Focus ring
+
+    @ViewBuilder private var ring: some View {
+        if let target {
+            let r = toPanel(target.frame)
+            RoundedRectangle(cornerRadius: 7)
+                .stroke(.tint, lineWidth: 3)
+                .background { RoundedRectangle(cornerRadius: 7).fill(.tint.opacity(0.14)) }
+                .frame(width: r.width, height: r.height)
+                .position(x: r.midX, y: r.midY)
+                .shadow(color: .black.opacity(0.5), radius: 10)
+                .animation(.spring(duration: 0.22, bounce: 0), value: target.id)
+
+            if !target.label.isEmpty {
+                Text(target.label)
+                    .optical(13, .semibold)
+                    .padding(.horizontal, 9).padding(.vertical, 5)
+                    .background(.black.opacity(0.8), in: .capsule)
+                    .foregroundStyle(.white)
+                    .fixedSize()
+                    .position(x: r.midX, y: max(14, r.minY - 14))
+                    .animation(.spring(duration: 0.22, bounce: 0), value: target.id)
+            }
+        }
+    }
+
+    // MARK: HUD
+
+    /// Anchored to the display holding the focused element rather than centred in
+    /// the panel. The panel spans every display, so centring put the HUD on the seam
+    /// between two monitors and it was cut in half.
+    @ViewBuilder private var hud: some View {
+        let stage = activeScreen
+        VStack(spacing: 10) {
+            HStack(spacing: 10) {
+                Image(systemName: "arrow.up.left.and.arrow.down.right")
+                    .optical(12, .semibold)
+                Text("FREE MODE · \(appName.uppercased())")
+                    .optical(12, .bold).tracking(0.8)
+                if trusted {
+                    Text("\(targetCount) targets").optical(12).foregroundStyle(.secondary)
+                }
+            }
+            .padding(.horizontal, 14).padding(.vertical, 8)
+            .background(.black.opacity(0.78), in: .capsule)
+            .foregroundStyle(.white)
+            .fixedSize()
+
+            if !trusted {
+                // Explicit, because the failure is otherwise invisible: AX just
+                // returns an empty tree with no error.
+                VStack(spacing: 4) {
+                    Text("Accessibility permission needed").optical(15, .semibold)
+                    Text("System Settings › Privacy & Security › Accessibility → enable Modern Codeware")
+                        .optical(12).foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 18).padding(.vertical, 12)
+                .background(.black.opacity(0.85), in: .rect(cornerRadius: 14))
+                .overlay { RoundedRectangle(cornerRadius: 14).stroke(.orange, lineWidth: 1.5) }
+                .foregroundStyle(.white)
+                .fixedSize()
+            } else {
+                // Discoverability: out here there is no menu bar and nothing else
+                // says what the pad does.
+                HStack(spacing: 16) {
+                    hint("dpad", "move")
+                    hint("l.joystick", "scroll")
+                    hint("a.circle.fill", "click")
+                    hint("b.circle.fill", "esc")
+                    hint("rt.rectangle.roundedtop", "dictate")
+                    hint("line.3.horizontal", "home")
+                }
+                .padding(.horizontal, 14).padding(.vertical, 7)
+                .background(.black.opacity(0.72), in: .capsule)
+                .foregroundStyle(.white)
+                .fixedSize()
+            }
+
+            if let voice {
+                VoiceOverlay(mode: voice.mode, pressure: voice.pressure,
+                             waveform: voice.waveform, transcript: voice.transcript,
+                             transcribing: voice.transcribing,
+                             scroll: 0, onExtent: { _ in })
+            }
+        }
+        .frame(width: stage.width, alignment: .top)
+        .position(x: stage.midX, y: stage.minY + 70)
     }
 
     private func hint(_ symbol: String, _ label: String) -> some View {
@@ -169,19 +185,31 @@ private struct FreeModeOverlay: View {
         }
     }
 
-    /// AX → panel-local coordinates.
-    ///
-    /// Two conversions, and missing either looks like a random offset rather than a
-    /// systematic one:
-    ///   1. AX measures y downward from the top of the primary display; Cocoa
-    ///      measures up from the bottom.
-    ///   2. The panel spans all displays, so its own origin may be negative — this
-    ///      machine's second display starts at x = -1728 — and the result has to be
-    ///      expressed relative to that origin.
-    private func flipped(_ rect: CGRect) -> CGRect {
-        // SwiftUI inside the panel also grows downward, so the AX y needs only the
-        // offset between the panel's top edge and the primary display's top edge —
-        // no flip. The x shift handles displays at negative coordinates.
+    // MARK: Coordinates
+
+    /// Panel-local rect of the display holding the ring, falling back to the main
+    /// display before there is a target.
+    private var activeScreen: CGRect {
+        let point = target.map { CGPoint(x: $0.frame.midX, y: $0.frame.midY) }
+        let screen = NSScreen.screens.first { candidate in
+            guard let point else { return false }
+            return axRect(of: candidate).contains(point)
+        } ?? NSScreen.main ?? NSScreen.screens[0]
+        return toPanel(axRect(of: screen))
+    }
+
+    /// A screen's frame expressed in AX space (y measured down from the primary
+    /// display's top edge).
+    private func axRect(of screen: NSScreen) -> CGRect {
+        CGRect(x: screen.frame.minX, y: primaryMaxY - screen.frame.maxY,
+               width: screen.frame.width, height: screen.frame.height)
+    }
+
+    /// AX → panel-local. Two shifts, and missing either reads as a random offset
+    /// rather than a systematic one: the panel's origin can be negative (this
+    /// machine's second display starts at x = -1728), and the panel's top edge is
+    /// not necessarily the primary display's top edge.
+    private func toPanel(_ rect: CGRect) -> CGRect {
         let panelTopInAX = primaryMaxY - desktop.maxY
         return CGRect(x: rect.origin.x - desktop.minX,
                       y: rect.origin.y - panelTopInAX,
