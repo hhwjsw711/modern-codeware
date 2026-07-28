@@ -40,7 +40,7 @@ struct RootView: View {
             // blur behind the glass, rather than hard-cutting short of it.
             VStack {
                 Spacer()
-                FooterBar().padding(.horizontal, safeMargin)
+                FooterBar(model: model).padding(.horizontal, safeMargin)
             }
             .padding(.bottom, 40)
 
@@ -334,6 +334,7 @@ struct SectionIcon: View {
 }
 
 private struct FooterBar: View {
+    let model: AppModel
     var body: some View {
         // Same failure the top bar had: an overflowing HStack compresses Text
         // rather than dropping content, so every caption broke into a vertical
@@ -351,8 +352,11 @@ private struct FooterBar: View {
         HStack(spacing: showLabels ? 24 : 18) {
             // Only bindings that actually work. Ⓧ and Ⓨ come back when there is
             // an agent to stop and a menu to open.
-            Hint("a.circle.fill", tint: .green, "Copy", showLabel: showLabels)
-            Hint("b.circle.fill", tint: .red,   "Clear", showLabel: showLabels)
+            Hint("a.circle.fill", tint: .green, model.footerConfirmTitle,
+                 showLabel: showLabels)
+            if model.showsDismissHint {
+                Hint("b.circle.fill", tint: .red, model.dismissTitle, showLabel: showLabels)
+            }
             Spacer(minLength: 12)
             Hint("lt.rectangle.roundedtop", "Talk",    showLabel: showLabels)
             Hint("rt.rectangle.roundedtop", "Dictate", showLabel: showLabels)

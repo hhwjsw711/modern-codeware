@@ -203,6 +203,12 @@ final class AppModel {
     var confirmTitle: String { free.active ? "Enter" : "Copy" }
     var dismissTitle: String { free.active ? "Discard" : "Clear" }
 
+    /// Footer captions. Ⓐ means "confirm the transcript" only while one is up;
+    /// otherwise it opens the focused session. Ⓑ has nothing to dismiss until then, so
+    /// the footer hid a working binding behind a caption for a dead one.
+    var footerConfirmTitle: String { transcriptActionable ? confirmTitle : "Open" }
+    var showsDismissHint: Bool { transcriptActionable }
+
     /// A settled transcript is on screen and therefore owns Ⓐ/Ⓑ. Mid-utterance and
     /// mid-transcription there is nothing to act on yet.
     var transcriptActionable: Bool {
@@ -501,6 +507,26 @@ final class AppModel {
         } else if free.active {
             exitFreeMode()
         }
+    }
+
+    /// Ⓐ on a session card: hand the session over to the Claude desktop app.
+    ///
+    /// It cannot be opened directly. The desktop app registers a `claude://` scheme but
+    /// exposes only `code/new` and `cowork/new` — there is no route that takes a session
+    /// id, so "open this one" is not expressible. What is expressible: bring the app
+    /// forward, put the session's title on the clipboard, and enter free mode so Ⓨ
+    /// pastes it into its search and the pad does the rest.
+    ///
+    /// Deliberately not `claude --resume <id>` in a terminal, which *would* open the
+    /// real session — a terminal measured 79% AX labelling against Slack's 92%, so the
+    /// pad would arrive somewhere it cannot navigate.
+    func openCurrentSession() {
+        guard let session = current else { return }
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(session.title, forType: .string)
+        agentNote = "\(session.title) — Ⓨ to paste the title into search"
+        Diag.log("open: handing '\(session.title)' to Claude desktop")
+        free.activate(bundleID: "com.anthropic.claudefordesktop")
     }
 
     func exitFreeMode() {

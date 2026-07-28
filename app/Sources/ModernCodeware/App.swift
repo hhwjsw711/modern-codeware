@@ -85,7 +85,9 @@ struct ModernCodewareApp: App {
                 case .sectionPrev: model.cycleSection(-1)
                 case .sectionNext: model.cycleSection(1)
                 case .menu:  model.section = .home
-                case .select: model.confirmTranscript()
+                // No transcript to confirm — padIntent already claimed Ⓐ if there
+                // were one — so on a shelf it means "open this session".
+                case .select: model.openCurrentSession()
                 case .back:   model.dismissTranscript()
                 default: break
                 }
