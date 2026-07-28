@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>modern-codeware — 10ft wireframe</title>
+<style>
+/* ───────────────────────────────────────────────────────────────
+   Designed at true 1920×1080 and scaled to fit the viewport, so
+   every px here is a real TV pixel. What you see on the laptop is
+   what shows on the TV — no mental conversion needed.
+   ─────────────────────────────────────────────────────────────── */
+:root{
+  --bg:#08080a; --surface:#131317; --surface-2:#1b1b21; --line:#2a2a32;
+  --fg:#f2f2f5; --fg-dim:#9a9aa6; --fg-faint:#63636e;
+  --focus:#5b9dff; --run:#37d3a0; --need:#ffb020; --done:#6b6b78; --alert:#ff5c5c;
+  --safe:64px;                 /* TV overscan safe area */
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#000;font-family:ui-sans-serif,-apple-system,"SF Pro Display",system-ui,sans-serif;
+     overflow:hidden;height:100vh}
+#fit{position:absolute;top:0;left:0;transform-origin:top left}
+.tv{width:1920px;height:1080px;background:var(--bg);color:var(--fg);
+    display:flex;flex-direction:column;position:relative;overflow:hidden}
+
+/* ── chrome ─────────────────────────────────────────────── */
+header{display:flex;align-items:center;gap:24px;
+       padding:var(--safe) var(--safe) 28px}
+.brand{font-size:26px;font-weight:600;letter-spacing:.14em;color:var(--fg-faint)}
+.crumb{font-size:40px;font-weight:600}
+.spacer{flex:1}
+.clock{font-size:26px;color:var(--fg-dim);font-variant-numeric:tabular-nums}
+
+main{flex:1;display:flex;gap:40px;padding:0 var(--safe);min-height:0}
+
+footer{display:flex;align-items:center;gap:40px;
+       padding:24px var(--safe) var(--safe);border-top:1px solid var(--line)}
+.hint{display:flex;align-items:center;gap:12px;font-size:24px;color:var(--fg-dim)}
+.key{width:38px;height:38px;border-radius:50%;display:grid;place-items:center;
+     font-size:20px;font-weight:700;color:#08080a}
+.k-a{background:#6ee787}.k-b{background:#ff7b72}.k-x{background:#79c0ff}.k-y{background:#ffd866}
+.k-t{width:auto;padding:0 14px;border-radius:10px;background:var(--surface-2);
+     color:var(--fg-dim);font-size:19px;font-weight:600;height:38px}
+
+/* ── session list ───────────────────────────────────────── */
+.list{flex:1;display:flex;flex-direction:column;gap:16px;min-width:0}
+.card{display:flex;align-items:center;gap:28px;padding:26px 32px;
+      background:var(--surface);border:2px solid transparent;border-radius:16px}
+.card.focused{border-color:var(--focus);background:var(--surface-2);
+              box-shadow:0 0 0 6px rgba(91,157,255,.16)}
+.dot{width:16px;height:16px;border-radius:50%;flex:none}
+.d-run{background:var(--run);box-shadow:0 0 18px var(--run)}
+.d-need{background:var(--need);box-shadow:0 0 18px var(--need)}
+.d-idle{background:var(--done)}
+.card .body{flex:1;min-width:0}
+.title{font-size:36px;font-weight:600;white-space:nowrap;overflow:hidden;
+       text-overflow:ellipsis;margin-bottom:8px}
+.meta{font-size:24px;color:var(--fg-dim);display:flex;gap:16px}
+.meta .sep{color:var(--fg-faint)}
+.state{font-size:23px;font-weight:600;padding:9px 18px;border-radius:999px;flex:none}
+.s-run{color:var(--run);background:rgba(55,211,160,.12)}
+.s-need{color:var(--need);background:rgba(255,176,32,.14)}
+.s-idle{color:var(--fg-faint);background:rgba(255,255,255,.05)}
+
+/* ── notification rail ──────────────────────────────────── */
+.rail{width:440px;flex:none;display:flex;flex-direction:column;gap:16px}
+.rail h2{font-size:22px;letter-spacing:.14em;color:var(--fg-faint);
+         font-weight:600;margin-bottom:4px}
+.note{display:flex;gap:18px;padding:20px 22px;background:var(--surface);
+      border-radius:14px;border-left:4px solid var(--line)}
+.note.slack{border-left-color:#e01e5a}
+.note.gh{border-left-color:#8957e5}
+.note .src{font-size:20px;color:var(--fg-faint);margin-bottom:6px;
+           letter-spacing:.08em;font-weight:600}
+.note .txt{font-size:26px;line-height:1.35}
+.note .txt b{font-weight:600}
+
+/* ── chat ───────────────────────────────────────────────── */
+.chat{flex:1;display:flex;flex-direction:column;min-width:0;max-width:1240px}
+.stream{flex:1;display:flex;flex-direction:column;gap:32px;overflow:hidden}
+.msg .who{font-size:21px;letter-spacing:.14em;color:var(--fg-faint);
+          font-weight:600;margin-bottom:12px}
+.msg.me .who{color:#7d8cff}
+.msg p{font-size:34px;line-height:1.5;margin-bottom:16px}
+.msg.me p{color:var(--fg-dim);font-size:30px}
+.headline{border-left:4px solid var(--focus);padding-left:24px}
+.headline p{font-size:38px;font-weight:500}
+.chip{display:inline-flex;align-items:center;gap:14px;padding:16px 24px;
+      background:var(--surface);border:1px solid var(--line);border-radius:12px;
+      font-size:26px;color:var(--fg-dim);margin-bottom:12px}
+.chip .arrow{color:var(--focus);font-size:22px}
+.chip.focused{border-color:var(--focus);background:var(--surface-2);color:var(--fg)}
+.tool{font-size:24px;color:var(--fg-faint);display:flex;gap:14px;align-items:center}
+.tool .tick{color:var(--run)}
+
+/* ── mic bar ────────────────────────────────────────────── */
+.mic{display:flex;align-items:center;gap:26px;padding:26px 32px;
+     background:var(--surface);border-radius:16px;margin-top:28px;
+     border:2px solid transparent}
+.mic.live{border-color:var(--alert);background:rgba(255,92,92,.07)}
+.mic .label{font-size:26px;color:var(--fg-dim);flex:none}
+.mic.live .label{color:var(--alert);font-weight:600}
+.bars{display:flex;align-items:center;gap:5px;height:44px;flex:1}
+.bars i{width:6px;background:var(--fg-faint);border-radius:3px;height:8px;display:block}
+.mic.live .bars i{background:var(--alert);animation:vu .7s ease-in-out infinite}
+@keyframes vu{0%,100%{height:8px}50%{height:38px}}
+.transcript{font-size:28px;color:var(--fg);flex:1}
+
+/* ── approval overlay ───────────────────────────────────── */
+.scrim{position:absolute;inset:0;background:rgba(0,0,0,.78);
+       display:none;place-items:center;backdrop-filter:blur(3px)}
+.scrim.on{display:grid}
+.dialog{width:1180px;background:var(--surface);border:2px solid var(--need);
+        border-radius:24px;padding:56px 60px}
+.dialog .tag{font-size:23px;letter-spacing:.14em;color:var(--need);
+             font-weight:700;margin-bottom:20px}
+.dialog h3{font-size:46px;font-weight:600;margin-bottom:24px;line-height:1.25}
+.dialog code{display:block;font-family:ui-monospace,"SF Mono",monospace;
+             font-size:30px;background:#000;border:1px solid var(--line);
+             border-radius:12px;padding:24px 28px;color:#8ee08e;margin-bottom:36px;
+             overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.opts{display:flex;gap:20px}
+.opt{flex:1;display:flex;align-items:center;gap:16px;padding:24px 28px;
+     background:var(--surface-2);border:2px solid var(--line);border-radius:14px;
+     font-size:28px;font-weight:500}
+.opt.focused{border-color:var(--focus);box-shadow:0 0 0 6px rgba(91,157,255,.16)}
+
+/* ── sim helper (not part of the design) ────────────────── */
+#sim{position:fixed;right:14px;bottom:14px;z-index:99;font:12px ui-monospace,monospace;
+     color:#7a7a86;background:rgba(0,0,0,.85);border:1px solid #23232a;
+     border-radius:8px;padding:10px 14px;line-height:1.7}
+#sim b{color:#c8c8d2}
+.hide{display:none !important}
+</style>
+</head>
+<body>
+<div id="fit">
+
+  <!-- ══════════ CONSOLE ══════════ -->
+  <section class="tv" id="screen-console">
+    <header>
+      <span class="brand">MODERN CODEWARE</span>
+      <span class="crumb">Agents</span>
+      <span class="spacer"></span>
+      <span class="clock">2 running · 1 waiting</span>
+    </header>
+
+    <main>
+      <div class="list" id="cards">
+        <div class="card" data-status="need">
+          <span class="dot d-need"></span>
+          <div class="body">
+            <div class="title">Custom Next.js error pages PR review</div>
+            <div class="meta"><span>web-app</span><span class="sep">·</span><span>wants to run <b>npm test</b></span></div>
+          </div>
+          <span class="state s-need">NEEDS YOU</span>
+        </div>
+        <div class="card">
+          <span class="dot d-run"></span>
+          <div class="body">
+            <div class="title">Branch rename to noah/backfill-c-curation</div>
+            <div class="meta"><span>web-app</span><span class="sep">·</span><span>editing migration files</span></div>
+          </div>
+          <span class="state s-run">RUNNING</span>
+        </div>
+        <div class="card">
+          <span class="dot d-run"></span>
+          <div class="body">
+            <div class="title">Grafana chart pod deployments</div>
+            <div class="meta"><span>infra</span><span class="sep">·</span><span>reading dashboards</span></div>
+          </div>
+          <span class="state s-run">RUNNING</span>
+        </div>
+        <div class="card">
+          <span class="dot d-idle"></span>
+          <div class="body">
+            <div class="title">FAL share purchase document signing</div>
+            <div class="meta"><span>web-app</span><span class="sep">·</span><span>4 hours ago</span></div>
+          </div>
+          <span class="state s-idle">IDLE</span>
+        </div>
+        <div class="card">
+          <span class="dot d-idle"></span>
+          <div class="body">
+            <div class="title">Indoor shrimp aquaponics</div>
+            <div class="meta"><span>~/game</span><span class="sep">·</span><span>yesterday</span></div>
+          </div>
+          <span class="state s-idle">IDLE</span>
+        </div>
+      </div>
+
+      <aside class="rail">
+        <h2>INBOX</h2>
+        <div class="note slack">
+          <div>
+            <div class="src">SLACK · DIMI</div>
+            <div class="txt">can you look at the catalog webhook before standup?</div>
+          </div>
+        </div>
+        <div class="note slack">
+          <div>
+            <div class="src">SLACK · ALEX</div>
+            <div class="txt">shipped the credit balance thing 🎉</div>
+          </div>
+        </div>
+        <div class="note gh">
+          <div>
+            <div class="src">GITHUB · #6583</div>
+            <div class="txt"><b>CI passed</b> — enrich-only media_metadata</div>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <footer>
+      <span class="hint"><span class="key k-a">A</span>Open</span>
+      <span class="hint"><span class="key k-x">X</span>Stop agent</span>
+      <span class="hint"><span class="key k-y">Y</span>Menu</span>
+      <span class="spacer"></span>
+      <span class="hint"><span class="key k-t">LT</span>Talk</span>
+      <span class="hint"><span class="key k-t">RT</span>Dictate</span>
+      <span class="hint"><span class="key k-t">☰</span>Home</span>
+    </footer>
+  </section>
+
+  <!-- ══════════ CHAT ══════════ -->
+  <section class="tv hide" id="screen-chat">
+    <header>
+      <span class="brand">MODERN CODEWARE</span>
+      <span class="crumb">Custom Next.js error pages PR review</span>
+      <span class="spacer"></span>
+      <span class="clock">web-app</span>
+    </header>
+
+    <main>
+      <div class="chat">
+        <div class="stream">
+          <div class="msg me">
+            <div class="who">YOU</div>
+            <p>why is the 500 page rendering twice in production but not locally</p>
+          </div>
+
+          <div class="msg">
+            <div class="who">CLAUDE</div>
+            <div class="headline">
+              <p>The error boundary is mounted in both the root layout and the error
+                 page itself, so production double-renders it. Local dev hides this
+                 because Fast Refresh remounts only one.</p>
+            </div>
+            <div class="chip"><span class="arrow">▸</span>24-line TypeScript block</div>
+            <div class="tool"><span class="tick">✓</span> Read 3 files · error.tsx, layout.tsx, global-error.tsx</div>
+          </div>
+        </div>
+
+        <div class="mic" id="micbar">
+          <span class="label">HOLD LT TO TALK</span>
+          <div class="bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+        </div>
+      </div>
+
+      <aside class="rail">
+        <h2>THIS SESSION</h2>
+        <div class="note">
+          <div>
+            <div class="src">MODEL</div>
+            <div class="txt">Opus 4.8 · high reasoning</div>
+          </div>
+        </div>
+        <div class="note">
+          <div>
+            <div class="src">READING ALOUD</div>
+            <div class="txt">headline only · 1.4×</div>
+          </div>
+        </div>
+      </aside>
+    </main>
+
+    <footer>
+      <span class="hint"><span class="key k-a">A</span>Send</span>
+      <span class="hint"><span class="key k-b">B</span>Stop reading</span>
+      <span class="hint"><span class="key k-x">X</span>Stop agent</span>
+      <span class="hint"><span class="key k-y">Y</span>Menu</span>
+      <span class="spacer"></span>
+      <span class="hint"><span class="key k-t">R3</span>Magnify</span>
+      <span class="hint"><span class="key k-t">☰</span>Home</span>
+    </footer>
+
+    <!-- approval overlay -->
+    <div class="scrim" id="scrim">
+      <div class="dialog">
+        <div class="tag">NEEDS YOUR APPROVAL</div>
+        <h3>Claude wants to run a shell command</h3>
+        <code>npm test --workspace apps/web</code>
+        <div class="opts">
+          <div class="opt focused"><span class="key k-a">A</span>Allow once</div>
+          <div class="opt"><span class="key k-x">X</span>Always allow</div>
+          <div class="opt"><span class="key k-b">B</span>Deny</div>
+        </div>
+      </div>
+    </div>
+  </section>
+
+</div>
+
+<div id="sim">
+  <b>wireframe sim</b> — not in the real app<br>
+  <b>1</b> console &nbsp; <b>2</b> chat<br>
+  <b>↑ ↓</b> move focus &nbsp; <b>a</b> approval card<br>
+  <b>l</b> mic listening &nbsp; <b>h</b> hide this
+</div>
+
+<script>
+// Scale the 1920×1080 canvas to fit whatever we're viewing on.
+const fit = () => {
+  const s = Math.min(innerWidth / 1920, innerHeight / 1080);
+  const el = document.getElementById('fit');
+  el.style.transform = `scale(${s})`;
+  el.style.left = (innerWidth - 1920 * s) / 2 + 'px';
+  el.style.top = (innerHeight - 1080 * s) / 2 + 'px';
+};
+addEventListener('resize', fit); fit();
+
+const $ = (s) => document.querySelector(s);
+const screens = { '1': 'screen-console', '2': 'screen-chat' };
+let current = 'screen-console';
+
+function show(id) {
+  Object.values(screens).forEach(s => $('#' + s).classList.add('hide'));
+  $('#' + id).classList.remove('hide');
+  current = id;
+}
+
+// Spatial focus model: selection moves between elements, never a free cursor.
+let idx = 0;
+const cards = [...document.querySelectorAll('#cards .card')];
+const paint = () => cards.forEach((c, i) => c.classList.toggle('focused', i === idx));
+paint();
+
+addEventListener('keydown', (e) => {
+  if (screens[e.key]) return show(screens[e.key]);
+  if (e.key === 'ArrowDown') { idx = Math.min(idx + 1, cards.length - 1); paint(); }
+  if (e.key === 'ArrowUp')   { idx = Math.max(idx - 1, 0); paint(); }
+  if (e.key === 'a') { show('screen-chat'); $('#scrim').classList.toggle('on'); }
+  if (e.key === 'l') {
+    const m = $('#micbar');
+    m.classList.toggle('live');
+    m.querySelector('.label').textContent =
+      m.classList.contains('live') ? 'LISTENING' : 'HOLD LT TO TALK';
+  }
+  if (e.key === 'h') $('#sim').classList.toggle('hide');
+});
+</script>
+</body>
+</html>
