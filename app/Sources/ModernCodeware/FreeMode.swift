@@ -25,6 +25,9 @@ final class FreeMode {
         /// Inside a web view. Chromium advertises `AXPress` on DOM nodes and then
         /// frequently does nothing with it, so web content is clicked instead.
         let inWebArea: Bool
+        /// This is the app's keyboard focus, so typing lands here whatever its role
+        /// claims — the only reliable signal for a composer that reports no text role.
+        var isKeyboardFocus = false
     }
 
     private(set) var targets: [Target] = []
@@ -56,9 +59,13 @@ final class FreeMode {
 
     /// Whether dictated text has somewhere real to land. Drives Ⓐ's label, because
     /// "Confirm" on something that cannot receive text would be a lie.
-    var focusedIsTextInput: Bool {
-        guard let role = focused?.role else { return false }
-        return role == "AXTextField" || role == "AXTextArea" || role == "AXComboBox"
+    ///
+    /// Keyboard focus counts regardless of role: Slack's composer reports no text role
+    /// at all, and role alone would call the one element that certainly accepts typing
+    /// unable to accept it.
+    var focusedAcceptsText: Bool {
+        guard let target = focused else { return false }
+        return target.isKeyboardFocus || Self.textual.contains(target.role)
     }
 
     /// The other app redraws constantly, so a captured element list is stale almost
@@ -75,6 +82,9 @@ final class FreeMode {
     // MARK: Enumeration
 
     private static let targetCap = 900
+
+    /// Roles that can receive dictated text.
+    static let textual: Set<String> = ["AXTextField", "AXTextArea", "AXComboBox"]
 
     private static let actionable: Set<String> = [
         "AXButton", "AXTextField", "AXTextArea", "AXLink", "AXCheckBox",
@@ -108,8 +118,10 @@ final class FreeMode {
               app.bundleIdentifier != Bundle.main.bundleIdentifier else { return }
         appName = app.localizedName ?? ""
 
+        let root = AXUIElementCreateApplication(app.processIdentifier)
         var found: [Target] = []
-        walk(AXUIElementCreateApplication(app.processIdentifier), depth: 0, into: &found)
+        walk(root, depth: 0, into: &found)
+        addFocusedElement(of: root, to: &found)
 
         // Reading order: top to bottom, then left to right. Gives D-pad a sane
         // default even before the spatial search runs.
@@ -137,6 +149,56 @@ final class FreeMode {
             .map { "\($0.key.replacingOccurrences(of: "AX", with: ""))×\($0.value.count)" }
             .joined(separator: " ")
         Diag.log("freemode: \(appName) — \(targets.count) targets, focus \(focus) — \(histogram)")
+        // Which text input, and where. A count cannot distinguish Slack's composer
+        // from its search box, and an unreachable target and a mislocated one look
+        // identical from the outside.
+        for t in targets where Self.textual.contains(t.role) {
+            let f = t.frame
+            Diag.log("  input \(t.role) '\(t.label.prefix(28))' "
+                     + "@\(Int(f.minX)),\(Int(f.minY)) \(Int(f.width))×\(Int(f.height))")
+        }
+    }
+
+    /// Whatever holds keyboard focus is guaranteed selectable, whatever role it has.
+    ///
+    /// Slack's main message composer never appears in the walk — measured: a DM shows
+    /// exactly one AXTextArea and it is the *thread reply* box in the other pane, with
+    /// nothing at all between the Bold button at y=891 and the formatting toggle at
+    /// y=1018 where the composer visibly is. So the most important target in the app
+    /// was unreachable, and no role list can fix that because the composer is not
+    /// advertising an interactive role at all.
+    ///
+    /// Focus is the right thing to trust here: it is by definition the element that
+    /// receives typing, which is exactly what makes a target worth having.
+    private func addFocusedElement(of root: AXUIElement, to out: inout [Target]) {
+        var value: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(root, kAXFocusedUIElementAttribute as CFString,
+                                            &value) == .success,
+              let element = value as! AXUIElement? else { return }
+        let role = Self.string(element, kAXRoleAttribute) ?? ""
+        guard let frame = Self.frame(element) else {
+            Diag.log("  focused \(role) — no frame, cannot target")
+            return
+        }
+        let label = Self.label(element)
+        Diag.log("  focused \(role) '\(label.prefix(28))' "
+                 + "@\(Int(frame.minX)),\(Int(frame.minY)) \(Int(frame.width))×\(Int(frame.height))")
+
+        // The walk may already have it; two rings on one element would make the
+        // D-pad appear to stall on a dead step.
+        let duplicate = out.contains {
+            abs($0.frame.minX - frame.minX) < 3 && abs($0.frame.minY - frame.minY) < 3
+                && abs($0.frame.width - frame.width) < 3
+        }
+        guard !duplicate else { return }
+        let fallback = role.hasPrefix("AX") ? String(role.dropFirst(2)) : role
+        var target = Target(element: element, frame: frame,
+                            label: label.isEmpty ? fallback : label, role: role,
+                            // Clicked rather than pressed: it did not claim a role
+                            // implying AXPress works, so do not rely on it.
+                            inWebArea: true)
+        target.isKeyboardFocus = true
+        out.append(target)
     }
 
     private func walk(_ element: AXUIElement, depth: Int, inWeb: Bool = false,

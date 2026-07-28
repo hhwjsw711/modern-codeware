@@ -203,7 +203,7 @@ final class AppModel {
     enum TranscriptAction { case insert, copy }
 
     var transcriptAction: TranscriptAction {
-        free.active && free.focusedIsTextInput ? .insert : .copy
+        free.active && free.focusedAcceptsText ? .insert : .copy
     }
 
     /// A settled transcript is on screen and therefore owns Ⓐ/Ⓑ. Mid-utterance and
