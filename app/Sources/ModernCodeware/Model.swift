@@ -123,6 +123,7 @@ final class AppModel {
     var heroHeight: CGFloat = 200
     private var stickY: Float = 0
     private var scroller: Timer?
+    private var stickRepeat: Timer?
     /// Parsed markdown, keyed by session. Built once per load so navigating never
     /// parses on the main thread mid-animation.
     private var heroPreviews: [String: AttributedString] = [:]
@@ -274,7 +275,28 @@ final class AppModel {
 
     /// A stick held at full deflection emits no further events, so scrolling has to
     /// be applied per frame rather than per event.
+    /// In free mode the stick steps the focus ring. Out there the hero is not
+    /// visible, so scrolling it looked exactly like the control doing nothing.
+    func leftStickFree(_ y: Float) {
+        let threshold: Float = 0.55
+        guard abs(y) > threshold else { stickRepeat?.invalidate(); stickRepeat = nil; return }
+        guard stickRepeat == nil else { return }
+        let direction: FreeMode.Direction = y > 0 ? .up : .down
+        free.move(direction)
+        // Step, then repeat — a continuous stick would fly through the whole tree.
+        stickRepeat = Timer.scheduledTimer(withTimeInterval: 0.22, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, abs(self.stickY) > threshold else {
+                    self?.stickRepeat?.invalidate(); self?.stickRepeat = nil; return
+                }
+                self.free.move(self.stickY > 0 ? .up : .down)
+            }
+        }
+    }
+
     func leftStick(_ y: Float) {
+        stickY = y
+        if free.active { leftStickFree(y); return }
         let deadzone: Float = 0.18
         let wasActive = stickY != 0
         stickY = abs(y) < deadzone ? 0 : y
@@ -294,6 +316,9 @@ final class AppModel {
                 // pushing up was scrolling down.
                 let v = -self.stickY
                 let speed = CGFloat(v * abs(v)) * 26
+                if Int(self.readingScroll) % 60 == 0 {
+                    Diag.log("stick: raw=\(String(format: "%.2f", self.stickY)) speed=\(Int(speed)) scroll=\(Int(self.readingScroll))/\(Int(self.readingExtent))")
+                }
                 self.readingScroll = min(max(self.readingScroll + speed, 0), self.readingExtent)
             }
         }

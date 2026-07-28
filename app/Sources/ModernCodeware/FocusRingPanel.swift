@@ -14,6 +14,20 @@ final class FocusRingPanel {
     private var panel: NSPanel?
     private let host = NSHostingView(rootView: AnyView(EmptyView()))
 
+    /// Cocoa bounds spanning every display. AX reports one global coordinate space,
+    /// so the overlay has to cover all of it — sizing to `NSScreen.main` puts the
+    /// ring on the wrong display entirely when there is more than one.
+    static var desktop: CGRect {
+        NSScreen.screens.reduce(CGRect.null) { $0.union($1.frame) }
+    }
+
+    /// AX measures y downward from the top of the PRIMARY display — the one whose
+    /// Cocoa origin is (0,0) — not from the top of whichever screen is active.
+    static var primaryMaxY: CGFloat {
+        NSScreen.screens.first { $0.frame.origin == .zero }?.frame.maxY
+            ?? desktop.maxY
+    }
+
     func show() {
         if panel == nil { build() }
         panel?.orderFrontRegardless()   // not makeKey — that would activate us
@@ -23,17 +37,18 @@ final class FocusRingPanel {
 
     func update(target: FreeMode.Target?, appName: String, targetCount: Int,
                 trusted: Bool, voice: VoiceOverlayState?) {
-        guard let screen = NSScreen.main else { return }
-        panel?.setFrame(screen.frame, display: false)
+        let desktop = Self.desktop
+        panel?.setFrame(desktop, display: false)
         host.rootView = AnyView(
             FreeModeOverlay(target: target, appName: appName,
                             targetCount: targetCount, trusted: trusted,
-                            screenHeight: screen.frame.height, voice: voice)
+                            desktop: desktop, primaryMaxY: Self.primaryMaxY,
+                            voice: voice)
         )
     }
 
     private func build() {
-        let p = NSPanel(contentRect: NSScreen.main?.frame ?? .zero,
+        let p = NSPanel(contentRect: Self.desktop,
                         styleMask: [.borderless, .nonactivatingPanel],
                         backing: .buffered, defer: false)
         p.isOpaque = false
@@ -61,7 +76,8 @@ private struct FreeModeOverlay: View {
     let appName: String
     let targetCount: Int
     let trusted: Bool
-    let screenHeight: CGFloat
+    let desktop: CGRect
+    let primaryMaxY: CGFloat
     let voice: VoiceOverlayState?
 
     var body: some View {
@@ -151,11 +167,22 @@ private struct FreeModeOverlay: View {
         }
     }
 
-    /// AX reports screen coordinates with a top-left origin; AppKit uses bottom-left.
-    /// Getting this wrong puts the ring exactly as far off as it is down the screen,
-    /// which looks like a random offset rather than a flipped axis.
+    /// AX → panel-local coordinates.
+    ///
+    /// Two conversions, and missing either looks like a random offset rather than a
+    /// systematic one:
+    ///   1. AX measures y downward from the top of the primary display; Cocoa
+    ///      measures up from the bottom.
+    ///   2. The panel spans all displays, so its own origin may be negative — this
+    ///      machine's second display starts at x = -1728 — and the result has to be
+    ///      expressed relative to that origin.
     private func flipped(_ rect: CGRect) -> CGRect {
-        CGRect(x: rect.origin.x, y: screenHeight - rect.origin.y - rect.height,
-               width: rect.width, height: rect.height)
+        // SwiftUI inside the panel also grows downward, so the AX y needs only the
+        // offset between the panel's top edge and the primary display's top edge —
+        // no flip. The x shift handles displays at negative coordinates.
+        let panelTopInAX = primaryMaxY - desktop.maxY
+        return CGRect(x: rect.origin.x - desktop.minX,
+                      y: rect.origin.y - panelTopInAX,
+                      width: rect.width, height: rect.height)
     }
 }

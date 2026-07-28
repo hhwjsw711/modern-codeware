@@ -114,8 +114,12 @@ final class FreeMode {
         let role = Self.string(element, kAXRoleAttribute) ?? ""
         if Self.actionable.contains(role), let frame = Self.frame(element),
            Self.canPress(element) {
+            // Many Electron elements have no title at all; the role is a poor
+            // label but an empty ring caption is worse.
+            let text = Self.label(element)
+            let fallback = role.hasPrefix("AX") ? String(role.dropFirst(2)) : role
             out.append(Target(element: element, frame: frame,
-                              label: Self.label(element), role: role))
+                              label: text.isEmpty ? fallback : text, role: role))
         }
         for child in Self.children(element) { walk(child, depth: depth + 1, into: &out) }
     }
@@ -149,7 +153,14 @@ final class FreeMode {
             let cost = along + across * 3
             if best == nil || cost < best!.cost { best = (i, cost) }
         }
-        if let best { focus = best.index }
+        if let best {
+            let to = targets[best.index]
+            Diag.log("freemode: \(direction) from \(current.label.prefix(20).description) "
+                     + "y=\(Int(current.frame.midY)) -> \(to.label.prefix(20).description) y=\(Int(to.frame.midY))")
+            focus = best.index
+        } else {
+            Diag.log("freemode: \(direction) — no candidate from y=\(Int(current.frame.midY))")
+        }
     }
 
     // MARK: Actuation
