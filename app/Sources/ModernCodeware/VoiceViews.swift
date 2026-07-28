@@ -10,37 +10,33 @@ import SwiftUI
 struct Waveform: View {
     let samples: [Float]
     let tint: Color
-    /// Canvas has no intrinsic width, so without this it expands to fill the
-    /// container and drags the whole overlay across the screen.
-    var width: CGFloat = 132
+    var bars = 9
 
     var body: some View {
-        Canvas { ctx, size in
-            guard samples.count > 1 else { return }
-            let mid = CGPoint(x: size.width / 2, y: size.height / 2)
-            let half = samples.count / 2
-            guard half > 0 else { return }
-            let step = (size.width / 2) / CGFloat(half)
-
-            // Emanates from the centre: newest sample in the middle, history
-            // pushed symmetrically outward. A left-to-right scroll read as the
-            // graph drifting sideways rather than responding to your voice.
-            var path = Path()
-            for i in 0..<half {
-                let s = CGFloat(samples[samples.count - 1 - i])
-                let age = CGFloat(i) / CGFloat(half)          // 0 = now
-                let h = max(0.8, s * mid.y * (1 - age * 0.7))
-                for dir in [CGFloat(-1), CGFloat(1)] {
-                    let x = mid.x + dir * CGFloat(i) * step
-                    path.move(to: CGPoint(x: x, y: mid.y - h))
-                    path.addLine(to: CGPoint(x: x, y: mid.y + h))
-                }
+        HStack(spacing: 4) {
+            ForEach(0..<bars, id: \.self) { i in
+                Capsule()
+                    .fill(tint)
+                    .frame(width: 3.5, height: height(for: i))
             }
-            ctx.stroke(path, with: .color(tint),
-                       style: .init(lineWidth: 1.8, lineCap: .round))
         }
-        .frame(width: width, height: 26)
-        .animation(.linear(duration: 1.0 / 30), value: samples.last)
+        .frame(height: 26)
+        // Springs, not linear: the bars are reacting to your voice, and a
+        // critically damped settle reads as responsive rather than mechanical.
+        .animation(.spring(duration: 0.16, bounce: 0), value: samples.last)
+    }
+
+    /// Outer bars read slightly older audio, so energy appears to travel outward
+    /// from the middle. Nine discrete capsules rather than one sampled path — at
+    /// 48 bars the strokes merged into a solid lens shape.
+    private func height(for i: Int) -> CGFloat {
+        guard !samples.isEmpty else { return 3 }
+        let centre = Double(bars - 1) / 2
+        let distance = abs(Double(i) - centre)
+        let lag = Int(distance * 3)
+        let value = Double(samples[max(0, samples.count - 1 - lag)])
+        let falloff = 1 - (distance / max(centre, 1)) * 0.45
+        return max(3, value * 23 * falloff)
     }
 }
 
