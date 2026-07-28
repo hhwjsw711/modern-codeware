@@ -88,9 +88,19 @@ Global bindings live; face buttons and radials do not.
 | LB / RB | cycle sections |
 | ☰ | jump Home |
 | LT / RT | push-to-talk, analog-tracked, with trigger haptics |
-| Left stick | scroll the reading surface |
+| Left stick | scroll the reading surface; in free mode, scroll the focused element |
+| Ⓐ | confirm a transcript — inserts into a focused field, otherwise copies |
+| Ⓑ | discard a transcript; else hide the ring; else Escape to the app |
 
-Not yet: Ⓐ/Ⓑ/Ⓧ/Ⓨ, the radial, R3 magnify, the panic chord.
+Not yet: Ⓧ/Ⓨ, the radial, R3 magnify, the panic chord.
+
+**Ⓐ/Ⓑ are layered, and the layer is read off the screen rather than a mode flag.**
+A settled transcript owns them wherever it appears, free mode included — that is the
+same rule as a decision card, and skipping it was a real bug: free mode swallowed
+both and the captions on screen described an action that could not happen.
+
+Ⓐ's caption is derived from the same value that chooses its branch, so "Confirm"
+cannot appear on something that will silently copy instead.
 
 ## Notes
 

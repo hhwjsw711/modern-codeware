@@ -232,3 +232,5 @@ Kept deliberately — each is a place where a confident claim turned out wrong.
 | Push-to-talk does not need streaming partials | Reasoning toward a conclusion I liked. Live text was a stated requirement. |
 | A local model could satisfy latency *and* vocabulary | Every one either produced nothing at this utterance length or could not be biased. |
 | No API keys anywhere | One now: fal for ASR. Narrow, documented, outside the repo. |
+| A 50 dB window from 0 dBFS suits a voice meter | Speech measures -40 to -51 dBFS median here, so it mapped to ≈0 and the meter looked dead. Guessed the range instead of measuring it. |
+| Labelling Ⓐ/Ⓑ on screen meant they were wired | `padIntent` swallowed both in free mode. The captions described an action the code could not perform. |

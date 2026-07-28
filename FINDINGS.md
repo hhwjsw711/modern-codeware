@@ -110,6 +110,34 @@ mean driving the websocket directly.
 Upload at 16kHz mono 16-bit: a 14.7s clip goes 1.4MB → 474KB, and the model
 resamples to that anyway.
 
+### Microphone levels — what a voice actually measures here
+
+Measured over 1024-frame windows (the real tap buffer) on four captured utterances:
+
+| Clip | Duration | Peak | Speech median |
+|---|---|---|---|
+| 204436 | 0.20s | -55.7 dBFS | — (stray press, no speech) |
+| 204503 | 1.90s | -25.8 dBFS | -51 dBFS |
+| 204509 | 4.70s | **-3.7 dBFS** | -40 dBFS |
+| 204525 | 0.90s | -19.6 dBFS | -43 dBFS |
+
+Two numbers matter for any level meter built on this:
+
+- **Speech sits at -40 to -51 dBFS median**, far lower than intuition suggests. A
+  meter mapping `(db + 50) / 50` sends that to 0.20 *down to 0.00* — which is how
+  the audiogram came to sit at its 3pt minimum and read as broken rather than
+  merely insensitive.
+- **Peak varies 22 dB between takes** (-25.8 to -3.7) purely with how far away you
+  are sitting. No fixed window absorbs that, so the display normalises against a
+  decaying peak, floored so silence is never amplified into visible noise.
+
+The fix moved the median bar from 3–10pt to 19–21pt of a 23pt range on the same
+clips, while the 0.2s stray press stays flat.
+
+**Worth generalising:** a display fed by a physical measurement needs the range of
+that measurement checked, not assumed. The window here was picked from a guess about
+what dBFS speech "should" be and was wrong by ~15 dB.
+
 ### Wispr Flow — abandoned
 
 A public API **does** exist (`platform-api.wisprflow.ai`) but is unusable here:
