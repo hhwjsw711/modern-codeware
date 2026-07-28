@@ -431,7 +431,7 @@ final class FreeMode {
     /// Runs steps until one needs confirmation, then stops and holds the rest.
     /// Returns the step it is waiting on, or nil when the plan finished.
     @discardableResult
-    func runPlan(_ plan: AgentPlan, from start: Int = 0) -> PlanStep? {
+    func runPlan(_ plan: AgentPlan, from start: Int = 0) async -> PlanStep? {
         for index in start..<plan.steps.count {
             let step = plan.steps[index]
             if step.needsConfirmation(against: planSnapshot) {
@@ -440,7 +440,7 @@ final class FreeMode {
                 return step
             }
             Diag.log("agent: \(step.describe(against: planSnapshot))")
-            apply(step)
+            await apply(step)
         }
         pendingPlan = nil
         planSnapshot = []
@@ -451,15 +451,15 @@ final class FreeMode {
 
     /// Ⓐ on a held step: run it, then continue until the next one that needs asking.
     @discardableResult
-    func confirmPendingStep() -> PlanStep? {
+    func confirmPendingStep() async -> PlanStep? {
         guard let held = pendingPlan else { return nil }
         Diag.log("agent: confirmed \(held.plan.steps[held.from].describe(against: planSnapshot))")
-        apply(held.plan.steps[held.from])
+        await apply(held.plan.steps[held.from])
         pendingPlan = nil
-        return runPlan(held.plan, from: held.from + 1)
+        return await runPlan(held.plan, from: held.from + 1)
     }
 
-    private func apply(_ step: PlanStep) {
+    private func apply(_ step: PlanStep) async {
         switch step {
         case .click(let i):
             guard planSnapshot.indices.contains(i) else {
@@ -484,7 +484,9 @@ final class FreeMode {
             postKey(code)
         }
         // Apps need a beat to react before the next step lands on a redrawn view.
-        Thread.sleep(forTimeInterval: 0.12)
+        // Suspends rather than sleeps: this runs on the main actor, and blocking it
+        // would freeze the overlay — including the meter we just made animate.
+        try? await Task.sleep(for: .milliseconds(120))
     }
 
     private static let keyCodes: [String: CGKeyCode] = [

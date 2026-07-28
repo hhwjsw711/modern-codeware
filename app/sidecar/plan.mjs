@@ -24,7 +24,8 @@ You receive a numbered list of accessibility targets. Reply with ONLY a JSON obj
 
 Rules:
 - "target" must be a number from the list. Never invent an index.
-- To replace a field's contents: click it, then "clear", then "type".
+- To replace a field's contents: click it, then "clear", then "type". "clear"
+  already selects everything first, so do not also emit "selectAll".
 - Prefer "key":"enter" over clicking a send button when the field is a composer.
 - Keep the plan minimal. Do not add steps the instruction did not ask for.
 - If the instruction cannot be done with these targets, return {"note":"<why>","steps":[]}.

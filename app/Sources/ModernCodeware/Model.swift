@@ -251,10 +251,12 @@ final class AppModel {
         if let held = free.pendingPlan {
             switch intent {
             case .select:
-                if let next = free.confirmPendingStep() {
-                    agentNote = "\(held.plan.note) — Ⓐ to \(next.describe(against: free.planSnapshot))"
-                } else {
-                    agentNote = nil
+                Task {
+                    if let next = await free.confirmPendingStep() {
+                        agentNote = "\(held.plan.note) — Ⓐ to \(next.describe(against: free.planSnapshot))"
+                    } else {
+                        agentNote = nil
+                    }
                 }
                 return true
             case .back:
@@ -330,7 +332,7 @@ final class AppModel {
                 guard !plan.steps.isEmpty else {
                     agentNote = plan.note; free.cancelPlan(); return
                 }
-                if let held = free.runPlan(plan) {
+                if let held = await free.runPlan(plan) {
                     agentNote = "\(plan.note) — Ⓐ to \(held.describe(against: free.planSnapshot))"
                 } else {
                     agentNote = plan.note
