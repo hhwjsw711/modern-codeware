@@ -86,6 +86,16 @@ enum Section: String, CaseIterable, Identifiable {
     }
 }
 
+/// Which push-to-talk surface is live. Command and dictate are deliberately
+/// different surfaces in different places — pressing the wrong trigger is the
+/// main failure mode, and position distinguishes them more reliably than colour.
+enum VoiceMode: Equatable {
+    case idle
+    case command            // LT — acts on the app
+    case dictate            // RT — fills a field
+    case parsed(String)     // LT released: show what it understood, then act
+}
+
 @Observable
 @MainActor
 final class AppModel {
@@ -96,6 +106,13 @@ final class AppModel {
     var section: Section = .agents
     var loadError: String?
     var padConnected = false
+
+    var voiceMode: VoiceMode = .idle
+    /// Raw analog trigger travel, 0…1, for 1:1 indicator tracking.
+    var triggerPressure: Float = 0
+    /// Dictated text awaiting Ⓐ. Never auto-sent: a misheard prompt costs a
+    /// whole agent turn, and a misheard Slack reply reaches a person.
+    var draft: String = ""
 
     var current: Session? {
         guard groups.indices.contains(groupIndex) else { return nil }
@@ -120,6 +137,31 @@ final class AppModel {
         groupIndex = min(max(groupIndex + delta, 0), groups.count - 1)
         itemIndex = min(itemIndex, max(groups[groupIndex].sessions.count - 1, 0))
     }
+
+    func trigger(_ kind: PadTrigger, pressure: Float, engaged: Bool) {
+        triggerPressure = pressure
+        switch (kind, engaged) {
+        case (.talk, true):
+            if voiceMode != .command { voiceMode = .command }
+        case (.talk, false):
+            if voiceMode == .command {
+                // §8 hint in the direction of the gesture: show what it
+                // understood before acting, so a misparse is visible rather
+                // than surprising. The router lands here later.
+                voiceMode = .parsed("(router not wired yet)")
+                Task {
+                    try? await Task.sleep(for: .milliseconds(1400))
+                    if case .parsed = self.voiceMode { self.voiceMode = .idle }
+                }
+            }
+        case (.dictate, true):
+            if voiceMode != .dictate { voiceMode = .dictate }
+        case (.dictate, false):
+            if voiceMode == .dictate { voiceMode = .idle }
+        }
+    }
+
+    func clearDraft() { draft = "" }
 
     private func regroup() {
         groups = Dictionary(grouping: sessions, by: \.project)

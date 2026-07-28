@@ -5,11 +5,12 @@ import AppKit
 struct ModernCodewareApp: App {
     @State private var model = AppModel()
     @State private var pad: ControllerInput?
+    @State private var voice = VoiceInput()
 
     var body: some Scene {
         WindowGroup {
-            RootView(model: model)
-                .onAppear { wirePad(); goFullScreen() }
+            RootView(model: model, voice: voice)
+                .onAppear { wirePad(); goFullScreen(); voice.requestMicAccess() }
         }
         .windowStyle(.hiddenTitleBar)
     }
@@ -44,7 +45,18 @@ struct ModernCodewareApp: App {
                 }
                 }
             },
-            onConnection: { c in MainActor.assumeIsolated { model.padConnected = c } }
+            onConnection: { c in MainActor.assumeIsolated { model.padConnected = c } },
+            onTrigger: { kind, pressure, engaged in
+                MainActor.assumeIsolated {
+                    let wasIdle = model.voiceMode == .idle
+                    model.trigger(kind, pressure: pressure, engaged: engaged)
+                    // Flow only needs the edges, not every analog sample.
+                    if engaged, wasIdle { voice.beginDictation() }
+                    if !engaged, model.voiceMode == .idle || {
+                        if case .parsed = model.voiceMode { return true } else { return false }
+                    }() { voice.endDictation() }
+                }
+            }
         )
     }
 }

@@ -26,6 +26,8 @@ cat > "$APP/Contents/Info.plist" <<'PLIST'
   <key>CFBundleShortVersionString</key><string>0.1</string>
   <key>LSMinimumSystemVersion</key><string>26.0</string>
   <key>NSHighResolutionCapable</key><true/>
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Shows a live level meter while you hold a trigger to talk, so you can see the mic is hearing you.</string>
 </dict>
 </plist>
 PLIST

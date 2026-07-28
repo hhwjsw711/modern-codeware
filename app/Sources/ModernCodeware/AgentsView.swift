@@ -16,6 +16,7 @@ private let heroGap: CGFloat = 20
 
 struct RootView: View {
     let model: AppModel
+    let voice: VoiceInput
 
     var body: some View {
         // Backdrop sits OUTSIDE the safe-area padding so the wash reaches the
@@ -31,11 +32,20 @@ struct RootView: View {
 
             // Footer floats above the content so shelves scroll UNDER it and
             // blur behind the glass, rather than hard-cutting short of it.
-            VStack {
+            VStack(spacing: 12) {
                 Spacer()
+                DictateBar(mode: model.voiceMode,
+                           pressure: model.triggerPressure,
+                           level: voice.level,
+                           draft: model.draft)
+                    .padding(.horizontal, safeMargin)
                 FooterBar().padding(.horizontal, safeMargin)
             }
             .padding(.bottom, 40)
+
+            CommandOverlay(mode: model.voiceMode,
+                           pressure: model.triggerPressure,
+                           level: voice.level)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea()
