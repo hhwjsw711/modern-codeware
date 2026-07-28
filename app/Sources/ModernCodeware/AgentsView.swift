@@ -14,7 +14,10 @@ let safeMargin: CGFloat = 48
 /// The hero's reading area is a FIXED height. Sizing it to content meant every
 /// change of focus resized the hero and shifted every shelf beneath it — layout
 /// shift on every press is worse than some empty space on a short message.
-private let heroReadingHeight: CGFloat = 236
+///
+/// Kept small deliberately. The hero is a glance surface, not a reader: it costs
+/// vertical space that shelves want, and anything longer is one stick-push away.
+private let heroReadingHeight: CGFloat = 96
 private let heroGap: CGFloat = 20
 
 struct RootView: View {
@@ -526,50 +529,41 @@ private struct Hero: View {
     let heroText: AttributedString
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
+        VStack(alignment: .leading, spacing: 8) {
             if let s = session {
-                HStack(spacing: 12) {
+                // One meta row rather than three stacked lines. Activity moved up
+                // here from its own line, and the LAST SAID label is gone — the
+                // accent bar already marks what that text is.
+                HStack(spacing: 10) {
                     StatePill(recent: s.isRecent)
                     Label(s.project, systemImage: "folder")
-                        .optical(14).foregroundStyle(.secondary)
+                        .optical(13).foregroundStyle(.secondary)
                     if let g = group, g.sessions.count > 1 {
-                        Text("· \(g.sessions.count) sessions")
-                            .optical(14).foregroundStyle(.tertiary)
+                        Text("· \(g.sessions.count)").optical(13).foregroundStyle(.tertiary)
                     }
+                    Text("·").optical(13).foregroundStyle(.tertiary)
+                    Text(s.activity).optical(13).foregroundStyle(.tertiary)
                     Spacer()
-                    Text(s.relative).optical(14).foregroundStyle(.tertiary)
+                    Text(s.relative).optical(13).foregroundStyle(.tertiary)
                 }
                 Text(s.title)
-                    .optical(24, .semibold)
+                    .optical(22, .semibold)
                     .lineLimit(1).minimumScaleFactor(0.7)
                 if !s.lastText.isEmpty {
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text("LAST SAID")
-                            .optical(10, .bold).tracking(1.5)
-                            .foregroundStyle(.tertiary)
-                        // Full message, scrolled by the left stick. Not a ScrollView:
-                        // SwiftUI scrolling has no controller path, so this is a
-                        // clipped container with an offset the pad drives directly.
-                        StickScroll(offset: scroll, height: heroReadingHeight, extent: onExtent) {
-                            Text(heroText)
-                                .optical(16, .medium)
-                                .foregroundStyle(.secondary)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .textSelection(.enabled)
-                        }
+                    StickScroll(offset: scroll, height: heroReadingHeight, extent: onExtent) {
+                        Text(heroText)
+                            .optical(15, .medium)
+                            .foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .textSelection(.enabled)
                     }
-                    .padding(.leading, 12)
+                    .padding(.leading, 11)
                     .overlay(alignment: .leading) { Capsule().fill(.tint).frame(width: 3) }
-                    // No Spacer below this: a Spacer competes with maxHeight for the
-                    // free space and they split it, which left the scroll viewport at
-                    // ~100pt inside a 300pt hero — nothing to scroll because the
-                    // container was tiny, not because the text was short.
                 }
-                Text(s.activity).optical(13).foregroundStyle(.tertiary)
             }
         }
         .frame(maxWidth: .infinity, alignment: .topLeading)
-        .padding(24)
+        .padding(18)
         .background {
             // Opaque, not a material: this floats over scrolling content and its
             // whole job is to conceal the clip edge.
