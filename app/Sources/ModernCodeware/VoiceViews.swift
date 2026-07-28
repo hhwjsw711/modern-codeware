@@ -10,24 +10,36 @@ import SwiftUI
 struct Waveform: View {
     let samples: [Float]
     let tint: Color
+    /// Canvas has no intrinsic width, so without this it expands to fill the
+    /// container and drags the whole overlay across the screen.
+    var width: CGFloat = 132
 
     var body: some View {
         Canvas { ctx, size in
             guard samples.count > 1 else { return }
-            let step = size.width / CGFloat(samples.count - 1)
-            let mid = size.height / 2
+            let mid = CGPoint(x: size.width / 2, y: size.height / 2)
+            let half = samples.count / 2
+            guard half > 0 else { return }
+            let step = (size.width / 2) / CGFloat(half)
+
+            // Emanates from the centre: newest sample in the middle, history
+            // pushed symmetrically outward. A left-to-right scroll read as the
+            // graph drifting sideways rather than responding to your voice.
             var path = Path()
-            for (i, s) in samples.enumerated() {
-                let x = CGFloat(i) * step
-                // Fade older samples so the newest edge reads as "now".
-                let recency = CGFloat(i) / CGFloat(samples.count - 1)
-                let h = max(1, CGFloat(s) * mid * (0.35 + 0.65 * recency))
-                path.move(to: CGPoint(x: x, y: mid - h))
-                path.addLine(to: CGPoint(x: x, y: mid + h))
+            for i in 0..<half {
+                let s = CGFloat(samples[samples.count - 1 - i])
+                let age = CGFloat(i) / CGFloat(half)          // 0 = now
+                let h = max(0.8, s * mid.y * (1 - age * 0.7))
+                for dir in [CGFloat(-1), CGFloat(1)] {
+                    let x = mid.x + dir * CGFloat(i) * step
+                    path.move(to: CGPoint(x: x, y: mid.y - h))
+                    path.addLine(to: CGPoint(x: x, y: mid.y + h))
+                }
             }
-            ctx.stroke(path, with: .color(tint), style: .init(lineWidth: 2, lineCap: .round))
+            ctx.stroke(path, with: .color(tint),
+                       style: .init(lineWidth: 1.8, lineCap: .round))
         }
-        .frame(height: 30)
+        .frame(width: width, height: 26)
         .animation(.linear(duration: 1.0 / 30), value: samples.last)
     }
 }
@@ -51,10 +63,12 @@ struct CommandOverlay: View {
                     // Live text once there is any, otherwise the prompt. The
                     // waveform stays either way — it is the proof the mic is hot.
                     if liveText.isEmpty {
-                        Text("Listening").optical(19, .medium).foregroundStyle(.secondary)
+                        Text("Listening").optical(19, .medium)
+                            .foregroundStyle(.secondary)
+                            .frame(width: 420, alignment: .leading)
                     } else {
-                        Text(liveText).optical(20, .medium).lineLimit(2)
-                            .frame(maxWidth: 620, alignment: .leading)
+                        Text(liveText).optical(19, .medium).lineLimit(2)
+                            .frame(width: 420, alignment: .leading)
                     }
                     Waveform(samples: waveform, tint: .green)
                 }
@@ -76,8 +90,9 @@ struct CommandOverlay: View {
 
     private func capsule<C: View>(@ViewBuilder _ content: () -> C) -> some View {
         HStack(spacing: 14, content: content)
-            .padding(.horizontal, 26)
-            .padding(.vertical, 16)
+            .padding(.horizontal, 22)
+            .padding(.vertical, 14)
+            .fixedSize()
             .chromeSurface(corner: 26)
             .shadow(color: .black.opacity(0.4), radius: 24, y: 10)
     }
