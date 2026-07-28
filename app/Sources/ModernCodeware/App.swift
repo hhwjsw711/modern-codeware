@@ -10,7 +10,13 @@ struct ModernCodewareApp: App {
     var body: some Scene {
         WindowGroup {
             RootView(model: model, voice: voice)
-                .onAppear { model.voice = voice; wirePad(); goFullScreen(); voice.requestMicAccess(); Task { await voice.prepare() } }
+                .onAppear { model.voice = voice; wirePad(); goFullScreen(); voice.requestMicAccess()
+                    voice.onTranscript = { text, wasCommand in
+                        MainActor.assumeIsolated {
+                            model.handleTranscript(text, wasCommand: wasCommand)
+                        }
+                    }
+                    Task { await voice.prepare(); await model.router.prepare() } }
         }
         .windowStyle(.hiddenTitleBar)
     }
@@ -41,6 +47,8 @@ struct ModernCodewareApp: App {
                 case .sectionPrev: model.cycleSection(-1)
                 case .sectionNext: model.cycleSection(1)
                 case .menu:  model.section = .home
+                case .select: model.confirmTranscript()
+                case .back:   model.dismissTranscript()
                 default: break
                 }
                 }

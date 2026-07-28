@@ -81,8 +81,8 @@ struct VoiceOverlay: View {
                     if showsActions {
                         HStack(spacing: 14) {
                             Spacer()
-                            action("a.circle.fill", .green, "Send")
-                            action("b.circle.fill", .red, "Discard")
+                            action("a.circle.fill", .green, "Copy")
+                            action("b.circle.fill", .red, "Clear")
                         }
                     }
                 }
@@ -156,7 +156,7 @@ struct VoiceOverlay: View {
                 // Whole transcript, never truncated: this is the text about to be
                 // sent, so a hidden tail is exactly the thing you need to catch.
                 // Scrolls past the cap rather than growing without bound.
-                StickScroll(offset: scroll, height: 260, extent: onExtent) {
+                StickScroll(offset: scroll, height: 260, sizesToContent: true, extent: onExtent) {
                     Text(transcript)
                         .optical(19, .medium)
                         .frame(maxWidth: .infinity, alignment: .leading)

@@ -1,3 +1,4 @@
+import AppKit
 import Foundation
 import Observation
 
@@ -127,8 +128,10 @@ final class AppModel {
     private var heroPreviews: [String: AttributedString] = [:]
     private var cardPreviews: [String: AttributedString] = [:]
 
-    /// Injected so the trigger state machine can drive Flow on edges only.
+    /// Injected so the trigger state machine can drive capture on edges only.
     var voice: VoiceInput?
+    let router = Router()
+    var routing = false
 
     var current: Session? {
         guard groups.indices.contains(groupIndex) else { return nil }
@@ -160,7 +163,10 @@ final class AppModel {
         triggerPressure = pressure
         switch (kind, engaged) {
         case (.talk, true):
-            if voiceMode != .command { voiceMode = .command; voice?.beginDictation() }
+            if voiceMode != .command {
+                voiceMode = .command
+                voice?.beginDictation(isCommand: true)
+            }
         case (.talk, false):
             if voiceMode == .command {
                 voice?.endDictation()
@@ -182,6 +188,56 @@ final class AppModel {
     }
 
     func clearDraft() { draft = "" }
+
+    /// Ⓐ. A command has already run by the time it lands here, so this only ever
+    /// confirms a dictated draft.
+    func confirmTranscript() {
+        guard let text = voice?.liveText, !text.isEmpty else { return }
+        // Copy, not send: there is no session-hosting path yet, so the honest
+        // action is putting the text where you can use it. Becomes Send once the
+        // chat page can receive it.
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        voice?.liveText = ""
+        resetReadingScroll()
+    }
+
+    /// Ⓑ.
+    func dismissTranscript() {
+        voice?.liveText = ""
+        resetReadingScroll()
+    }
+
+    func handleTranscript(_ text: String, wasCommand: Bool) {
+        guard wasCommand else { return }   // dictation waits for Ⓐ
+        routing = true
+        Task {
+            let action = await router.classify(text)
+            self.routing = false
+            guard let action else { return }
+            self.perform(action)
+            // A routed command is consumed; only drafts linger for confirmation.
+            if action != .agentPrompt { self.voice?.liveText = "" }
+        }
+    }
+
+    private func perform(_ action: Router.Action) {
+        switch action {
+        case .goHome:      section = .home
+        case .goAgents:    section = .agents
+        case .goSlack:     section = .slack
+        case .goGithub:    section = .github
+        case .goBrowser:   section = .browser
+        case .nextRepo:    moveGroup(1)
+        case .prevRepo:    moveGroup(-1)
+        case .nextSession: moveItem(1)
+        case .prevSession: moveItem(-1)
+        case .scrollDown:  readingScroll = min(readingScroll + 120, readingExtent)
+        case .scrollUp:    readingScroll = max(readingScroll - 120, 0)
+        case .openSession: break     // no chat page to open yet
+        case .agentPrompt: break     // left in the overlay for Ⓐ
+        }
+    }
 
     /// A stick held at full deflection emits no further events, so scrolling has to
     /// be applied per frame rather than per event.

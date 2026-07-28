@@ -34,6 +34,11 @@ final class VoiceInput {
     var engineNote: String?
     var lastCapture: URL?
 
+    /// Called with the finished transcript. The Bool says whether the hold was LT
+    /// (a command to route) or RT (a draft to confirm).
+    var onTranscript: ((String, Bool) -> Void)?
+    private var holdWasCommand = false
+
     private let engine = AVAudioEngine()
     private var running = false
     private let meter = LevelBox()
@@ -83,8 +88,9 @@ final class VoiceInput {
 
     // MARK: Dictation
 
-    func beginDictation() {
+    func beginDictation(isCommand: Bool = false) {
         guard !micDenied, hasKey else { return }
+        holdWasCommand = isCommand
         liveText = ""
         engineNote = nil
         asrState = .idle
@@ -115,6 +121,7 @@ final class VoiceInput {
             case .text(let text):
                 self.liveText = text
                 self.asrState = .idle
+                self.onTranscript?(text, self.holdWasCommand)
             case .failed(let why):
                 self.asrState = .failed(why)
                 self.engineNote = why

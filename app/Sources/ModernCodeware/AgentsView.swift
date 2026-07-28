@@ -165,9 +165,9 @@ private struct TopBar: View {
     @ViewBuilder private var status: some View {
         switch voice.asrState {
         case .transcribing:
-            Label("transcribing", systemImage: "waveform")
-                .optical(12, .semibold).foregroundStyle(.blue)
-                .lineLimit(1).fixedSize()
+            // Not shown here: the overlay already says so, and duplicating it puts
+            // the same information in two places.
+            EmptyView()
         case .failed(let why):
             Label(why, systemImage: "exclamationmark.triangle")
                 .optical(12, .semibold).foregroundStyle(.orange)
@@ -257,16 +257,23 @@ private struct SectionTab: View {
 /// scrolling into empty space.
 struct StickScroll<Content: View>: View {
     let offset: CGFloat
-    /// Fixed, not content-driven: a container that resizes per item shifts
-    /// everything below it on every press.
+    /// Fixed height, or a ceiling the container grows to.
+    ///
+    /// The hero is fixed: it sits above the shelves, so resizing it per session
+    /// shifts everything below. The voice overlay floats over content and shifts
+    /// nothing, so it sizes to its message and only caps for very long ones.
     let height: CGFloat
+    let sizesToContent: Bool
     let extent: (CGFloat) -> Void
     @ViewBuilder let content: Content
 
     @State private var contentHeight: CGFloat = 0
 
+    private var box: CGFloat {
+        sizesToContent ? min(max(contentHeight, 1), height) : height
+    }
     private var canScrollUp: Bool { offset > 1 }
-    private var canScrollDown: Bool { contentHeight - height - offset > 1 }
+    private var canScrollDown: Bool { contentHeight - box - offset > 1 }
 
     var body: some View {
         content
@@ -277,13 +284,13 @@ struct StickScroll<Content: View>: View {
                 GeometryReader { inner in
                     Color.clear.onChange(of: inner.size.height, initial: true) { _, h in
                         contentHeight = h
-                        extent(max(0, h - height))
+                        extent(max(0, h - box))
                     }
                 }
             }
             .offset(y: -offset)
             .frame(maxWidth: .infinity, alignment: .topLeading)
-            .frame(height: height, alignment: .topLeading)
+            .frame(height: box, alignment: .topLeading)
             .clipped()
             // Soft edges only where content is actually cut off — a fade at an
             // edge with nothing beyond it reads as a rendering artefact.
@@ -340,9 +347,10 @@ private struct FooterBar: View {
 
     private func row(showLabels: Bool) -> some View {
         HStack(spacing: showLabels ? 24 : 18) {
-            Hint("a.circle.fill", tint: .green,  "Open",       showLabel: showLabels)
-            Hint("x.circle.fill", tint: .blue,   "Stop agent", showLabel: showLabels)
-            Hint("y.circle.fill", tint: .yellow, "Menu",       showLabel: showLabels)
+            // Only bindings that actually work. Ⓧ and Ⓨ come back when there is
+            // an agent to stop and a menu to open.
+            Hint("a.circle.fill", tint: .green, "Copy", showLabel: showLabels)
+            Hint("b.circle.fill", tint: .red,   "Clear", showLabel: showLabels)
             Spacer(minLength: 12)
             Hint("lt.rectangle.roundedtop", "Talk",    showLabel: showLabels)
             Hint("rt.rectangle.roundedtop", "Dictate", showLabel: showLabels)
@@ -573,7 +581,8 @@ private struct Hero: View {
                     .optical(22, .semibold)
                     .lineLimit(1).minimumScaleFactor(0.7)
                 if !s.lastText.isEmpty {
-                    StickScroll(offset: scroll, height: heroReadingHeight, extent: onExtent) {
+                    StickScroll(offset: scroll, height: heroReadingHeight,
+                                sizesToContent: false, extent: onExtent) {
                         Text(heroText)
                             .optical(15, .medium)
                             .foregroundStyle(.secondary)
