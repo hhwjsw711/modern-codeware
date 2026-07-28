@@ -17,7 +17,7 @@ let safeMargin: CGFloat = 48
 ///
 /// Kept small deliberately. The hero is a glance surface, not a reader: it costs
 /// vertical space that shelves want, and anything longer is one stick-push away.
-private let heroReadingHeight: CGFloat = 96
+private let heroReadingHeight: CGFloat = 62
 private let heroGap: CGFloat = 20
 
 struct RootView: View {
@@ -576,8 +576,6 @@ private struct Hero: View {
                             .frame(maxWidth: .infinity, alignment: .leading)
                             .textSelection(.enabled)
                     }
-                    .padding(.leading, 11)
-                    .overlay(alignment: .leading) { Capsule().fill(.tint).frame(width: 3) }
                 }
             }
         }
