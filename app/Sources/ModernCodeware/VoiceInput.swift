@@ -1,7 +1,6 @@
 import AVFoundation
 import AppKit
 import Observation
-import Speech
 
 /// Width of the rolling waveform window. File-scope rather than a static member:
 /// referencing `Self` in a stored-property initializer trips the @Observable macro.
@@ -9,11 +8,13 @@ let waveformSampleCount = 96
 
 /// Push-to-talk transcription, entirely on-device.
 ///
-/// Uses `SpeechTranscriber` (macOS 26) rather than driving Wispr Flow. Flow
-/// worked, but it pastes into whatever field has focus — so reading the text back
-/// would have meant a hidden NSTextField and clipboard timing. Native hands us the
-/// text as a value, streams volatile results so words appear as they are spoken,
-/// and needs no paid seat, no private URL scheme and no third-party process.
+/// Owns the microphone: level, waveform, capture to disk, and handing samples to
+/// Parakeet. Transcription itself lives in `Parakeet`.
+///
+/// Went via Wispr Flow, then Apple's SpeechTranscriber, now Parakeet. Flow pasted
+/// into whatever field had focus; Apple's module streams well but its vocabulary
+/// biasing is a documented no-op, so it could not learn the identifiers this app
+/// is mostly about.
 ///
 /// The surface here is deliberately narrow — `beginDictation`, `endDictation`,
 /// `waveform`, `liveText` — so swapping the engine later touches only this file.
@@ -39,17 +40,15 @@ final class VoiceInput {
     private var pump: Timer?
     private var capture: AVAudioFile?
 
-    private var analyzerFormat: AVAudioFormat?
-    private var analyzer: SpeechAnalyzer?
-    private var transcriber: SpeechTranscriber?
-    /// Terms to bias toward. Set from the projects actually on disk plus a
-    /// baseline of domain vocabulary.
+    /// Terms to bias toward — projects actually on disk plus a baseline of domain
+    /// vocabulary. Applied at model load, so set it before `prepare()`.
     var vocabulary: [String] = Vocabulary.baseline
-    private var feed: AsyncStream<AnalyzerInput>.Continuation?
-    private var resultsTask: Task<Void, Never>?
-    /// Keyed by segment start so a volatile update replaces its own segment
-    /// rather than appending a duplicate.
-    private var segments: [(start: Double, text: String)] = []
+    var modelState: Parakeet.State = .idle
+
+    private let parakeet = Parakeet()
+    private let queue = SampleQueue()
+    /// Parakeet runs at 16kHz mono; the mic does not, so buffers are resampled.
+    private let modelRate: Double = 16_000
 
     /// Where held-trigger audio lands, for benching engines against real
     /// utterances with real vocabulary. No leaderboard can say how any of them
@@ -74,100 +73,58 @@ final class VoiceInput {
         }
     }
 
-    /// Warms the model at launch so the first trigger hold is no slower than the
-    /// rest — §1 says be vigilant about every latency on the input path.
+    /// Downloads and warms the model at launch. CoreML cold-compiles the encoder
+    /// in seconds and the cache dies on every macOS point update, so this must not
+    /// happen on the first trigger hold — §1, audit every latency on the input path.
     func prepare() async {
-        let locale = Locale(identifier: "en-US")
-        guard await SpeechTranscriber.installedLocales
-            .contains(where: { $0.identifier(.bcp47) == "en-US" }) else {
-            engineNote = "en-US speech model not installed"
-            return
+        let terms = vocabulary
+        await parakeet.load(vocabulary: terms) { state in
+            Task { @MainActor in self.modelState = state }
         }
-        // Format resolution only. The transcriber itself is built per utterance:
-        // `results` is a single-consumer sequence, so reusing one module across
-        // dictations would attach a second consumer on the next hold.
-        let probe = Self.makeTranscriber(locale: locale)
-        analyzerFormat = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [probe])
-        if analyzerFormat == nil { engineNote = "no compatible audio format" }
     }
 
     // MARK: Dictation
 
     func beginDictation() {
-        guard !micDenied, let analyzerFormat else { return }
+        guard !micDenied, modelState == .ready else { return }
         liveText = ""
-        segments = []
-        resultsTask?.cancel()
-
-        // Fresh transcriber each time. Both `transcriber.results` and the input
-        // stream are single-consumer; reusing either across utterances attaches a
-        // second consumer and the framework traps.
-        let t = Self.makeTranscriber(locale: Locale(identifier: "en-US"))
-        transcriber = t
-
-        let (stream, continuation) = AsyncStream<AnalyzerInput>.makeStream()
-        feed = continuation
-        // Bias toward terms this app actually deals in. A general model has no
-        // reason to prefer "media_metadata" over the English words it sounds like.
-        let context = AnalysisContext()
-        context.contextualStrings[.general] = vocabulary
-
-        // init(inputSequence:) begins consuming immediately — do NOT also call
-        // start(inputSequence:), which is for analyzers built with init(modules:).
-        // Doing both gave the stream two consumers and trapped in analyzeSequence.
-        analyzer = SpeechAnalyzer(inputSequence: stream, modules: [t],
-                                  analysisContext: context)
-
-        resultsTask = Task { [weak self] in
-            do {
-                for try await result in t.results {
-                    let text = String(result.text.characters)
-                    let start = result.range.start.seconds
-                    await self?.apply(segment: text, at: start)
-                }
-            } catch {
-                let message = error.localizedDescription
-                await MainActor.run { self?.engineNote = message }
+        queue.reset()
+        Task {
+            await parakeet.begin { partial in
+                Task { @MainActor in self.liveText = partial }
             }
         }
-
-        startMetering(convertingTo: analyzerFormat)
+        startMetering()
     }
 
     func endDictation() {
         stopMetering()
-        feed?.finish()
-        feed = nil
-        let a = analyzer
-        analyzer = nil
-        Task { try? await a?.finalizeAndFinishThroughEndOfInput() }
-    }
-
-    /// Volatile results arrive repeatedly for the same time range, so segments are
-    /// upserted by start time rather than appended.
-    private func apply(segment text: String, at start: Double) {
-        if let i = segments.firstIndex(where: { abs($0.start - start) < 0.01 }) {
-            segments[i].text = text
-        } else {
-            segments.append((start, text))
-            segments.sort { $0.start < $1.start }
+        Task {
+            // Whatever the pump had not drained yet still belongs to this utterance.
+            let tail = queue.drain()
+            if !tail.isEmpty { await parakeet.feed(tail) }
+            if let final = await parakeet.end() {
+                self.liveText = final
+            }
         }
-        liveText = segments.map(\.text).joined(separator: " ")
     }
 
     // MARK: Metering + capture
 
-    private func startMetering(convertingTo target: AVAudioFormat) {
+    private func startMetering() {
         guard !running, !micDenied else { return }
         let input = engine.inputNode
         let micFormat = input.inputFormat(forBus: 0)
-        guard micFormat.channelCount > 0, micFormat.sampleRate > 0 else { return }
+        guard micFormat.channelCount > 0, micFormat.sampleRate > 0,
+              let target = AVAudioFormat(commonFormat: .pcmFormatFloat32,
+                                         sampleRate: modelRate, channels: 1,
+                                         interleaved: false) else { return }
 
         capture = Self.makeCaptureFile(format: micFormat)
         lastCapture = capture?.url
 
         Self.installTap(on: input, micFormat: micFormat, target: target,
-                        box: meter, file: capture, feed: feed)
+                        box: meter, file: capture, queue: queue)
 
         do { try engine.start() } catch { capture = nil; return }
         running = true
@@ -180,6 +137,13 @@ final class VoiceInput {
                 self.level = v
                 self.waveform.removeFirst()
                 self.waveform.append(v)
+
+                // Drain to the model here rather than spawning a Task per audio
+                // buffer — ~47/sec versus 30, batched into one hand-off.
+                let chunk = self.queue.drain()
+                if !chunk.isEmpty {
+                    Task { await self.parakeet.feed(chunk) }
+                }
             }
         }
     }
@@ -199,17 +163,6 @@ final class VoiceInput {
 }
 
 extension VoiceInput {
-    /// `SpeechTranscriber`, not `DictationTranscriber`. The dictation module is
-    /// tuned to reproduce the system dictation experience; this is the general
-    /// transcription model and ships assets for nine English locales against
-    /// dictation's one. Switching was a straight quality win.
-    nonisolated static func makeTranscriber(locale: Locale) -> SpeechTranscriber {
-        SpeechTranscriber(locale: locale,
-                          transcriptionOptions: [],
-                          reportingOptions: [.volatileResults],
-                          attributeOptions: [])
-    }
-
     nonisolated private static func makeCaptureFile(format: AVAudioFormat) -> AVAudioFile? {
         let stamp = ISO8601DateFormatter()
         stamp.formatOptions = [.withYear, .withMonth, .withDay, .withTime]
@@ -232,7 +185,7 @@ extension VoiceInput {
                                               target: AVAudioFormat,
                                               box: LevelBox,
                                               file: AVAudioFile?,
-                                              feed: AsyncStream<AnalyzerInput>.Continuation?) {
+                                              queue: SampleQueue) {
         input.removeTap(onBus: 0)   // idempotent; installing twice on a bus traps
         let converter = micFormat == target ? nil : AVAudioConverter(from: micFormat, to: target)
 
@@ -253,13 +206,14 @@ extension VoiceInput {
                 }
             }
 
-            guard let feed else { return }
+            // Hand samples to the queue, never to an actor: this is the realtime
+            // audio thread and it must not await anything.
             if let converter {
                 if let out = convert(buffer, with: converter, to: target) {
-                    feed.yield(AnalyzerInput(buffer: out))
+                    queue.append(out)
                 }
             } else {
-                feed.yield(AnalyzerInput(buffer: buffer))
+                queue.append(buffer)
             }
         }
     }
@@ -283,6 +237,33 @@ extension VoiceInput {
         }
         return error == nil && out.frameLength > 0 ? out : nil
     }
+}
+
+/// Samples accumulated on the audio thread, drained on main.
+///
+/// The tap cannot `await`, so it cannot talk to the Parakeet actor directly. This
+/// is the buffer between them.
+final class SampleQueue: @unchecked Sendable {
+    private let lock = NSLock()
+    private var samples: [Float] = []
+
+    func append(_ buffer: AVAudioPCMBuffer) {
+        guard let channel = buffer.floatChannelData?[0] else { return }
+        let n = Int(buffer.frameLength)
+        guard n > 0 else { return }
+        lock.lock()
+        samples.append(contentsOf: UnsafeBufferPointer(start: channel, count: n))
+        lock.unlock()
+    }
+
+    func drain() -> [Float] {
+        lock.lock(); defer { lock.unlock() }
+        let out = samples
+        samples.removeAll(keepingCapacity: true)
+        return out
+    }
+
+    func reset() { lock.lock(); samples.removeAll(keepingCapacity: true); lock.unlock() }
 }
 
 /// Hand-off between the realtime audio thread and the main actor.

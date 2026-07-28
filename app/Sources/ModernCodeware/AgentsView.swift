@@ -24,7 +24,7 @@ struct RootView: View {
         ZStack {
             AmbientBackdrop(recent: model.current?.isRecent ?? false)
             VStack(spacing: 0) {
-                TopBar(model: model).padding(.horizontal, safeMargin)
+                TopBar(model: model, voice: voice).padding(.horizontal, safeMargin)
                 AgentsPage(model: model)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
@@ -114,6 +114,7 @@ struct WindowConfigurator: NSViewRepresentable {
 
 private struct TopBar: View {
     let model: AppModel
+    let voice: VoiceInput
     @Namespace private var selection
 
     var body: some View {
@@ -158,6 +159,24 @@ private struct TopBar: View {
 
     private func trailing(showModel: Bool) -> some View {
         HStack(spacing: 14) {
+            // Without this, holding a trigger before the model is ready does
+            // nothing at all and looks broken.
+            switch voice.modelState {
+            case .loading:
+                Label("loading speech model", systemImage: "arrow.down.circle")
+                    .optical(12, .semibold).foregroundStyle(.orange)
+                    .lineLimit(1).fixedSize()
+            case .failed(let why):
+                Label(why, systemImage: "exclamationmark.triangle")
+                    .optical(12, .semibold).foregroundStyle(.red)
+                    .lineLimit(1).frame(maxWidth: 260)
+            case .idle:
+                Text("speech model idle").optical(12).foregroundStyle(.secondary)
+                    .lineLimit(1).fixedSize()
+            case .ready:
+                EmptyView()
+            }
+
             if model.padConnected {
                 Label("CONTROLLER", systemImage: "logo.xbox")
                     .optical(12, .bold)
