@@ -86,47 +86,104 @@ DECISIONS.md on why AX was rejected as a data source for our own content.
 
 ---
 
-## Wispr Flow
+## Speech-to-text
 
-Verified against the installed app (v1.6.182) plus official docs.
+Four engines tried. All measurements on this machine against real captured
+utterances in `~/modern-codeware/samples/` (gitignored — it is voice audio).
 
-**A public API exists** (`platform-api.wisprflow.ai`) but is unusable here:
+### What shipped: fal `nvidia/nemotron-asr-multilingual/asr`
 
-- Access is approval-gated per organization via enterprise@wisprflow.ai — no
-  self-serve, contract-only pricing
-- **No tier includes API access — not even Enterprise.** Enterprise buys SSO/SAML,
-  SCIM, SOC 2, HIPAA, admin console. (A blog post claiming the $12 Pro tier unlocks
-  API access is contradicted by the official pricing page — ignore it.)
-- Interim results arrive **roughly every 30 seconds**; the real transcript only
-  after commit. Built for batch transcription, not live dictation.
+| `acceleration` | latency | output on a 14.7s clip |
+|---|---|---|
+| `none` | 2422ms | "Hello, what is going on? Talking I'm just talking and stuff about GitHub" |
+| `regular` | **1333ms** | "Hello, what is going on talking just talking and stuff about GitHub GitHub" |
+| `full` | 1322ms | "Hello, I'm just speaking and I'm waiting for it to say something…" |
 
-**The URL scheme is what works** — undocumented but present in the shipping binary
-and corroborated by an MIT-licensed Raycast extension:
+**Latency is network + queue, not audio length.** A 14.7s clip and a 9.6s clip both
+measured ~1.3s. So there is no point shortening utterances to go faster, and `full`
+buys nothing over `regular`.
 
-| Route | Effect |
-|---|---|
-| `wispr-flow://start-hands-free` | start dictation |
-| `wispr-flow://stop-hands-free` | stop and insert |
-| `wispr-flow://switch-mic` | switch input device |
-| `wispr-flow://open` | focus the hub |
+No live partials from the sync endpoint. The model supports streaming; fal's Swift
+client does not yet ("Streaming is not supported in Swift yet"), so partials would
+mean driving the websocket directly.
 
-**Confirmed working** via `open -b com.electron.wispr-flow "wispr-flow://start-hands-free"`.
+Upload at 16kHz mono 16-bit: a 14.7s clip goes 1.4MB → 474KB, and the model
+resamples to that anyway.
 
-Insertion is **clipboard + simulated paste into the focused field** (not AX
-insertion). Blocked in secure/password fields by design.
+### Wispr Flow — abandoned
 
-**No SQLite polling needed.** Flow's documented gaps — no completion signal, and a
-history DB that may be empty under enterprise retention policies — only bite if you
-observe Flow from outside. Since it pastes into *our own* text field, that field's
-change event *is* the completion signal.
+A public API **does** exist (`platform-api.wisprflow.ai`) but is unusable here:
+approval-gated per organisation, contract-only pricing, and **interim results only
+every ~30 seconds** — built for batch transcription, not live dictation. **No tier
+includes API access, including Enterprise.** (A blog post claiming the $12 Pro tier
+unlocks it is contradicted by the official pricing page.)
 
-**ToS:** no blanket ban on automating the client. The restrictive clause is scoped to
-access/search/account-creation (scraping, bulk accounts). Ambiguous rather than
-prohibitive; fine for personal use. Each user needs their own paid seat.
+The undocumented URL scheme works, confirmed in the shipping binary (v1.6.182) and
+corroborated by an MIT-licensed Raycast extension:
+`wispr-flow://start-hands-free`, `stop-hands-free`, `switch-mic`, `open`.
 
-**Couch dictation quality: verified good** at real distance with AirPods.
+Insertion is **clipboard + simulated paste into the focused field**, not AX insertion
+— which is why reading the text back needed a hidden `NSTextField`. That subsystem is
+what native transcription deleted rather than solved.
 
----
+ToS has no blanket ban on automating the client; the restrictive clause is scoped to
+access/search/account-creation. Each user needs their own paid seat.
+
+### Apple Speech (macOS 26) — cannot be taught vocabulary
+
+Both modules present and installed. `SpeechTranscriber` has **9 installed English
+locales**; `DictationTranscriber` has **1** — a straight tell that they are different
+assets, and that dictation is the legacy-class model.
+
+Third-party measurement on LibriSpeech test-clean: `SpeechAnalyzer` **2.12%** vs
+Whisper Small 3.74%, legacy `SFSpeechRecognizer` 9.02%. Treat with suspicion — the
+author sells an app on this API, Whisper ran quantized, and nothing above Small was
+tested. Other benchmarks disagree sharply (Argmax measured 14.0% on earnings22).
+The divergence tracks audio type: Apple looks strongest on clean read speech.
+
+**The disqualifying finding:** `AnalysisContext.contextualStrings` is a **silent
+no-op on `SpeechTranscriber`.** Per an Apple engineer on the developer forums, only
+`DictationTranscriber` honours it. It compiles, runs, and does nothing — the exact
+failure mode worth fearing. `SFCustomLanguageModelData` likewise exists only on
+`DictationTranscriber` (`SpeechTranscriber` has no `contentHints:` parameter).
+
+So: 2.12% with zero biasing, or ~9% with full biasing. Given every source names
+proper nouns and technical terms as Apple's weak spot, and this app is mostly
+`media_metadata`, neither is acceptable.
+
+### Parakeet TDT via FluidAudio — right idea, wrong shape
+
+Excellent on paper: 2.1% WER, measured vocabulary biasing (99.3% precision / 85.2%
+recall / F 91.7% on Earnings22), and no 30-second padding tax because FastConformer
+uses relative position attention, so encoder cost is linear in utterance length.
+
+**It returned empty strings.** `SlidingWindowAsrManager` needs
+**left 2 + chunk 11 + right 2 = 15 seconds** of context before a window can process.
+Holds were 1.6–9.7s. Diagnostics confirmed the shape of the failure precisely:
+
+```
+startStreaming ok
+end: fed 155189 samples (9.70s)   ← audio was arriving
+finish ok: ""                      ← succeeded, produced nothing
+updates stream ended after 0 partials
+```
+
+It is built for long-form streaming. Only that manager supports vocabulary boosting,
+so there was no way to keep biasing while switching to the batch manager.
+
+Models are ~500MB, cached in `~/Library/Application Support/FluidAudio/Models`,
+outside the app bundle.
+
+### Traps worth remembering
+
+- **`AVAudioEngine.installTap` reportedly never fires with Bluetooth input** — would
+  need `AVCaptureSession` instead. Relevant since AirPods are the intended mic.
+- **macOS powers down an idle microphone.** First samples can arrive 2–5s after a
+  cold trigger press, with Bluetooth SCO adding more. Potentially larger than any
+  decode cost. Unverified here; worth measuring.
+- **Ad-hoc signing resets TCC on every rebuild.** `codesign --sign -` changes the
+  code hash, so macOS revokes mic and Accessibility permission each build. Fix is a
+  stable Apple Development cert.
 
 ## Claude Agent SDK — `probes/sdk-probe`
 

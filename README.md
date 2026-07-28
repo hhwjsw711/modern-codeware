@@ -3,8 +3,9 @@
 A native macOS app for supervising coding agents from a couch, using a TV, an Xbox
 controller, and voice.
 
-**Status:** design settled, input layer verified on hardware, not yet built.
-Last updated 2026-07-27.
+**Status:** Agents page running with real session data, controller input, and
+voice capture end to end. Chat, Slack, GitHub and free mode not built.
+Last updated 2026-07-28.
 
 ---
 
@@ -36,9 +37,10 @@ all buttons. Violate this and the whole thing feels like molasses.
 
 ## Design principles
 
-1. **Bring-your-own-subscription.** No API keys anywhere. The user's own Claude
-   Code login, their own Wispr Flow seat, their own Slack, their own `gh`. Zero
-   credentials touch this codebase; zero marginal cost per user.
+1. **Bring-your-own-subscription.** The user's own Claude Code login, their own
+   Slack, their own `gh`. One documented exception: a fal API key for speech-to-text,
+   read from outside the repo (see DECISIONS D4/D7). The agent path — the part with
+   real ToS weight — still uses the user's own login with no key.
 2. **No fallbacks.** Runtime fallbacks (silently swapping engines on failure) make
    behavior unpredictable and prevent muscle memory. Config choices are fine;
    silent degradation is not.
@@ -59,7 +61,7 @@ all buttons. Violate this and the whole thing feels like molasses.
 │  Console │ Chat │ Slack │ PRs │ Free mode               │
 │                                                          │
 │  ├── GameController  input (background-enabled)          │
-│  ├── Wispr Flow      dictation via wispr-flow:// scheme  │
+│  ├── fal Nemotron    speech-to-text (hosted, ~1.3s)      │
 │  ├── AVSpeechSynth   TTS                                 │
 │  ├── Foundation Models  on-device command router         │
 │  ├── ScreenCaptureKit   region magnification             │
@@ -83,7 +85,7 @@ Data sources: Slack via Socket Mode (no public URL needed), GitHub via polling
 |---|---|---|
 | Used for | intent — "go to slack and summarize my DMs with Dimi" | transport — play, pause, skip, stop, louder |
 | Latency budget | ~1s fine | must be instant |
-| Engine | Wispr Flow | n/a |
+| Engine | fal Nemotron ASR | n/a |
 
 Transport is physical, so there's no need for a low-latency local recognizer.
 
@@ -109,14 +111,42 @@ lives in the skill, loaded once.
 - [CONTROLS.md](CONTROLS.md) — the control map
 - [probes/](probes/) — the diagnostic tools, preserved
 
+## What is built
+
+`app/` is a SwiftUI executable assembled into a real `.app` by `build.sh` — a bundle
+is required, not optional, since a bare binary cannot become the active app and TCC
+permissions key off bundle identity.
+
+- **Agents page** with real sessions grouped into per-repo shelves, previewing the
+  last thing each agent actually said. Data comes from a Node sidecar calling
+  `listSessions()`, which needs no auth.
+- **Controller input** via `GameController` with background events, semantic intents,
+  and per-trigger haptics.
+- **Voice** — analog-trigger PTT, live waveform, utterance capture to disk,
+  transcription through fal.
+- **Liquid Glass** on the navigation layer only, with reduced-motion and
+  reduced-transparency handling.
+
 ## Next steps
 
 1. **Blocked:** `claude login` (CLI is logged out), then re-run `probes/sdk-probe`
-   to capture the `canUseTool` permission-request shape. Last unknown.
-2. Build the input layer against `GameController` with
-   `shouldMonitorBackgroundEvents = true`.
-3. Node sidecar + local socket protocol; normalize SDK events.
-4. Console screen from `listSessions()`.
+   to capture the `canUseTool` permission-request shape. This is what turns
+   `RECENT`/`IDLE` into real `RUNNING`/`NEEDS YOU` state.
+2. Sign with a stable Apple Development cert — ad-hoc signing revokes mic and
+   Accessibility permission on every rebuild.
+3. The on-device command router (Foundation Models), so LT does something.
+4. Node sidecar as a persistent process with a socket protocol, not one-shot.
 5. Chat view + TTS + magnification.
 6. Slack Socket Mode, GitHub polling.
 7. Free mode + window director last.
+
+## Setup
+
+```bash
+# fal key for speech-to-text, kept outside the repo
+mkdir -p ~/.config/modern-codeware
+printf '%s' 'YOUR_FAL_KEY' > ~/.config/modern-codeware/fal-key
+chmod 600 ~/.config/modern-codeware/fal-key
+
+cd app && ./build.sh && open ModernCodeware.app
+```

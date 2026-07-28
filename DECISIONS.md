@@ -63,8 +63,22 @@ account" screen, because there's nothing to connect.
 themselves. That's the line between "uses your local install" and "offers claude.ai
 login," and the latter is what Anthropic restricts.
 
-This extends to everything: Flow seat, Slack workspace, `gh`. Zero marginal cost per
-user, no keys anywhere.
+This extends to Slack workspace and `gh`. Zero marginal cost per user for those.
+
+**Amended — one exception now exists.** Speech-to-text runs through fal's hosted
+Nemotron ASR with a fal API key (see D7). Every on-device engine we tried either
+produced nothing usable or could not be taught the technical vocabulary this app is
+mostly about. The exception is narrow and deliberate:
+
+- It is the **only** credential in the project.
+- It is fal's own infrastructure, so for this user it is closer to a local resource
+  than a third-party dependency.
+- It is read from `~/.config/modern-codeware/fal-key`, **outside the repo**, so it
+  cannot be committed. Rotating means overwriting that file and nothing else.
+- The agent path — the part with real ToS weight — is untouched and still uses the
+  user's own `claude` login with no key.
+
+The principle stands for everything else, and any new key needs the same argument.
 
 ## D5. Direct connections for notifications, not the agent
 
@@ -93,25 +107,59 @@ plan: the job is **unblocking**, not diff review. "Claude wants to run `npm test
 Ⓐ to allow," one line, spoken. Use matchers to auto-allow reads and only escalate
 writes and Bash.
 
-## D7. Wispr Flow via URL scheme, no API
+## D7. Speech-to-text: fal Nemotron ASR
 
-**Decided.** The Flow API exists but is approval-gated *and* emits interim results
-only every ~30s — unusable for live dictation regardless of access. No tier,
-including Enterprise, includes API access.
+**Decided after three reversals.** This took four engines. Recording it in full
+because each failure was for a different and non-obvious reason.
 
-`wispr-flow://start-hands-free` / `stop-hands-free` is the trigger. Undocumented but
-present in the shipping binary and used by a public Raycast extension.
+**1. Wispr Flow — abandoned.** Its API is approval-gated *and* emits interim results
+only every ~30s, so it cannot drive live dictation regardless of access; no tier,
+including Enterprise, includes API access. The undocumented
+`wispr-flow://start-hands-free` URL scheme did work. But Flow pastes into whatever
+field has focus, so reading the text back needed a hidden `NSTextField` plus
+clipboard timing — a whole subsystem that native transcription deletes rather than
+solves.
 
-Because Flow pastes into *our own* focused field, we get interception for free and
-never need to poll its SQLite history — which sidesteps both of its documented gaps.
+**2. Apple `DictationTranscriber` — wrong module.** Tuned to reproduce system
+dictation. The tell was in probe output I had already collected: nine installed
+English locales for `SpeechTranscriber` against dictation's one.
+
+**3. Apple `SpeechTranscriber` — cannot be taught vocabulary.** Good WER (~2.12%
+measured by a third party on LibriSpeech), but `AnalysisContext.contextualStrings`
+is a **silent no-op** on this module, confirmed by an Apple engineer on the developer
+forums. It compiles, runs, and does nothing. Since the weak spot of every Apple
+speech model is proper nouns and technical terms, and this app is mostly
+`media_metadata` and `noah/backfill-c-curation`, that is disqualifying. The module
+that *does* support biasing is the legacy-class one at ~9% WER — a ~4× regression to
+buy the feature. No configuration gives both.
+
+**4. Parakeet TDT via FluidAudio — right idea, wrong shape.** Real measured biasing
+(F 91.7%), 2.1% WER, no 30s padding tax. But `SlidingWindowAsrManager` needs
+**left 2 + chunk 11 + right 2 = 15 seconds** of context before a window can process.
+Push-to-talk holds are 2–8s, so no window ever filled and it returned empty strings
+with zero partials. It is built for long-form streaming.
+
+**Now: fal `nvidia/nemotron-asr-multilingual/asr`.** Validated on real captured
+utterances before committing — coherent, correctly-cased output where the local paths
+returned `""`. `acceleration: regular` chosen on measurement (none 2.4s, regular
+1.3s, full 1.3s, so full buys nothing).
+
+**The cost, stated plainly:** the sync endpoint returns one result, so there are **no
+live partials**. Text lands ~1.3s after release, and that is network plus queue
+overhead rather than audio length — a 14.7s clip and a 9.6s clip measured the same.
+The dictate bar shows an explicit `Transcribing…` state rather than an empty
+transcript that reads as stalled. The model does support streaming; fal's Swift
+client does not yet, so partials would mean hitting the websocket directly.
+
+This also breaks the no-keys principle for the first time — see the amendment in D4.
 
 ## D8. Two triggers: the button is the routing decision
 
 **Decided.**
 
-- **LT = command** → app focuses a hidden buffer, Flow fills it, on-device router
-  classifies, intent executes
-- **RT = dictate** → Flow pastes into whatever is actually focused
+- **LT = command** → transcript goes to the on-device router, which classifies it as
+  a local action or passes it to the agent
+- **RT = dictate** → transcript fills the focused field
 
 Originally justified by latency (short commands needing <300ms). That argument
 dissolved once the agent took over navigation — utterances became full sentences,
@@ -179,3 +227,8 @@ Kept deliberately — each is a place where a confident claim turned out wrong.
 | AX is a good data source for our own content | Screen-scraping. Host the SDK instead. (Noah's call.) |
 | Markdown rendering is a large cost | It's a library. |
 | Xbox Home button is unreliable on macOS | Exposed as `Button Home`. Still worth verifying it isn't system-intercepted. |
+| Apple's `contextualStrings` would fix technical vocabulary | Silent no-op on `SpeechTranscriber`. Shipped a commit that did nothing. |
+| `DictationTranscriber` was the right module for dictation | It is the legacy-class model; `SpeechTranscriber` is the good one. |
+| Push-to-talk does not need streaming partials | Reasoning toward a conclusion I liked. Live text was a stated requirement. |
+| A local model could satisfy latency *and* vocabulary | Every one either produced nothing at this utterance length or could not be biased. |
+| No API keys anywhere | One now: fal for ASR. Narrow, documented, outside the repo. |
