@@ -229,7 +229,7 @@ final class AppModel {
         case .up:    free.move(.up)
         case .down:  free.move(.down)
         case .select: free.press()
-        case .back:  free.refresh()
+        case .back:  free.escape()
         case .sectionPrev: cycleSection(-1)
         case .sectionNext: cycleSection(1)
         }

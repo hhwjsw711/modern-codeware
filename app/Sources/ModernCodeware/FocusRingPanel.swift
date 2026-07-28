@@ -139,7 +139,8 @@ private struct FreeModeOverlay: View {
                     // screen otherwise says what the pad does.
                     HStack(spacing: 16) {
                         hint("dpad", "move")
-                        hint("a.circle.fill", "press")
+                        hint("a.circle.fill", "click")
+                        hint("b.circle.fill", "esc")
                         hint("rt.rectangle.roundedtop", "dictate")
                         hint("line.3.horizontal", "home")
                     }

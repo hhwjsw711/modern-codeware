@@ -22,6 +22,9 @@ final class FreeMode {
         let frame: CGRect          // screen coordinates, AX (top-left) origin
         let label: String
         let role: String
+        /// Inside a web view. Chromium advertises `AXPress` on DOM nodes and then
+        /// frequently does nothing with it, so web content is clicked instead.
+        let inWebArea: Bool
     }
 
     private(set) var targets: [Target] = []
@@ -109,19 +112,26 @@ final class FreeMode {
         Diag.log("freemode: \(appName) — \(targets.count) targets, focus \(focus)")
     }
 
-    private func walk(_ element: AXUIElement, depth: Int, into out: inout [Target]) {
+    private func walk(_ element: AXUIElement, depth: Int, inWeb: Bool = false,
+                      into out: inout [Target]) {
         if out.count > 400 || depth > 45 { return }
         let role = Self.string(element, kAXRoleAttribute) ?? ""
+        let web = inWeb || role == "AXWebArea"
+        // Web content is included whether or not it claims AXPress, because it is
+        // going to be clicked rather than pressed.
         if Self.actionable.contains(role), let frame = Self.frame(element),
-           Self.canPress(element) {
+           web || Self.canPress(element) {
             // Many Electron elements have no title at all; the role is a poor
             // label but an empty ring caption is worse.
             let text = Self.label(element)
             let fallback = role.hasPrefix("AX") ? String(role.dropFirst(2)) : role
             out.append(Target(element: element, frame: frame,
-                              label: text.isEmpty ? fallback : text, role: role))
+                              label: text.isEmpty ? fallback : text, role: role,
+                              inWebArea: web))
         }
-        for child in Self.children(element) { walk(child, depth: depth + 1, into: &out) }
+        for child in Self.children(element) {
+            walk(child, depth: depth + 1, inWeb: web, into: &out)
+        }
     }
 
     // MARK: Navigation
@@ -167,10 +177,53 @@ final class FreeMode {
 
     func press() {
         guard let target = focused else { return }
-        let result = AXUIElementPerformAction(target.element, kAXPressAction as CFString)
-        Diag.log("freemode: press \(target.label.prefix(30)) -> \(result == .success ? "ok" : "failed \(result.rawValue)")")
-        // The press usually changes the UI, so the index is stale immediately.
+
+        // Text fields want focus, not activation, so that dictation lands in them.
+        let wantsClick = target.inWebArea
+            || target.role == "AXTextField" || target.role == "AXTextArea"
+
+        if wantsClick {
+            click(target.frame)
+            Diag.log("freemode: click \(target.label.prefix(30)) (\(target.role))")
+        } else {
+            let result = AXUIElementPerformAction(target.element, kAXPressAction as CFString)
+            if result == .success {
+                Diag.log("freemode: press \(target.label.prefix(30)) -> ok")
+            } else {
+                // Advertised but refused. Clicking is the last thing that works.
+                Diag.log("freemode: press \(target.label.prefix(30)) failed \(result.rawValue) — clicking")
+                click(target.frame)
+            }
+        }
+        // The action usually changes the UI, so the index is stale immediately.
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { self.refresh() }
+    }
+
+    /// Synthetic click at the element's centre.
+    ///
+    /// CGEvent mouse coordinates share AX's global top-left space, so the frame
+    /// needs no conversion here — unlike the overlay, which draws in Cocoa space.
+    private func click(_ frame: CGRect) {
+        let point = CGPoint(x: frame.midX, y: frame.midY)
+        let source = CGEventSource(stateID: .combinedSessionState)
+        CGWarpMouseCursorPosition(point)
+        CGEvent(mouseEventSource: source, mouseType: .leftMouseDown,
+                mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap)
+        CGEvent(mouseEventSource: source, mouseType: .leftMouseUp,
+                mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap)
+    }
+
+    /// Ⓑ. Escape is what closes a menu, dismisses a dialog, or cancels a field —
+    /// the natural counterpart to Ⓐ activating something.
+    func escape() {
+        let source = CGEventSource(stateID: .combinedSessionState)
+        let key: CGKeyCode = 53   // esc
+        CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: true)?
+            .post(tap: .cghidEventTap)
+        CGEvent(keyboardEventSource: source, virtualKey: key, keyDown: false)?
+            .post(tap: .cghidEventTap)
+        Diag.log("freemode: escape")
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.refresh() }
     }
 
     /// Clipboard plus synthetic ⌘V. AX insertion does not work in Electron apps,
