@@ -201,9 +201,10 @@ final class AppModel {
             MainActor.assumeIsolated {
                 guard let self, self.stickY != 0 else { return }
                 // Squared response: precise near centre, fast at full deflection.
-                let v = self.stickY
+                // Negated because GameController reports up as positive y, so
+                // pushing up was scrolling down.
+                let v = -self.stickY
                 let speed = CGFloat(v * abs(v)) * 26
-                // Stick up (positive y) should move content up, i.e. scroll down.
                 self.readingScroll = min(max(self.readingScroll + speed, 0), self.readingExtent)
             }
         }

@@ -11,9 +11,10 @@ import AppKit
 /// need to be full-bleed so a focused card's shadow can spill into the margin
 /// instead of being clipped by the container edge.
 let safeMargin: CGFloat = 48
-/// Ceiling on the hero's reading area. Beyond this it scrolls; below it the hero
-/// shrinks, so a two-line message does not leave a wall of empty card.
-private let heroReadingCap: CGFloat = 260
+/// The hero's reading area is a FIXED height. Sizing it to content meant every
+/// change of focus resized the hero and shifted every shelf beneath it — layout
+/// shift on every press is worse than some empty space on a short message.
+private let heroReadingHeight: CGFloat = 236
 private let heroGap: CGFloat = 20
 
 struct RootView: View {
@@ -249,15 +250,16 @@ private struct SectionTab: View {
 /// scrolling into empty space.
 struct StickScroll<Content: View>: View {
     let offset: CGFloat
-    /// Ceiling. Below it the container is exactly as tall as its content, so a
-    /// short message leaves the space for shelves instead of padding the hero out.
-    let maxHeight: CGFloat
+    /// Fixed, not content-driven: a container that resizes per item shifts
+    /// everything below it on every press.
+    let height: CGFloat
     let extent: (CGFloat) -> Void
     @ViewBuilder let content: Content
 
     @State private var contentHeight: CGFloat = 0
 
-    private var height: CGFloat { min(max(contentHeight, 1), maxHeight) }
+    private var canScrollUp: Bool { offset > 1 }
+    private var canScrollDown: Bool { contentHeight - height - offset > 1 }
 
     var body: some View {
         content
@@ -268,8 +270,7 @@ struct StickScroll<Content: View>: View {
                 GeometryReader { inner in
                     Color.clear.onChange(of: inner.size.height, initial: true) { _, h in
                         contentHeight = h
-                        extent(max(0, h - maxHeight))
-                        Diag.log("stickscroll: content \(Int(h))pt, cap \(Int(maxHeight))pt, extent \(Int(max(0, h - maxHeight)))pt")
+                        extent(max(0, h - height))
                     }
                 }
             }
@@ -277,6 +278,16 @@ struct StickScroll<Content: View>: View {
             .frame(maxWidth: .infinity, alignment: .topLeading)
             .frame(height: height, alignment: .topLeading)
             .clipped()
+            // Soft edges only where content is actually cut off — a fade at an
+            // edge with nothing beyond it reads as a rendering artefact.
+            .mask(
+                LinearGradient(stops: [
+                    .init(color: canScrollUp ? .clear : .black, location: 0),
+                    .init(color: .black, location: canScrollUp ? 0.075 : 0),
+                    .init(color: .black, location: canScrollDown ? 0.925 : 1),
+                    .init(color: canScrollDown ? .clear : .black, location: 1),
+                ], startPoint: .top, endPoint: .bottom)
+            )
     }
 }
 
@@ -379,8 +390,6 @@ private struct AgentsPage: View {
                          scroll: model.readingScroll,
                          onExtent: { model.readingExtent = $0 },
                          heroText: model.preview(for: model.current))
-                        // Height is content-driven; the shelves' top inset follows
-                        // it so they always start below whatever the hero became.
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
                             model.heroHeight = $0
                         }
@@ -541,7 +550,7 @@ private struct Hero: View {
                         // Full message, scrolled by the left stick. Not a ScrollView:
                         // SwiftUI scrolling has no controller path, so this is a
                         // clipped container with an offset the pad drives directly.
-                        StickScroll(offset: scroll, maxHeight: heroReadingCap, extent: onExtent) {
+                        StickScroll(offset: scroll, height: heroReadingHeight, extent: onExtent) {
                             Text(heroText)
                                 .optical(16, .medium)
                                 .foregroundStyle(.secondary)
