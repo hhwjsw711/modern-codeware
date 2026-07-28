@@ -1,0 +1,942 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>modern-codeware — sketch</title>
+<style>
+/* ───────────────────────────────────────────────────────────────
+   SKETCH — monochrome, hand-drawn. Colour is a scarce resource.
+
+   RULES
+     1. Everything structural is INK on PAPER. No greys-as-decoration.
+     2. Every box edge is drawn twice with jitter — the double stroke
+        is what reads as "hand", not the wobble alone.
+     3. Colour appears ONLY on: face buttons, status marks, and the
+        focus scribble. If it is coloured, you can act on it.
+     4. Text stays crisp. Only the strokes are rough — hand-drawn
+        type at 10ft is unreadable.
+   ─────────────────────────────────────────────────────────────── */
+:root{
+  --paper:#efece4; --paper-2:#e6e2d8;
+  --ink:#1a1917; --ink-2:#4a463f; --ink-3:#8b857a;
+  --rule:#1a1917;
+  /* the only colours in the system */
+  --c-a:#2f9e44; --c-b:#e03131; --c-x:#1971c2; --c-y:#f08c00;
+  --c-run:#2f9e44; --c-need:#f08c00; --c-idle:#8b857a; --c-slack:#c2255c; --c-gh:#7048e8;
+  --safe:52px;
+  --hand:"Chalkboard SE","Bradley Hand","Segoe Print",cursive;
+}
+.dark{
+  --paper:#14140f; --paper-2:#1c1c16;
+  --ink:#f0ece1; --ink-2:#b8b2a4; --ink-3:#78736a; --rule:#f0ece1;
+  --c-a:#69db7c; --c-b:#ff8787; --c-x:#74c0fc; --c-y:#ffc078;
+  --c-run:#69db7c; --c-need:#ffc078; --c-idle:#78736a; --c-slack:#f783ac; --c-gh:#b197fc;
+}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:#000;font-family:-apple-system,"SF Pro Text",system-ui,sans-serif;
+     overflow:hidden;height:100vh;-webkit-font-smoothing:antialiased}
+#fit{position:absolute;top:0;left:0;transform-origin:top left}
+.tv{width:1920px;height:1080px;background:var(--paper);color:var(--ink);
+    display:flex;flex-direction:column;position:relative;overflow:hidden}
+/* paper tooth */
+.tv::after{content:"";position:absolute;inset:0;pointer-events:none;z-index:50;opacity:.5;
+  background-image:radial-gradient(circle at 1px 1px, rgba(0,0,0,.055) 1px, transparent 0);
+  background-size:4px 4px}
+.dark .tv::after{background-image:radial-gradient(circle at 1px 1px,rgba(255,255,255,.05) 1px,transparent 0)}
+.bg,.grain{display:none}
+
+/* every .sk gets a hand-drawn double-stroke border painted by JS */
+.sk{background-repeat:no-repeat;background-position:0 0}
+
+/* ══ TOP NAV ═════════════════════════════════════════════════ */
+.topnav{display:flex;align-items:center;gap:12px;margin:var(--safe) var(--safe) 0;
+        padding:6px 4px 20px;position:relative;z-index:6;
+        border-bottom:2.5px solid var(--rule)}
+.bump{font-family:var(--hand);font-size:20px;font-weight:700;color:var(--ink-3);padding:4px 8px}
+.tabs{display:flex;gap:30px;margin:0 10px}
+.tab{display:flex;align-items:center;gap:11px;padding:6px 4px;position:relative}
+.tab .name{font-size:29px;font-weight:500;color:var(--ink-3);letter-spacing:-.01em}
+.tab .badge{min-width:32px;height:32px;padding:0 10px;border-radius:999px;display:grid;
+            place-items:center;font-size:19px;font-weight:800;
+            background:transparent;color:var(--ink-3);border:2px solid var(--ink-3)}
+.tab .badge.hot{background:var(--c-need);border-color:var(--c-need);color:#14140f}
+.tab .badge.slack{background:var(--c-slack);border-color:var(--c-slack);color:#fff}
+.tab .badge.gh{background:var(--c-gh);border-color:var(--c-gh);color:#fff}
+.tab.active .name{color:var(--ink);font-weight:700}
+/* underline is a scribble, not a rule */
+.tab.active::after{content:"";position:absolute;left:-4px;right:-4px;bottom:-22px;height:9px;
+  background:var(--c-x);
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 9' preserveAspectRatio='none'%3E%3Cpath d='M1 5 Q20 1 40 5 T80 4 T119 6' stroke='black' stroke-width='4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat center/100% 100%;
+          mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 120 9' preserveAspectRatio='none'%3E%3Cpath d='M1 5 Q20 1 40 5 T80 4 T119 6' stroke='black' stroke-width='4' fill='none' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat center/100% 100%}
+.grow{flex:1}
+.status-line{font-family:var(--hand);font-size:22px;color:var(--ink-3)}
+.gstat{display:flex;align-items:center;gap:8px;font-family:var(--hand);font-size:21px;
+       color:var(--c-x);font-weight:700;margin-right:16px}
+.gstat i{width:4px;height:14px;background:var(--c-x);display:block;animation:vu .7s ease-in-out infinite}
+.gstat i:nth-child(2){animation-delay:.12s} .gstat i:nth-child(3){animation-delay:.24s}
+
+/* ══ HERO ════════════════════════════════════════════════════ */
+.hero{height:378px;margin:32px var(--safe) 0;padding:38px 42px;
+      display:flex;flex-direction:column;position:relative;z-index:2;overflow:hidden}
+.hero .top{display:flex;align-items:center;gap:16px;margin-bottom:16px}
+.pill{font-family:var(--hand);font-size:21px;font-weight:700;padding:5px 16px;
+      letter-spacing:.02em;border:2.5px solid currentColor;border-radius:999px}
+.p-run{color:var(--c-run)} .p-need{color:var(--c-need)} .p-idle{color:var(--ink-3)}
+.p-ok{color:var(--c-run)} .p-fail{color:var(--c-b)}
+.hero .repo{font-family:var(--hand);font-size:23px;color:var(--ink-3)}
+.hero h1{font-size:56px;font-weight:700;line-height:1.1;margin-bottom:20px;max-width:1160px;
+         letter-spacing:-.028em}
+.hero .doing{font-size:28px;color:var(--ink-2);margin-bottom:auto;display:flex;
+             align-items:center;gap:12px}
+.spin{width:13px;height:13px;border-radius:50%;background:var(--c-run);display:inline-block;flex:none}
+.hero .said{padding-left:24px;max-width:1220px;position:relative}
+.hero .said::before{content:"";position:absolute;left:0;top:2px;bottom:2px;width:5px;
+  background:var(--ink);
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 5 100' preserveAspectRatio='none'%3E%3Cpath d='M2.5 1 Q4 25 2 50 T3 99' stroke='black' stroke-width='2.6' fill='none' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat center/100% 100%;
+          mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 5 100' preserveAspectRatio='none'%3E%3Cpath d='M2.5 1 Q4 25 2 50 T3 99' stroke='black' stroke-width='2.6' fill='none' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat center/100% 100%}
+.hero .said .lbl{font-family:var(--hand);font-size:19px;letter-spacing:.06em;color:var(--ink-3);
+                 font-weight:700;margin-bottom:6px}
+.hero .said p{font-size:28px;line-height:1.42;color:var(--ink-2)}
+.hero .aside{position:absolute;right:42px;bottom:38px;text-align:right;font-family:var(--hand);
+             font-size:22px;color:var(--ink-3);line-height:1.6}
+
+/* ══ CARDS ═══════════════════════════════════════════════════ */
+.strip{margin-top:26px;padding:20px var(--safe) 0;position:relative;z-index:2;overflow:hidden}
+.track{display:flex;gap:24px;transition:transform .3s cubic-bezier(.22,1,.36,1)}
+.card{width:332px;height:226px;flex:none;padding:24px 26px;display:flex;flex-direction:column;
+      transition:transform .22s cubic-bezier(.22,1,.36,1);transform-origin:center bottom}
+.card.focused{transform:scale(1.07) translateY(-10px)}
+.card .dot{width:15px;height:15px;border-radius:50%;margin-bottom:15px;border:2.5px solid var(--ink)}
+.d-run{background:var(--c-run)} .d-need{background:var(--c-need)} .d-idle{background:transparent}
+.card .name{font-size:26px;font-weight:600;line-height:1.25;margin-bottom:auto;letter-spacing:-.018em;
+            display:-webkit-box;-webkit-line-clamp:3;-webkit-box-orient:vertical;overflow:hidden}
+.card .foot{font-family:var(--hand);font-size:20px;color:var(--ink-3);display:flex;
+            justify-content:space-between}
+.card.new{align-items:center;justify-content:center}
+.card.new .plus{font-size:56px;color:var(--ink-3);font-weight:200}
+.card.new .name{font-family:var(--hand);font-size:23px;color:var(--ink-3);margin:8px 0 0;
+                text-align:center;flex:none}
+
+/* ══ HOME ════════════════════════════════════════════════════ */
+.home{flex:1;display:flex;gap:34px;padding:32px var(--safe) 0;min-height:0;position:relative;z-index:2}
+.feed{flex:1;display:flex;flex-direction:column;min-width:0}
+.sechead{font-family:var(--hand);font-size:21px;letter-spacing:.08em;color:var(--ink-3);
+         font-weight:700;margin-bottom:14px}
+.att{display:flex;align-items:center;gap:24px;padding:24px 28px;margin-bottom:14px;
+     transition:transform .2s cubic-bezier(.22,1,.36,1);position:relative}
+.att::before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:6px;border-radius:3px}
+.att.agent::before{background:var(--c-need)} .att.slack::before{background:var(--c-slack)}
+.att.gh::before{background:var(--c-gh)}
+.att.focused{transform:scale(1.012)}
+.att .src{font-family:var(--hand);font-size:19px;letter-spacing:.06em;font-weight:700;
+          margin-bottom:6px;color:var(--ink-3)}
+.att .body{flex:1;min-width:0}
+.att .title{font-size:30px;font-weight:600;margin-bottom:5px;letter-spacing:-.018em}
+.att .meta{font-size:22px;color:var(--ink-2)}
+.att .when{font-family:var(--hand);font-size:21px;color:var(--ink-3);flex:none}
+.now{width:508px;flex:none;display:flex;flex-direction:column;gap:14px}
+.nowcard{padding:24px 26px}
+.nowcard .lbl{font-family:var(--hand);font-size:19px;letter-spacing:.06em;color:var(--ink-3);
+              font-weight:700;margin-bottom:12px}
+.nowcard .big{font-size:28px;font-weight:600;line-height:1.3;margin-bottom:6px;letter-spacing:-.018em}
+.nowcard .sm{font-size:21px;color:var(--ink-2)}
+.nowcard.speak .lbl{color:var(--c-x)}
+.runrow{display:flex;align-items:center;gap:13px;font-size:23px;color:var(--ink-2);padding:9px 0}
+.micidle{display:flex;align-items:center;gap:14px;font-size:22px;color:var(--ink-3)}
+
+/* ══ CHAT ════════════════════════════════════════════════════ */
+.chatwrap{flex:1;display:flex;flex-direction:column;min-height:0;padding:32px var(--safe) 0;
+          position:relative;z-index:2}
+.chathead{display:flex;align-items:center;gap:20px;margin-bottom:26px}
+.chathead .back{font-family:var(--hand);font-size:21px;color:var(--ink-3);display:flex;
+                align-items:center;gap:10px}
+.chathead h2{font-size:38px;font-weight:700;letter-spacing:-.026em}
+.stream{flex:1;display:flex;flex-direction:column;gap:28px;overflow:hidden;max-width:1330px}
+.msg .who{font-family:var(--hand);font-size:20px;letter-spacing:.06em;color:var(--ink-3);
+          font-weight:700;margin-bottom:8px}
+.msg.me .who{color:var(--ink-2)}
+.msg p{font-size:31px;line-height:1.48;letter-spacing:-.012em}
+.msg.me p{color:var(--ink-2);font-size:27px}
+.headline{padding-left:24px;position:relative}
+.headline::before{content:"";position:absolute;left:0;top:2px;bottom:2px;width:5px;
+  background:var(--c-x);
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 5 100' preserveAspectRatio='none'%3E%3Cpath d='M2.5 1 Q4 25 2 50 T3 99' stroke='black' stroke-width='2.8' fill='none' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat center/100% 100%;
+          mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 5 100' preserveAspectRatio='none'%3E%3Cpath d='M2.5 1 Q4 25 2 50 T3 99' stroke='black' stroke-width='2.8' fill='none' stroke-linecap='round'/%3E%3C/svg%3E") no-repeat center/100% 100%}
+.headline p{font-size:35px;font-weight:500}
+.chip{display:inline-flex;align-items:center;gap:12px;padding:14px 22px;font-size:23px;
+      color:var(--ink-2);margin-top:14px;transition:transform .18s}
+.chip .arrow{color:var(--c-x);font-size:19px}
+.chip.focused{transform:scale(1.03);color:var(--ink)}
+.tool{font-family:var(--hand);font-size:21px;color:var(--ink-3);display:flex;gap:11px;margin-top:12px}
+.tool .tick{color:var(--c-run);font-weight:700}
+.speaking{display:inline-flex;align-items:center;gap:9px;font-family:var(--hand);font-size:20px;
+          color:var(--c-x);margin-top:12px;font-weight:700;letter-spacing:.06em}
+.speaking i{width:4px;height:14px;background:var(--c-x);display:block;
+            animation:vu .7s ease-in-out infinite}
+.speaking i:nth-child(2){animation-delay:.12s}.speaking i:nth-child(3){animation-delay:.24s}
+.mic{display:flex;align-items:center;gap:22px;padding:21px 26px;margin:22px 0 0}
+.mic .label{font-family:var(--hand);font-size:23px;color:var(--ink-3);flex:none;letter-spacing:.04em}
+.mic.live .label{color:var(--c-b);font-weight:700}
+.bars{display:flex;align-items:center;gap:5px;height:38px;flex:1}
+.bars i{width:6px;background:var(--ink-3);height:6px;display:block;opacity:.45}
+.mic.live .bars i{background:var(--c-b);opacity:1;animation:vu .7s ease-in-out infinite}
+.bars i:nth-child(3n){animation-delay:.1s}.bars i:nth-child(3n+1){animation-delay:.22s}
+@keyframes vu{0%,100%{height:6px}50%{height:32px}}
+
+/* ══ DM ══════════════════════════════════════════════════════ */
+.dmwrap{flex:1;display:flex;flex-direction:column;min-height:0;padding:32px var(--safe) 0;
+        position:relative;z-index:2}
+.dmhead{display:flex;align-items:center;gap:18px;margin-bottom:24px}
+.dmhead .back{font-family:var(--hand);font-size:21px;color:var(--ink-3);display:flex;
+              align-items:center;gap:9px}
+.dmhead h2{font-size:37px;font-weight:700;letter-spacing:-.026em}
+.dmhead .presence{width:14px;height:14px;border-radius:50%;background:var(--c-run);
+                  border:2.5px solid var(--ink)}
+.thread{flex:1;display:flex;flex-direction:column;gap:20px;overflow:hidden;max-width:1420px}
+.dm{display:flex;gap:18px;align-items:flex-start}
+.dm.mine{flex-direction:row-reverse}
+.dm .bub{max-width:1000px;padding:19px 25px}
+.dm .nm{font-family:var(--hand);font-size:20px;letter-spacing:.05em;font-weight:700;
+        color:var(--ink-3);margin-bottom:7px}
+.dm .bub p{font-size:29px;line-height:1.42;letter-spacing:-.012em}
+.dm .tm{font-family:var(--hand);font-size:19px;color:var(--ink-3);margin-top:8px}
+.divider{display:flex;align-items:center;gap:16px;margin:4px 0}
+.divider::before,.divider::after{content:"";height:2.5px;background:var(--c-slack);flex:1;
+  -webkit-mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 3' preserveAspectRatio='none'%3E%3Cpath d='M0 1.5 Q50 0 100 1.6 T200 1.4' stroke='black' stroke-width='1.6' fill='none'/%3E%3C/svg%3E") no-repeat center/100% 100%;
+          mask:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 200 3' preserveAspectRatio='none'%3E%3Cpath d='M0 1.5 Q50 0 100 1.6 T200 1.4' stroke='black' stroke-width='1.6' fill='none'/%3E%3C/svg%3E") no-repeat center/100% 100%}
+.divider span{font-family:var(--hand);font-size:20px;letter-spacing:.08em;color:var(--c-slack);
+              font-weight:700}
+.ask{padding:24px 28px;margin-top:18px}
+.ask .lbl{font-family:var(--hand);font-size:20px;letter-spacing:.06em;color:var(--c-x);
+          font-weight:700;margin-bottom:10px;display:flex;align-items:center;gap:10px}
+.ask p{font-size:29px;line-height:1.42}
+.ask .foot{font-family:var(--hand);font-size:20px;color:var(--ink-3);margin-top:12px}
+.compose{display:flex;align-items:center;gap:20px;padding:21px 26px;margin:18px 0 0}
+.compose .who{font-family:var(--hand);font-size:21px;color:var(--ink-3);flex:none;letter-spacing:.05em}
+.compose .draft{flex:1;font-size:28px}
+.compose .draft.empty{color:var(--ink-3)}
+.compose .send{font-family:var(--hand);font-size:20px;color:var(--c-a);font-weight:700;flex:none;
+               display:flex;align-items:center;gap:8px}
+
+/* ══ PR ══════════════════════════════════════════════════════ */
+.prwrap{flex:1;display:flex;flex-direction:column;min-height:0;padding:28px var(--safe) 0;
+        position:relative;z-index:2}
+.prhead{margin-bottom:20px;padding-bottom:16px;border-bottom:2.5px solid var(--rule)}
+.prhead .l1{display:flex;align-items:center;gap:15px;margin-bottom:8px}
+.prhead .back{font-family:var(--hand);font-size:20px;color:var(--ink-3);display:flex;
+              align-items:center;gap:9px}
+.prhead .num{font-family:var(--hand);font-size:25px;color:var(--ink-3);font-weight:700}
+.prhead h2{font-size:37px;font-weight:700;letter-spacing:-.026em;line-height:1.15}
+.prhead .l3{display:flex;align-items:center;gap:13px;margin-top:9px;font-size:21px;color:var(--ink-2)}
+.branch{font-family:ui-monospace,"SF Mono",monospace;font-size:19px;padding:4px 10px;
+        border:2px solid var(--ink-3);border-radius:6px;color:var(--ink-2)}
+.prbody{flex:1;display:flex;gap:30px;min-height:0}
+.timeline{flex:1;display:flex;flex-direction:column;gap:15px;min-width:0;overflow:hidden}
+.cmt{padding:21px 25px;transition:transform .2s cubic-bezier(.22,1,.36,1);position:relative}
+.cmt.focused{transform:scale(1.008)}
+.cmt::before{content:"";position:absolute;left:0;top:12px;bottom:12px;width:6px;border-radius:3px}
+.cmt.desc::before{background:var(--ink-3)}
+.cmt.bot::before{background:var(--c-gh)}
+.cmt.review::before{background:var(--c-need)}
+.cmt .hd{display:flex;align-items:center;gap:13px;margin-bottom:11px}
+.cmt .who{font-size:22px;font-weight:700}
+.cmt .when{font-family:var(--hand);font-size:19px;color:var(--ink-3)}
+.cmt .tagl{font-family:var(--hand);font-size:17px;letter-spacing:.06em;font-weight:700;
+           padding:3px 9px;border:2px solid var(--ink-3);border-radius:6px;color:var(--ink-3)}
+.cmt p{font-size:26px;line-height:1.42;color:var(--ink-2)}
+.filechip{display:inline-flex;align-items:center;gap:9px;font-family:ui-monospace,monospace;
+          font-size:19px;padding:7px 12px;border:2px solid var(--c-x);border-radius:7px;
+          color:var(--c-x);margin-bottom:11px}
+.avs{width:44px;height:44px;border-radius:50%;flex:none;display:grid;place-items:center;
+     font-size:19px;font-weight:800;border:2.5px solid var(--ink);color:var(--ink);
+     background:transparent}
+.prrail{width:558px;flex:none;display:flex;flex-direction:column;gap:14px;overflow:hidden}
+.panel{padding:21px 23px}
+.panel .lbl{font-family:var(--hand);font-size:19px;letter-spacing:.06em;color:var(--ink-3);
+            font-weight:700;margin-bottom:13px;display:flex;justify-content:space-between}
+.chk{display:flex;align-items:center;gap:13px;padding:8px 0;font-size:22px}
+.chk .ic{width:27px;height:27px;border-radius:50%;flex:none;display:grid;place-items:center;
+         font-size:15px;font-weight:900;border:2.5px solid var(--ink)}
+.ic-ok{background:var(--c-run);color:#14140f}.ic-x{background:var(--c-b);color:#fff}
+.ic-run{background:var(--c-y);color:#14140f}.ic-skip{background:transparent;color:var(--ink-3)}
+.chk .nm{flex:1;color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chk .du{font-family:var(--hand);font-size:19px;color:var(--ink-3)}
+.chk.bad .nm{color:var(--c-b);font-weight:700}
+.rev{display:flex;align-items:center;gap:12px;padding:8px 0;font-size:22px}
+.rev .st{font-family:var(--hand);font-size:18px;font-weight:700;padding:3px 10px;
+         border:2px solid currentColor;border-radius:6px}
+.st-ok{color:var(--c-run)} .st-wait{color:var(--c-need)}
+.mergebox .big{font-size:26px;font-weight:700;color:var(--c-b);margin-bottom:5px;letter-spacing:-.018em}
+.mergebox .sm{font-size:20px;color:var(--ink-2)}
+
+/* ══ LIST ROWS ═══════════════════════════════════════════════ */
+.rows{padding:32px var(--safe) 0;display:flex;flex-direction:column;gap:14px;
+      position:relative;z-index:2}
+.row{display:flex;align-items:center;gap:24px;padding:22px 27px;
+     transition:transform .2s cubic-bezier(.22,1,.36,1)}
+.row.focused{transform:scale(1.012)}
+.row .body{flex:1;min-width:0}
+.row .title{font-size:31px;font-weight:600;margin-bottom:5px;letter-spacing:-.018em;
+            white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.row .meta{font-size:21px;color:var(--ink-2)}
+.av{width:54px;height:54px;border-radius:50%;flex:none;display:grid;place-items:center;
+    font-size:23px;font-weight:800;border:2.5px solid var(--ink);color:var(--ink);
+    background:transparent!important}
+.unread{width:14px;height:14px;border-radius:50%;background:var(--c-slack);flex:none;
+        border:2.5px solid var(--ink)}
+
+/* ══ FOOTER ══════════════════════════════════════════════════ */
+footer{margin:auto var(--safe) var(--safe);padding:18px 4px 0;display:flex;align-items:center;
+       gap:34px;position:relative;z-index:6;border-top:2.5px solid var(--rule)}
+.hint{display:flex;align-items:center;gap:10px;font-family:var(--hand);font-size:22px;
+      color:var(--ink-2)}
+.key{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;font-size:18px;
+     font-weight:800;color:#14140f;border:2.5px solid var(--ink)}
+.k-a{background:var(--c-a)}.k-b{background:var(--c-b);color:#fff}
+.k-x{background:var(--c-x);color:#fff}.k-y{background:var(--c-y)}
+.k-t{width:auto;padding:0 12px;border-radius:8px;background:transparent;color:var(--ink-2);
+     font-size:18px;height:34px;border:2.5px solid var(--ink-3)}
+
+/* ══ OVERLAYS ════════════════════════════════════════════════ */
+.scrim{position:absolute;inset:0;background:rgba(20,20,15,.55);display:none;place-items:center;z-index:9}
+.dark .scrim{background:rgba(0,0,0,.68)}
+.scrim.on{display:grid}
+.dialog{width:1120px;padding:46px 50px;background:var(--paper)}
+.dialog .tag{font-family:var(--hand);font-size:21px;letter-spacing:.08em;color:var(--c-need);
+             font-weight:700;margin-bottom:14px}
+.dialog h3{font-size:42px;font-weight:700;margin-bottom:18px;line-height:1.2;letter-spacing:-.026em}
+.dialog code{display:block;font-family:ui-monospace,"SF Mono",monospace;font-size:27px;
+             padding:18px 22px;color:var(--ink);margin-bottom:28px;white-space:nowrap;
+             overflow:hidden;text-overflow:ellipsis;border:2.5px solid var(--ink-3);border-radius:10px}
+.opts{display:flex;gap:16px}
+.opt{flex:1;display:flex;align-items:center;gap:13px;padding:19px 22px;font-size:25px;font-weight:600}
+.radial{position:absolute;inset:0;background:rgba(20,20,15,.55);display:none;place-items:center;z-index:10}
+.dark .radial{background:rgba(0,0,0,.68)}
+.radial.on{display:grid}
+.wheel{position:relative;width:770px;height:770px}
+.wopt{position:absolute;left:50%;top:50%;width:230px;margin:-46px 0 0 -115px;padding:14px 18px;
+      text-align:center;transition:transform .2s cubic-bezier(.22,1,.36,1);background:var(--paper)}
+.wopt .n{font-family:var(--hand);font-size:21px;color:var(--ink-3);font-weight:700;margin-bottom:3px}
+.wopt .v{font-size:25px;font-weight:600;letter-spacing:-.018em}
+.wopt.focused{transform:scale(1.12)}
+.wopt.focused .n{color:var(--c-x)}
+.whub{position:absolute;left:50%;top:50%;width:304px;height:304px;margin:-152px 0 0 -152px;
+      border-radius:50%;display:grid;place-items:center;text-align:center;padding:30px;
+      background:var(--paper);border:3px solid var(--ink)}
+.whub .t{font-family:var(--hand);font-size:20px;letter-spacing:.08em;color:var(--ink-3);
+         font-weight:700;margin-bottom:9px}
+.whub .v{font-size:37px;font-weight:700;line-height:1.15;letter-spacing:-.028em}
+.whub .h{font-family:var(--hand);font-size:19px;color:var(--ink-3);margin-top:11px}
+
+#sim{position:fixed;right:14px;bottom:14px;z-index:99;font:12px ui-monospace,monospace;
+     color:#7a7a86;background:rgba(0,0,0,.9);border:1px solid #23232a;border-radius:8px;
+     padding:10px 14px;line-height:1.7}
+#sim b{color:#c8c8d2}
+.hide{display:none !important}
+</style>
+</head>
+<body>
+<div id="fit"><div class="tv" id="tv">
+  <div class="bg"><div class="blob b1" id="blob1"></div><div class="blob b2"></div>
+    <div class="blob b3"></div></div>
+  <div class="grain"></div>
+
+  <div class="topnav">
+    <span class="bump">LB</span>
+    <div class="tabs" id="tabs">
+      <div class="tab active" data-s="home"><span class="name">Home</span><span class="badge hot">3</span></div>
+      <div class="tab" data-s="agents"><span class="name">Agents</span><span class="badge hot">1</span></div>
+      <div class="tab" data-s="slack"><span class="name">Slack</span><span class="badge slack">3</span></div>
+      <div class="tab" data-s="github"><span class="name">GitHub</span><span class="badge gh">2</span></div>
+      <div class="tab" data-s="browser"><span class="name">Browser</span></div>
+    </div>
+    <span class="bump">RB</span>
+    <span class="grow"></span>
+    <span class="gstat" id="gstat"><i></i><i></i><i></i> reading · error pages</span>
+    <span class="status-line">Opus 4.8 · high</span>
+  </div>
+
+  <!-- ══════════ AGENTS (home) ══════════ -->
+  <div id="v-home" class="view" style="display:flex;flex-direction:column;flex:1;min-height:0">
+    <div class="home">
+      <div class="feed focusgroup">
+        <div class="sechead">NEEDS YOU · 3</div>
+        <div class="att agent focused">
+          <div class="body"><div class="src">AGENT</div>
+            <div class="title">Error pages PR review wants to run npm test</div>
+            <div class="meta">web-app · blocked 40s ago</div></div>
+          <span class="when">Ⓐ approve</span></div>
+        <div class="att slack">
+          <div class="body"><div class="src">SLACK · DIMI</div>
+            <div class="title">can you look at the catalog webhook before standup?</div>
+            <div class="meta">direct message · 12m ago</div></div>
+          <span class="when">Ⓐ open</span></div>
+        <div class="att gh">
+          <div class="body"><div class="src">GITHUB · #6590</div>
+            <div class="title">CI failing on Improve nav credit balance ux</div>
+            <div class="meta">alex requested your review · 1h ago</div></div>
+          <span class="when">Ⓐ open</span></div>
+        <div class="sechead" style="margin-top:26px">EARLIER</div>
+        <div class="att gh">
+          <div class="body"><div class="src">GITHUB · #6583</div>
+            <div class="title">CI passed · ready to merge</div>
+            <div class="meta">2 approvals · 3h ago</div></div>
+          <span class="when">Ⓐ open</span></div>
+      </div>
+
+      <aside class="now">
+        <div class="nowcard speak">
+          <div class="lbl">READING ALOUD</div>
+          <div class="big">Error pages PR review</div>
+          <div class="sm">headline · 1.4× · Ⓑ to stop</div>
+        </div>
+        <div class="nowcard">
+          <div class="lbl">RUNNING · 2</div>
+          <div class="runrow"><span class="spin"></span> Branch rename · 11m</div>
+          <div class="runrow"><span class="spin"></span> Grafana charts · 2m</div>
+        </div>
+        <div class="nowcard">
+          <div class="lbl">VOICE</div>
+          <div class="micidle"><span class="key k-t">LT</span> hold to talk</div>
+        </div>
+      </aside>
+    </div>
+    <footer>
+      <span class="hint"><span class="key k-a">A</span>Go to it</span>
+      <span class="hint"><span class="key k-y">Y</span>Menu</span>
+      <span class="grow"></span>
+      <span class="hint"><span class="key k-t">LT</span>Talk</span>
+      <span class="hint"><span class="key k-t">☰</span>Home</span>
+    </footer>
+  </div>
+
+  <div id="v-agents" class="view hide" style="display:flex;flex-direction:column;flex:1;min-height:0">
+    <div class="hero">
+      <div class="top"><span class="pill p-need" id="h-pill">NEEDS YOU</span>
+        <span class="repo" id="h-repo">web-app</span></div>
+      <h1 id="h-title">Custom Next.js error pages PR review</h1>
+      <div class="doing" id="h-doing">wants to run <b>npm test --workspace apps/web</b></div>
+      <div class="said" id="h-saidbox"><div class="lbl">LAST SAID</div>
+        <p id="h-said">The error boundary is mounted in both the root layout and the error
+          page itself, so production double-renders it.</p></div>
+      <div class="aside" id="h-aside">running 4m 12s<br>18k tokens</div>
+    </div>
+
+    <div class="strip"><div class="track" id="track">
+      <div class="card focused"><span class="dot d-need"></span>
+        <div class="name">Custom Next.js error pages PR review</div>
+        <div class="foot"><span>web-app</span><span>now</span></div></div>
+      <div class="card"><span class="dot d-run"></span>
+        <div class="name">Branch rename to noah/backfill-c-curation</div>
+        <div class="foot"><span>web-app</span><span>now</span></div></div>
+      <div class="card"><span class="dot d-run"></span>
+        <div class="name">Grafana chart pod deployments</div>
+        <div class="foot"><span>infra</span><span>now</span></div></div>
+      <div class="card"><span class="dot d-idle"></span>
+        <div class="name">FAL share purchase document signing</div>
+        <div class="foot"><span>web-app</span><span>4h</span></div></div>
+      <div class="card"><span class="dot d-idle"></span>
+        <div class="name">Indoor shrimp aquaponics</div>
+        <div class="foot"><span>~/game</span><span>1d</span></div></div>
+      <div class="card new"><span class="plus">+</span><div class="name">New session</div></div>
+    </div></div>
+
+    <footer>
+      <span class="hint"><span class="key k-a">A</span>Open</span>
+      <span class="hint"><span class="key k-x">X</span>Stop agent</span>
+      <span class="hint"><span class="key k-y">Y</span>Menu</span>
+      <span class="grow"></span>
+      <span class="hint"><span class="key k-t">LT</span>Talk</span>
+      <span class="hint"><span class="key k-t">RT</span>Dictate</span>
+    </footer>
+  </div>
+
+  <!-- ══════════ CHAT (drill-in) ══════════ -->
+  <div id="v-chat" class="view hide" style="flex-direction:column;flex:1;min-height:0">
+    <div class="chatwrap">
+      <div class="chathead">
+        <span class="back"><span class="key k-b">B</span> Agents</span>
+        <h2>Custom Next.js error pages PR review</h2>
+      </div>
+      <div class="stream">
+        <div class="msg me"><div class="who">YOU</div>
+          <p>why is the 500 page rendering twice in production but not locally</p></div>
+        <div class="msg"><div class="who">CLAUDE</div>
+          <div class="headline"><p>The error boundary is mounted in both the root layout and
+            the error page itself, so production double-renders it. Local dev hides this
+            because Fast Refresh remounts only one.</p></div>
+          <div class="speaking"><i></i><i></i><i></i> READING ALOUD</div>
+          <div><span class="chip focused"><span class="arrow">▸</span>24-line TypeScript block</span></div>
+          <div class="tool"><span class="tick">✓</span> Read 3 files · error.tsx, layout.tsx, global-error.tsx</div>
+        </div>
+        <div class="msg me"><div class="who">YOU</div>
+          <p>just remove it from the root layout then</p></div>
+        <div class="msg"><div class="who">CLAUDE</div>
+          <div class="headline"><p>Removing it from the root layout would leave route-level
+            errors uncaught. Better to keep the root boundary and delete the nested one.</p></div>
+          <div class="tool">wants to edit <b>apps/web/src/app/error.tsx</b></div>
+        </div>
+      </div>
+      <div class="mic" id="micbar">
+        <span class="label">HOLD LT TO TALK</span>
+        <div class="bars"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
+      </div>
+    </div>
+    <footer>
+      <span class="hint"><span class="key k-a">A</span>Send</span>
+      <span class="hint"><span class="key k-b">B</span>Back</span>
+      <span class="hint"><span class="key k-x">X</span>Stop agent</span>
+      <span class="hint"><span class="key k-y">Y</span>Menu</span>
+      <span class="grow"></span>
+      <span class="hint"><span class="key k-t">◀ ▶</span>Skip read</span>
+      <span class="hint"><span class="key k-t">R3</span>Magnify</span>
+    </footer>
+    <div class="scrim" id="scrim"><div class="dialog">
+      <div class="tag">NEEDS YOUR APPROVAL</div>
+      <h3>Claude wants to run a shell command</h3>
+      <code>npm test --workspace apps/web</code>
+      <div class="opts">
+        <div class="opt focused"><span class="key k-a">A</span>Allow once</div>
+        <div class="opt"><span class="key k-x">X</span>Always allow</div>
+        <div class="opt"><span class="key k-b">B</span>Deny</div>
+      </div>
+    </div></div>
+  </div>
+
+  <!-- ══════════ SLACK ══════════ -->
+  <div id="v-slack" class="view hide" style="flex-direction:column;flex:1;min-height:0">
+    <div class="rows focusgroup">
+      <div class="row focused"><span class="av" style="background:#f2a8c0">D</span>
+        <div class="body"><div class="title">Dimi</div>
+          <div class="meta">can you look at the catalog webhook before standup?</div></div>
+        <span class="unread"></span></div>
+      <div class="row"><span class="av" style="background:#a8d5f2">A</span>
+        <div class="body"><div class="title">Alex</div>
+          <div class="meta">shipped the credit balance thing 🎉</div></div>
+        <span class="unread"></span></div>
+      <div class="row"><span class="av" style="background:#c9b8f2">#</span>
+        <div class="body"><div class="title">#eng-platform</div>
+          <div class="meta">3 new · surge thresholds thread</div></div>
+        <span class="unread"></span></div>
+      <div class="row"><span class="av" style="background:#8a8a94">M</span>
+        <div class="body"><div class="title">Matthew</div>
+          <div class="meta">thanks! · 2h ago</div></div></div>
+    </div>
+    <footer>
+      <span class="hint"><span class="key k-a">A</span>Open</span>
+      <span class="hint"><span class="key k-y">Y</span>Menu</span>
+      <span class="grow"></span>
+      <span class="hint"><span class="key k-t">LT</span>"summarize this thread"</span>
+      <span class="hint"><span class="key k-t">RT</span>Reply</span>
+    </footer>
+  </div>
+
+  <!-- ══════════ SLACK DM (drill-in) ══════════ -->
+  <div id="v-dm" class="view hide" style="flex-direction:column;flex:1;min-height:0">
+    <div class="dmwrap">
+      <div class="dmhead">
+        <span class="back"><span class="key k-b">B</span> Slack</span>
+        <span class="av" style="background:#f2a8c0">D</span>
+        <h2>Dimi</h2><span class="presence"></span>
+      </div>
+      <div class="thread">
+        <div class="dm"><span class="av" style="background:#f2a8c0">D</span>
+          <div class="bub"><div class="nm">DIMI</div>
+            <p>hey — the catalog webhook is dropping media_metadata on enrich-only
+               calls again</p><div class="tm">9:41 AM</div></div></div>
+        <div class="dm mine"><div class="bub"><div class="nm">YOU</div>
+          <p>thought 6583 fixed that?</p><div class="tm">9:44 AM</div></div></div>
+        <div class="divider"><span>3 UNREAD</span></div>
+        <div class="dm"><span class="av" style="background:#f2a8c0">D</span>
+          <div class="bub"><div class="nm">DIMI</div>
+            <p>it did for the create path, but enrich-only still goes through the old
+               branch. repro is in the thread</p><div class="tm">10:02 AM</div></div></div>
+        <div class="dm"><span class="av" style="background:#f2a8c0">D</span>
+          <div class="bub"><div class="nm">DIMI</div>
+            <p>can you look before standup?</p><div class="tm">10:03 AM</div></div></div>
+      </div>
+
+      <div class="ask" id="askcard">
+        <div class="lbl"><span class="speaking" style="margin:0"><i></i><i></i><i></i></span>
+          ANSWER · READING ALOUD</div>
+        <p>Dimi says the catalog webhook still drops media_metadata on enrich-only calls.
+           PR 6583 fixed the create path but not the enrich branch. He needs an answer
+           before standup.</p>
+        <div class="foot">asked via LT · Ⓑ dismiss · Ⓐ start an agent on this</div>
+      </div>
+
+      <div class="compose" id="compose">
+        <span class="who">REPLY</span>
+        <span class="draft empty" id="draft">hold RT and speak</span>
+        <span class="send" id="sendhint"></span>
+      </div>
+    </div>
+    <footer>
+      <span class="hint"><span class="key k-a">A</span>Send</span>
+      <span class="hint"><span class="key k-b">B</span>Back</span>
+      <span class="hint"><span class="key k-y">Y</span>Menu</span>
+      <span class="grow"></span>
+      <span class="hint"><span class="key k-t">LT</span>Ask about this</span>
+      <span class="hint"><span class="key k-t">RT</span>Dictate reply</span>
+    </footer>
+  </div>
+
+  <!-- ══════════ GITHUB ══════════ -->
+  <div id="v-github" class="view hide" style="flex-direction:column;flex:1;min-height:0">
+    <div class="rows focusgroup">
+      <div class="row focused">
+        <div class="body"><div class="title">#6583 · enrich-only media_metadata</div>
+          <div class="meta">you · 2 approvals · ready to merge</div></div>
+        <span class="pill p-ok">CI PASSED</span></div>
+      <div class="row">
+        <div class="body"><div class="title">#6590 · Improve nav credit balance ux</div>
+          <div class="meta">alex · review requested</div></div>
+        <span class="pill p-fail">1 FAILING</span></div>
+      <div class="row">
+        <div class="body"><div class="title">#12543 · Branch rename to noah/backfill-c-curation</div>
+          <div class="meta">you · draft</div></div>
+        <span class="pill p-idle">DRAFT</span></div>
+    </div>
+    <footer>
+      <span class="hint"><span class="key k-a">A</span>Open</span>
+      <span class="hint"><span class="key k-y">Y</span>Menu</span>
+      <span class="grow"></span>
+      <span class="hint"><span class="key k-t">LT</span>"what's failing on 6590"</span>
+    </footer>
+  </div>
+
+  <!-- ══════════ PR DETAIL (drill-in) ══════════ -->
+  <div id="v-pr" class="view hide" style="flex-direction:column;flex:1;min-height:0">
+    <div class="prwrap">
+      <div class="prhead">
+        <div class="l1"><span class="back"><span class="key k-b">B</span> GitHub</span>
+          <span class="num">#6590</span><span class="pill p-fail">1 CHECK FAILING</span></div>
+        <h2>Improve nav credit balance ux</h2>
+        <div class="l3"><span>alex wants your review</span><span>·</span>
+          <span class="branch">alex/nav-credit-ux</span><span>→</span>
+          <span class="branch">main</span><span>·</span><span>+184 −52</span></div>
+      </div>
+
+      <div class="prbody">
+        <div class="timeline focusgroup">
+          <div class="cmt desc focused">
+            <div class="hd"><span class="avs" style="background:#a8d5f2">A</span>
+              <span class="who">alex</span><span class="tagl">DESCRIPTION</span>
+              <span class="when">3h ago</span></div>
+            <p>Moves the credit balance out of the overflow menu into the nav bar, with a
+               low-balance warning under $5. Adds a skeleton so the nav does not shift while
+               the balance loads.</p>
+          </div>
+          <div class="cmt bot">
+            <div class="hd"><span class="avs" style="background:#a371f7">C</span>
+              <span class="who">claude-code-review</span><span class="tagl">BOT</span>
+              <span class="when">3h ago</span></div>
+            <p>Two findings. The balance poll runs every 5s with no cleanup on unmount, and
+               the currency format assumes USD where the rest of billing uses the org
+               currency.</p>
+          </div>
+          <div class="cmt review">
+            <div class="hd"><span class="avs" style="background:#f2a8c0">D</span>
+              <span class="who">dimi</span><span class="tagl">CHANGES REQUESTED</span>
+              <span class="when">1h ago</span></div>
+            <div class="filechip">apps/web/src/components/nav/credit-balance.tsx : 42</div>
+            <p>this refetches on every focus change — should be staleTime not refetchInterval</p>
+          </div>
+          <div class="cmt">
+            <div class="hd"><span class="avs" style="background:#a8d5f2">A</span>
+              <span class="who">alex</span><span class="when">22m ago</span></div>
+            <p>fixed the poll, pushing the currency thing next. the failing test is unrelated
+               flake I think</p>
+          </div>
+        </div>
+
+        <aside class="prrail">
+          <div class="panel">
+            <div class="lbl"><span>CHECKS</span><span style="color:#ff9b9b">1 FAILING</span></div>
+            <div class="chk bad"><span class="ic ic-x">✕</span><span class="nm">Tests</span>
+              <span class="du">2m 14s</span></div>
+            <div class="chk"><span class="ic ic-ok">✓</span><span class="nm">Lint &amp; Format</span>
+              <span class="du">48s</span></div>
+            <div class="chk"><span class="ic ic-ok">✓</span><span class="nm">Build</span>
+              <span class="du">3m 02s</span></div>
+            <div class="chk"><span class="ic ic-run">●</span><span class="nm">API Validation</span>
+              <span class="du">running</span></div>
+            <div class="chk"><span class="ic ic-ok">✓</span><span class="nm">Learn Lint</span>
+              <span class="du">19s</span></div>
+            <div class="chk"><span class="ic ic-ok">✓</span><span class="nm">Claude Code Review</span>
+              <span class="du">1m 06s</span></div>
+          </div>
+
+          <div class="panel">
+            <div class="lbl"><span>REVIEWERS</span></div>
+            <div class="rev"><span class="avs" style="background:#f2a8c0">D</span>
+              <span class="nm" style="flex:1">dimi</span>
+              <span class="st st-wait">CHANGES</span></div>
+            <div class="rev"><span class="avs" style="background:#8a8a94">N</span>
+              <span class="nm" style="flex:1">you</span>
+              <span class="st st-wait">REQUESTED</span></div>
+          </div>
+
+          <div class="panel mergebox">
+            <div class="big">Cannot merge</div>
+            <div class="sm">1 check failing · 1 review requesting changes</div>
+          </div>
+        </aside>
+      </div>
+    </div>
+    <footer>
+      <span class="hint"><span class="key k-a">A</span>Approve</span>
+      <span class="hint"><span class="key k-b">B</span>Back</span>
+      <span class="hint"><span class="key k-y">Y</span>Actions</span>
+      <span class="grow"></span>
+      <span class="hint"><span class="key k-t">LT</span>"why is Tests failing"</span>
+      <span class="hint"><span class="key k-t">R3</span>Magnify</span>
+    </footer>
+  </div>
+
+  <!-- ══════════ BROWSER (hand-off) ══════════ -->
+  <div id="v-browser" class="view hide" style="flex-direction:column;flex:1;min-height:0">
+    <div class="rows focusgroup">
+      <div class="row focused"><div class="body"><div class="title">Hand off to Chrome</div>
+        <div class="meta">right stick becomes a cursor · ☰ returns here</div></div></div>
+      <div class="row"><div class="body"><div class="title">Join 3:00 standup</div>
+        <div class="meta">Google Meet · LT auto-mutes the call while you talk to Claude</div></div></div>
+    </div>
+    <footer>
+      <span class="hint"><span class="key k-a">A</span>Go</span>
+      <span class="grow"></span>
+      <span class="hint"><span class="key k-t">☰</span>Always returns home</span>
+    </footer>
+  </div>
+
+  <div class="radial" id="radial"><div class="wheel" id="wheel">
+    <div class="whub"><div class="t" id="wt">MODEL</div><div class="v" id="wv">Opus 4.8</div>
+      <div class="h">◀ ▶ pick · Ⓐ cycle</div></div>
+  </div></div>
+
+</div></div>
+
+<div id="sim">
+  <b>sketch</b> — sim keys<br>
+  <b>q</b>/<b>e</b> section &nbsp; <b>m</b> home &nbsp; <b>d</b> paper/chalk<br>
+  <b>← → ↑ ↓</b> focus &nbsp; <b>Enter</b> Ⓐ &nbsp; <b>b</b> Ⓑ back<br>
+  <b>y</b> radial &nbsp; <b>p</b> approval &nbsp; <b>k</b> ask &nbsp; <b>r</b> reply
+</div>
+
+<script>
+const fit=()=>{const s=Math.min(innerWidth/1920,innerHeight/1080),el=document.getElementById('fit');
+  el.style.transform=`scale(${s})`;el.style.left=(innerWidth-1920*s)/2+'px';
+  el.style.top=(innerHeight-1080*s)/2+'px';};
+addEventListener('resize',fit);fit();
+const $=s=>document.querySelector(s),$$=s=>[...document.querySelectorAll(s)];
+
+const SECTIONS=['home','agents','slack','github','browser'];
+const AGENTS=[
+ {pill:'NEEDS YOU',cls:'p-need',repo:'web-app',title:'Custom Next.js error pages PR review',
+  doing:'wants to run <b>npm test --workspace apps/web</b>',
+  said:'The error boundary is mounted in both the root layout and the error page itself, so production double-renders it.',
+  aside:'running 4m 12s<br>18k tokens',tint:'rgba(255,176,32,.16)'},
+ {pill:'RUNNING',cls:'p-run',repo:'web-app',title:'Branch rename to noah/backfill-c-curation',
+  doing:'<span class="spin"></span> editing migration files',
+  said:'Renaming the branch touches 14 migration files — I will update the references and re-run the generator.',
+  aside:'running 11m 03s<br>42k tokens',tint:'rgba(55,211,160,.13)'},
+ {pill:'RUNNING',cls:'p-run',repo:'infra',title:'Grafana chart pod deployments',
+  doing:'<span class="spin"></span> reading dashboards',
+  said:'Three of the pod deployment panels query a metric renamed last week, so they render empty.',
+  aside:'running 2m 40s<br>9k tokens',tint:'rgba(55,211,160,.13)'},
+ {pill:'IDLE',cls:'p-idle',repo:'web-app',title:'FAL share purchase document signing',
+  doing:'finished 4 hours ago',
+  said:'Signed document flow is wired end to end. Two edge cases left in the countersign path.',
+  aside:'ended 4h ago<br>66k tokens',tint:'rgba(255,255,255,.04)'},
+ {pill:'IDLE',cls:'p-idle',repo:'~/game',title:'Indoor shrimp aquaponics',
+  doing:'finished yesterday',
+  said:'Ammonia cycling math checks out for a 40 gallon system with roughly 60 shrimp.',
+  aside:'ended 1d ago<br>23k tokens',tint:'rgba(255,255,255,.04)'},
+ {pill:'NEW',cls:'p-idle',repo:'',title:'Start a new session',
+  doing:'hold <b>RT</b> and describe what you want',said:'',aside:'',tint:'rgba(91,157,255,.10)'},
+];
+
+/* Ⓨ radial. Each sector CYCLES on Ⓐ rather than opening a submenu —
+   one flick per change, no nesting. That is why model/reasoning live
+   here instead of eating a dedicated button. */
+const WHEEL=[
+ {n:'Model',      vals:['Opus 4.8','Sonnet 5','Haiku 4.5'], i:0},
+ {n:'Reasoning',  vals:['high','medium','low'], i:0},
+ {n:'Voice speed',vals:['1.4×','1.7×','1.0×','1.2×'], i:0},
+ {n:'Permission', vals:['default','accept edits','plan'], i:0},
+ {n:'New session',vals:['—'], i:0},
+ {n:'Re-run last',vals:['—'], i:0},
+ {n:'Magnify',    vals:['last block'], i:0},
+ {n:'Open in',    vals:['Chrome'], i:0},
+];
+let wIdx=0;
+(function buildWheel(){
+  const w=$('#wheel'), R=272;
+  WHEEL.forEach((o,i)=>{
+    const a=(-90+i*45)*Math.PI/180;
+    const el=document.createElement('div');
+    el.className='wopt'; el.dataset.i=i;
+    el.style.transform=`translate(${Math.cos(a)*R}px, ${Math.sin(a)*R}px)`;
+    el.innerHTML=`<div class="n">${o.n}</div><div class="v">${o.vals[o.i]}</div>`;
+    w.appendChild(el);
+  });
+})();
+function paintWheel(){
+  $$('.wopt').forEach((el,i)=>{
+    el.classList.toggle('focused',i===wIdx);
+    el.querySelector('.v').textContent=WHEEL[i].vals[WHEEL[i].i];
+  });
+  $('#wt').textContent=WHEEL[wIdx].n.toUpperCase();
+  $('#wv').textContent=WHEEL[wIdx].vals[WHEEL[wIdx].i];
+}
+paintWheel();
+
+let sec=0, idx=0, inChat=false, inDM=false, inPR=false, rowIdx={}, radial=false;
+let prCol=0, prIdx=0;
+const cards=$$('#track .card');
+
+function hero(){
+  const a=AGENTS[idx]; if(!a)return;
+  $('#h-pill').className='pill '+a.cls; $('#h-pill').textContent=a.pill;
+  $('#h-repo').textContent=a.repo; $('#h-title').textContent=a.title;
+  $('#h-doing').innerHTML=a.doing; $('#h-said').textContent=a.said;
+  $('#h-saidbox').style.visibility=a.said?'visible':'hidden';
+  $('#h-aside').innerHTML=a.aside;
+  $('#tv').style.setProperty('--tint',a.tint);
+}
+function view(id){ $$('.view').forEach(v=>v.classList.add('hide'));
+  const el=$('#v-'+id); el.classList.remove('hide'); el.style.display='flex'; }
+function items(name){
+  return name==='home' ? $$('#v-home .att') : $$('#v-'+name+' .row');
+}
+function paint(){
+  const name=SECTIONS[sec];
+  $$('.tab').forEach(t=>t.classList.toggle('active',t.dataset.s===name));
+  $('#radial').classList.toggle('on',radial);
+  if(inChat){ view('chat'); return; }
+  if(inDM){ view('dm'); return; }
+  if(inPR){ view('pr');
+    const c=$$('#v-pr .cmt'), pl=$$('#v-pr .panel');
+    c.forEach((e,i)=>e.classList.toggle('focused',prCol===0&&i===prIdx));
+    pl.forEach((e,i)=>e.classList.toggle('focused',prCol===1&&i===prIdx));
+    return; }
+  view(name);
+  if(name==='agents'){
+    cards.forEach((c,i)=>c.classList.toggle('focused',i===idx)); hero();
+    $('#track').style.transform=`translateX(${-Math.max(0,Math.min(idx-1,cards.length-4))*(336+22)}px)`;
+  } else {
+    const list=items(name); if(rowIdx[name]===undefined)rowIdx[name]=0;
+    list.forEach((r,i)=>r.classList.toggle('focused',i===rowIdx[name]));
+    $('#tv').style.setProperty('--tint',
+      name==='home'?'rgba(255,176,32,.13)':'rgba(91,157,255,.07)');
+  }
+}
+paint();
+
+
+/* ── hand-drawn borders ──────────────────────────────────────────
+   Two passes with different jitter. One wobbly line looks like a
+   rendering bug; two looks like a hand. Text is never filtered. */
+const SK='.hero,.card,.att,.nowcard,.row,.cmt,.panel,.chip,.mic,.dm .bub,.ask,.compose,.dialog,.opt,.wopt,.mergebox';
+function jit(a){return (Math.random()-.5)*a}
+function rpath(w,h,a,r){
+  const P=(x,y)=>`${x.toFixed(1)} ${y.toFixed(1)}`;
+  const seg=(x1,y1,x2,y2)=>{
+    const mx=(x1+x2)/2+jit(a*2.4), my=(y1+y2)/2+jit(a*2.4);
+    return `M${P(x1+jit(a),y1+jit(a))}Q${P(mx,my)}${P(x2+jit(a),y2+jit(a))}`;
+  };
+  const i=2.5;
+  return [seg(i+r,i,w-i-r,i),seg(w-i,i+r,w-i,h-i-r),
+          seg(w-i-r,h-i,i+r,h-i),seg(i,h-i-r,i,i+r),
+          `M${P(w-i-r,i)}Q${P(w-i,i)}${P(w-i,i+r)}`,
+          `M${P(w-i,h-i-r)}Q${P(w-i,h-i)}${P(w-i-r,h-i)}`,
+          `M${P(i+r,h-i)}Q${P(i,h-i)}${P(i,h-i-r)}`,
+          `M${P(i,i+r)}Q${P(i,i)}${P(i+r,i)}`].join('');
+}
+function inkColor(){ return getComputedStyle(document.documentElement)
+  .getPropertyValue('--ink').trim() || '#1a1917'; }
+function drawSK(el,force){
+  const w=Math.round(el.offsetWidth), h=Math.round(el.offsetHeight);
+  if(!w||!h) return;
+  const key=w+'x'+h+(el.classList.contains('focused')?'f':'')+document.body.className;
+  if(!force && el.dataset.sk===key) return;
+  el.dataset.sk=key;
+  const c=inkColor(), a=el.classList.contains('focused')?1.9:1.3;
+  const sw=el.classList.contains('focused')?3.2:2.2;
+  const col=el.classList.contains('focused')?
+    getComputedStyle(document.documentElement).getPropertyValue('--c-x').trim():c;
+  const svg=`<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${h}'>`+
+    `<path d='${rpath(w,h,a,16)}' fill='none' stroke='${col}' stroke-width='${sw}' stroke-linecap='round' opacity='.9'/>`+
+    `<path d='${rpath(w,h,a,16)}' fill='none' stroke='${col}' stroke-width='${sw*.7}' stroke-linecap='round' opacity='.55'/>`+
+    `</svg>`;
+  el.style.backgroundImage=`url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+  el.style.backgroundRepeat='no-repeat';
+}
+function paintSK(force){ document.querySelectorAll(SK).forEach(el=>{
+  if(el.offsetParent!==null||el.closest('.radial.on')) drawSK(el,force); }); }
+const _paint=paint;
+paint=function(){ _paint(); requestAnimationFrame(()=>paintSK(false)); };
+addEventListener('load',()=>paintSK(true));
+paintSK(true);
+addEventListener('keydown',e=>{ if(e.key==='d'){ document.body.classList.toggle('dark');
+  setTimeout(()=>paintSK(true),0); } });
+
+addEventListener('keydown',e=>{
+  const k=e.key;
+
+  // Ⓨ radial owns all input while open.
+  if(radial){
+    if(k==='ArrowRight') wIdx=(wIdx+1)%WHEEL.length;
+    if(k==='ArrowLeft')  wIdx=(wIdx+WHEEL.length-1)%WHEEL.length;
+    if(k==='Enter'){ const o=WHEEL[wIdx]; o.i=(o.i+1)%o.vals.length; }
+    if(k==='y'||k==='b'||k==='Escape') radial=false;
+    paintWheel(); return paint();
+  }
+  if(k==='y'){ radial=true; return paint(); }
+
+  // LB / RB — the only way to change section, works from anywhere.
+  if(k==='q'||k==='e'){ sec=(sec+(k==='e'?1:SECTIONS.length-1))%SECTIONS.length;
+    inChat=false; inDM=false; inPR=false; $('#scrim').classList.remove('on'); return paint(); }
+  if(k==='m'){ sec=0; inChat=false; inDM=false; inPR=false; inPR=false; $('#scrim').classList.remove('on'); return paint(); }
+  if(k==='b'){ if($('#scrim').classList.contains('on')) $('#scrim').classList.remove('on');
+    else if($('#askcard').style.display!=='none'&&inDM) $('#askcard').style.display='none';
+    else { inChat=false; inDM=false; inPR=false; } return paint(); }
+  if(k==='Enter'&&SECTIONS[sec]==='agents'&&!inChat&&idx<5){ inChat=true; return paint(); }
+  if(k==='Enter'&&SECTIONS[sec]==='github'&&!inPR){ inPR=true; prCol=0; prIdx=0; return paint(); }
+  if(inPR){
+    const n=prCol===0?$$('#v-pr .cmt').length:$$('#v-pr .panel').length;
+    if(k==='ArrowDown') prIdx=Math.min(prIdx+1,n-1);
+    if(k==='ArrowUp')   prIdx=Math.max(prIdx-1,0);
+    if(k==='ArrowRight'){ prCol=1; prIdx=0; }
+    if(k==='ArrowLeft'){ prCol=0; prIdx=0; }
+    return paint();
+  }
+  if(k==='Enter'&&SECTIONS[sec]==='slack'&&!inDM){ inDM=true; $('#askcard').style.display='none';
+    return paint(); }
+  if(k==='k'&&inDM){ const a=$('#askcard');
+    a.style.display = a.style.display==='none' ? 'block' : 'none'; return; }
+  if(k==='r'&&inDM){ const d=$('#draft');
+    if(d.classList.contains('empty')){ d.classList.remove('empty');
+      d.textContent='looking now — the enrich branch never got the 6583 fix, I will patch it this morning';
+      $('#sendhint').innerHTML='<span class="key k-a">A</span> send';
+    } else { d.classList.add('empty'); d.textContent='hold RT and speak';
+      $('#sendhint').innerHTML=''; }
+    return; }
+  if(k==='p'){ sec=1; inChat=true; paint(); return $('#scrim').classList.toggle('on'); }
+
+  if(inDM) return;
+  if(inChat){ if(k==='l'){ const m=$('#micbar'); m.classList.toggle('live');
+      m.querySelector('.label').textContent=
+        m.classList.contains('live')?'LISTENING':'HOLD LT TO TALK'; } return; }
+
+  const name=SECTIONS[sec];
+  if(name==='agents'&&(k==='ArrowRight'||k==='ArrowLeft')){
+    idx=Math.max(0,Math.min(idx+(k==='ArrowRight'?1:-1),cards.length-1)); paint(); }
+  if(name!=='agents'&&(k==='ArrowDown'||k==='ArrowUp')){
+    const n=items(name).length;
+    rowIdx[name]=Math.max(0,Math.min((rowIdx[name]??0)+(k==='ArrowDown'?1:-1),n-1)); paint(); }
+  if(k==='h') $('#sim').classList.toggle('hide');
+});
+</script>
+</body>
+</html>
