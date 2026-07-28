@@ -21,11 +21,13 @@ final class FocusRingPanel {
 
     func hide() { panel?.orderOut(nil) }
 
-    func update(target: FreeMode.Target?, appName: String, voice: VoiceOverlayState?) {
+    func update(target: FreeMode.Target?, appName: String, targetCount: Int,
+                trusted: Bool, voice: VoiceOverlayState?) {
         guard let screen = NSScreen.main else { return }
         panel?.setFrame(screen.frame, display: false)
         host.rootView = AnyView(
             FreeModeOverlay(target: target, appName: appName,
+                            targetCount: targetCount, trusted: trusted,
                             screenHeight: screen.frame.height, voice: voice)
         )
     }
@@ -57,6 +59,8 @@ struct VoiceOverlayState: Equatable {
 private struct FreeModeOverlay: View {
     let target: FreeMode.Target?
     let appName: String
+    let targetCount: Int
+    let trusted: Bool
     let screenHeight: CGFloat
     let voice: VoiceOverlayState?
 
@@ -88,16 +92,45 @@ private struct FreeModeOverlay: View {
             }
 
             VStack(spacing: 10) {
-                HStack(spacing: 8) {
+                HStack(spacing: 10) {
                     Image(systemName: "arrow.up.left.and.arrow.down.right")
                         .optical(12, .semibold)
                     Text("FREE MODE · \(appName.uppercased())")
                         .optical(12, .bold).tracking(0.8)
-                    Text("☰ home").optical(12).foregroundStyle(.secondary)
+                    if trusted {
+                        Text("\(targetCount) targets").optical(12).foregroundStyle(.secondary)
+                    }
                 }
                 .padding(.horizontal, 14).padding(.vertical, 8)
-                .background(.black.opacity(0.72), in: .capsule)
+                .background(.black.opacity(0.78), in: .capsule)
                 .foregroundStyle(.white)
+
+                if !trusted {
+                    // Explicit, because the failure is otherwise invisible: AX just
+                    // returns an empty tree with no error.
+                    VStack(spacing: 4) {
+                        Text("Accessibility permission needed")
+                            .optical(15, .semibold)
+                        Text("System Settings › Privacy & Security › Accessibility → enable Modern Codeware")
+                            .optical(12).foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 18).padding(.vertical, 12)
+                    .background(.black.opacity(0.85), in: .rect(cornerRadius: 14))
+                    .overlay { RoundedRectangle(cornerRadius: 14).stroke(.orange, lineWidth: 1.5) }
+                    .foregroundStyle(.white)
+                } else {
+                    // Discoverability: there is no menu bar out here and nothing on
+                    // screen otherwise says what the pad does.
+                    HStack(spacing: 16) {
+                        hint("dpad", "move")
+                        hint("a.circle.fill", "press")
+                        hint("rt.rectangle.roundedtop", "dictate")
+                        hint("line.3.horizontal", "home")
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 7)
+                    .background(.black.opacity(0.72), in: .capsule)
+                    .foregroundStyle(.white)
+                }
 
                 if let voice {
                     VoiceOverlay(mode: voice.mode, pressure: voice.pressure,
@@ -109,6 +142,13 @@ private struct FreeModeOverlay: View {
             .padding(.top, 22)
         }
         .ignoresSafeArea()
+    }
+
+    private func hint(_ symbol: String, _ label: String) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: symbol).optical(13)
+            Text(label).optical(12).foregroundStyle(.secondary)
+        }
     }
 
     /// AX reports screen coordinates with a top-left origin; AppKit uses bottom-left.

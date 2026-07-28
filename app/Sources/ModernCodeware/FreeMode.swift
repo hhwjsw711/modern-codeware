@@ -27,6 +27,10 @@ final class FreeMode {
     private(set) var targets: [Target] = []
     private(set) var focus: Int = 0
     private(set) var appName: String = ""
+    /// Without Accessibility trust every AX call fails and returns nothing. It is
+    /// silent — no error, just an empty tree — so this has to be checked explicitly
+    /// rather than inferred from "no targets found".
+    private(set) var trusted = false
     private var previousFocusFrame: CGRect?
     var active = false {
         didSet { active ? startPolling() : stopPolling() }
@@ -54,7 +58,28 @@ final class FreeMode {
         "AXSlider", "AXDisclosureTriangle", "AXTabGroup",
     ]
 
+    /// Asks once, with the system prompt. Ad-hoc signing changes the code hash on
+    /// every rebuild, so macOS revokes this repeatedly during development —
+    /// re-checked on every entry to free mode rather than cached at launch.
+    @discardableResult
+    func checkTrust(prompt: Bool) -> Bool {
+        if prompt {
+            // The global is a `var` in the C header, so Swift 6 will not let it be
+            // read from an isolated context. Its value is stable and documented.
+            let promptKey = "AXTrustedCheckOptionPrompt" as CFString
+            trusted = AXIsProcessTrustedWithOptions([promptKey: true] as CFDictionary)
+        } else {
+            trusted = AXIsProcessTrusted()
+        }
+        Diag.log("freemode: accessibility trusted = \(trusted)")
+        return trusted
+    }
+
     func refresh() {
+        guard checkTrust(prompt: false) else {
+            targets = []
+            return
+        }
         guard let app = NSWorkspace.shared.frontmostApplication,
               app.bundleIdentifier != Bundle.main.bundleIdentifier else { return }
         appName = app.localizedName ?? ""
@@ -165,6 +190,9 @@ final class FreeMode {
     }
 
     func activate(bundleID: String) {
+        // Prompt here rather than at launch: this is the moment the permission is
+        // actually needed, which is when a prompt makes sense.
+        checkTrust(prompt: true)
         guard let url = NSWorkspace.shared.urlForApplication(withBundleIdentifier: bundleID)
         else { Diag.log("freemode: \(bundleID) not installed"); return }
         let config = NSWorkspace.OpenConfiguration()

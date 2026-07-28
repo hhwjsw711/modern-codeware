@@ -15,6 +15,8 @@ struct ModernCodewareApp: App {
                     if active { ring.show() } else { ring.hide() }
                 }
                 .onChange(of: model.free.focus) { _, _ in pushRing() }
+                .onChange(of: model.free.targets.count) { _, _ in pushRing() }
+                .onChange(of: model.free.trusted) { _, _ in pushRing() }
                 .onChange(of: model.voiceMode) { _, _ in pushRing() }
                 .onChange(of: voice.liveText) { _, _ in pushRing() }
                 .onAppear { model.voice = voice; wirePad(); goFullScreen(); voice.requestMicAccess()
@@ -45,6 +47,8 @@ struct ModernCodewareApp: App {
         guard model.free.active else { return }
         ring.update(target: model.free.focused,
                     appName: model.free.appName,
+                    targetCount: model.free.targets.count,
+                    trusted: model.free.trusted,
                     voice: VoiceOverlayState(mode: model.voiceMode,
                                              pressure: model.triggerPressure,
                                              waveform: voice.waveform,
