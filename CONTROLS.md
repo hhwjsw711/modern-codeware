@@ -22,7 +22,7 @@ the screen says.
 | **LT** (hold) | Command speech → router. Auto-mutes active call while held. |
 | **RT** (hold) | Dictate → focused field. Auto-mutes active call while held. |
 | **LB / RB** | Previous / next section (TTS + scroll navigation) |
-| **Left stick** | Scroll |
+| **Left stick** | Scroll the reading surface — hero message, or the voice transcript when it is up |
 | **L3** | Play/pause TTS on current selection |
 | **Right stick** | Magnetic cursor (snaps to targets; hold a bumper to free it) |
 | **R3** | Magnify block under cursor → fullscreen |
@@ -76,6 +76,21 @@ Per-handle and per-trigger localities are independently addressable
 Haptics don't compete with TTS for the audio channel, which makes them the right
 notification medium here. Earcons are second choice; **spoken** notifications are
 reserved for one case only — an agent blocked and waiting.
+
+## Implemented so far
+
+Global bindings live; face buttons and radials do not.
+
+| Working | |
+|---|---|
+| D-pad ←→ | move within a repo shelf |
+| D-pad ↑↓ | change repo shelf |
+| LB / RB | cycle sections |
+| ☰ | jump Home |
+| LT / RT | push-to-talk, analog-tracked, with trigger haptics |
+| Left stick | scroll the reading surface |
+
+Not yet: Ⓐ/Ⓑ/Ⓧ/Ⓨ, the radial, R3 magnify, the panic chord.
 
 ## Notes
 

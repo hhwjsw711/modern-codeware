@@ -114,6 +114,13 @@ final class AppModel {
     /// whole agent turn, and a misheard Slack reply reaches a person.
     var draft: String = ""
 
+    /// Reading-surface scroll offset in points. Driven by the left stick rather
+    /// than by SwiftUI's own scrolling, which a controller cannot reach.
+    var readingScroll: CGFloat = 0
+    var readingExtent: CGFloat = 0     // content height minus viewport
+    private var stickY: Float = 0
+    private var scroller: Timer?
+
     /// Injected so the trigger state machine can drive Flow on edges only.
     var voice: VoiceInput?
 
@@ -131,6 +138,7 @@ final class AppModel {
     func moveItem(_ delta: Int) {
         guard let g = focusedGroup, !g.sessions.isEmpty else { return }
         itemIndex = min(max(itemIndex + delta, 0), g.sessions.count - 1)
+        resetReadingScroll()
     }
 
     /// Up/down between repo shelves. Clamps the column so a short shelf does
@@ -139,6 +147,7 @@ final class AppModel {
         guard !groups.isEmpty else { return }
         groupIndex = min(max(groupIndex + delta, 0), groups.count - 1)
         itemIndex = min(itemIndex, max(groups[groupIndex].sessions.count - 1, 0))
+        resetReadingScroll()
     }
 
     func trigger(_ kind: PadTrigger, pressure: Float, engaged: Bool) {
@@ -167,6 +176,30 @@ final class AppModel {
     }
 
     func clearDraft() { draft = "" }
+
+    /// A stick held at full deflection emits no further events, so scrolling has to
+    /// be applied per frame rather than per event.
+    func leftStick(_ y: Float) {
+        let deadzone: Float = 0.18
+        stickY = abs(y) < deadzone ? 0 : y
+        if stickY == 0 {
+            scroller?.invalidate(); scroller = nil
+            return
+        }
+        guard scroller == nil else { return }
+        scroller = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self, self.stickY != 0 else { return }
+                // Squared response: precise near centre, fast at full deflection.
+                let v = self.stickY
+                let speed = CGFloat(v * abs(v)) * 26
+                // Stick up (positive y) should move content up, i.e. scroll down.
+                self.readingScroll = min(max(self.readingScroll + speed, 0), self.readingExtent)
+            }
+        }
+    }
+
+    func resetReadingScroll() { readingScroll = 0 }
 
     private func regroup() {
         groups = Dictionary(grouping: sessions, by: \.project)

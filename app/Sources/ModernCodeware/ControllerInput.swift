@@ -20,6 +20,7 @@ final class ControllerInput {
     private let emit: (PadIntent) -> Void
     private let connection: (Bool) -> Void
     private let trigger: (PadTrigger, Float, Bool) -> Void
+    private let stick: (Float) -> Void
 
     /// Engage threshold. A single value in both directions would chatter around
     /// the boundary, so release sits lower than engage.
@@ -30,10 +31,12 @@ final class ControllerInput {
 
     init(onIntent: @escaping (PadIntent) -> Void,
          onConnection: @escaping (Bool) -> Void,
-         onTrigger: @escaping (PadTrigger, Float, Bool) -> Void) {
+         onTrigger: @escaping (PadTrigger, Float, Bool) -> Void,
+         onLeftStickY: @escaping (Float) -> Void) {
         emit = onIntent
         connection = onConnection
         trigger = onTrigger
+        stick = onLeftStickY
 
         GCController.shouldMonitorBackgroundEvents = true
 
@@ -75,6 +78,13 @@ final class ControllerInput {
 
         // Analog triggers drive the indicator continuously; engagement is a
         // hysteretic threshold so it cannot chatter.
+        // Left stick scrolls the reading surface. Reported as a raw axis value —
+        // the scroller applies it per frame, since a stick held still emits no
+        // further events but should keep scrolling.
+        pad.leftThumbstick.valueChangedHandler = { [weak self] _, _, y in
+            self?.stick(y)
+        }
+
         bindTrigger(pad.leftTrigger,  key: "LT", kind: .talk, controller: controller)
         bindTrigger(pad.rightTrigger, key: "RT", kind: .dictate, controller: controller)
     }

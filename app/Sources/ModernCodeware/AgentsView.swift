@@ -11,7 +11,7 @@ import AppKit
 /// need to be full-bleed so a focused card's shadow can spill into the margin
 /// instead of being clipped by the container edge.
 let safeMargin: CGFloat = 48
-private let heroHeight: CGFloat = 238
+private let heroHeight: CGFloat = 300
 private let heroGap: CGFloat = 20
 
 struct RootView: View {
@@ -43,7 +43,9 @@ struct RootView: View {
                          pressure: model.triggerPressure,
                          waveform: voice.waveform,
                          transcript: voice.liveText,
-                         transcribing: voice.asrState == .transcribing)
+                         transcribing: voice.asrState == .transcribing,
+                         scroll: model.readingScroll,
+                         onExtent: { model.readingExtent = $0 })
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea()
@@ -237,6 +239,34 @@ private struct SectionTab: View {
     }
 }
 
+/// A clipped container scrolled by an externally supplied offset.
+///
+/// SwiftUI's `ScrollView` has no path a game controller can drive, so the reading
+/// surface is a plain clip plus an offset the left stick moves. It reports its
+/// scrollable extent back so the stick can be clamped to real content rather than
+/// scrolling into empty space.
+struct StickScroll<Content: View>: View {
+    let offset: CGFloat
+    let extent: (CGFloat) -> Void
+    @ViewBuilder let content: Content
+
+    var body: some View {
+        GeometryReader { outer in
+            content
+                .background {
+                    GeometryReader { inner in
+                        Color.clear.onChange(of: inner.size.height, initial: true) { _, h in
+                            extent(max(0, h - outer.size.height))
+                        }
+                    }
+                }
+                .offset(y: -offset)
+                .frame(maxWidth: .infinity, alignment: .topLeading)
+        }
+        .clipped()
+    }
+}
+
 /// Renders the supplied brand mark when present, else the system symbol.
 /// Deliberately not silent: `build.sh` prints which assets are missing, so a
 /// blank brand is a build-time fact you can see rather than a runtime surprise.
@@ -272,6 +302,7 @@ private struct FooterBar: View {
             Spacer()
             Hint("lt.rectangle.roundedtop", "Talk")
             Hint("rt.rectangle.roundedtop", "Dictate")
+            Hint("l.joystick", "Scroll")
             Hint("line.3.horizontal", "Home")
         }
         .padding(.horizontal, 20).padding(.vertical, 12)
@@ -331,7 +362,9 @@ private struct AgentsPage: View {
             } else {
                 ZStack(alignment: .top) {
                     Shelves(model: model)
-                    Hero(session: model.current, group: model.focusedGroup)
+                    Hero(session: model.current, group: model.focusedGroup,
+                         scroll: model.readingScroll,
+                         onExtent: { model.readingExtent = $0 })
                         .frame(height: heroHeight)
                         .padding(.horizontal, safeMargin)
                 }
@@ -454,6 +487,8 @@ private struct Shelf: View {
 private struct Hero: View {
     let session: Session?
     let group: ProjectGroup?
+    let scroll: CGFloat
+    let onExtent: (CGFloat) -> Void
 
     var body: some View {
         VStack(alignment: .leading, spacing: 14) {
@@ -477,18 +512,16 @@ private struct Hero: View {
                         Text("LAST SAID")
                             .optical(10, .bold).tracking(1.5)
                             .foregroundStyle(.tertiary)
-                        // Full message, scrollable. The hero is the detail view for
-                        // the focused session, so truncating here defeats its
-                        // purpose — cards stay truncated because a shelf needs
-                        // uniform card heights.
-                        ScrollView(.vertical) {
+                        // Full message, scrolled by the left stick. Not a ScrollView:
+                        // SwiftUI scrolling has no controller path, so this is a
+                        // clipped container with an offset the pad drives directly.
+                        StickScroll(offset: scroll, extent: onExtent) {
                             Text(MarkdownPreview.inline(s.lastText, limit: 4000))
                                 .optical(16, .medium)
                                 .foregroundStyle(.secondary)
                                 .frame(maxWidth: .infinity, alignment: .leading)
                                 .textSelection(.enabled)
                         }
-                        .scrollIndicators(.automatic)
                     }
                     .padding(.leading, 12)
                     .overlay(alignment: .leading) { Capsule().fill(.tint).frame(width: 3) }

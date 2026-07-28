@@ -56,6 +56,8 @@ struct VoiceOverlay: View {
     let waveform: [Float]
     let transcript: String
     let transcribing: Bool
+    let scroll: CGFloat
+    let onExtent: (CGFloat) -> Void
 
     private var arming: Double { min(1, Double(pressure) / 0.5) }
 
@@ -154,14 +156,13 @@ struct VoiceOverlay: View {
                 // Whole transcript, never truncated: this is the text about to be
                 // sent, so a hidden tail is exactly the thing you need to catch.
                 // Scrolls past the cap rather than growing without bound.
-                ScrollView(.vertical) {
+                StickScroll(offset: scroll, extent: onExtent) {
                     Text(transcript)
                         .optical(19, .medium)
                         .frame(maxWidth: .infinity, alignment: .leading)
                         .textSelection(.enabled)
                 }
-                .scrollIndicators(.automatic)
-                .frame(maxHeight: 190)
+                .frame(height: 320)
             }
         }
     }

@@ -53,6 +53,9 @@ struct ModernCodewareApp: App {
                 MainActor.assumeIsolated {
                     model.trigger(kind, pressure: pressure, engaged: engaged)
                 }
+            },
+            onLeftStickY: { y in
+                MainActor.assumeIsolated { model.leftStick(y) }
             }
         )
     }
