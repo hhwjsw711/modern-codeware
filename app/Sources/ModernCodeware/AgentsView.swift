@@ -11,7 +11,9 @@ import AppKit
 /// need to be full-bleed so a focused card's shadow can spill into the margin
 /// instead of being clipped by the container edge.
 let safeMargin: CGFloat = 48
-private let heroHeight: CGFloat = 372
+/// Ceiling on the hero's reading area. Beyond this it scrolls; below it the hero
+/// shrinks, so a two-line message does not leave a wall of empty card.
+private let heroReadingCap: CGFloat = 260
 private let heroGap: CGFloat = 20
 
 struct RootView: View {
@@ -247,30 +249,34 @@ private struct SectionTab: View {
 /// scrolling into empty space.
 struct StickScroll<Content: View>: View {
     let offset: CGFloat
+    /// Ceiling. Below it the container is exactly as tall as its content, so a
+    /// short message leaves the space for shelves instead of padding the hero out.
+    let maxHeight: CGFloat
     let extent: (CGFloat) -> Void
     @ViewBuilder let content: Content
 
+    @State private var contentHeight: CGFloat = 0
+
+    private var height: CGFloat { min(max(contentHeight, 1), maxHeight) }
+
     var body: some View {
-        GeometryReader { outer in
-            content
-                // Without this the GeometryReader proposes its own height to the
-                // content, so Text ellipsizes instead of laying out tall and being
-                // clipped — which is why the message showed "…" rather than
-                // overflowing into scrollable space.
-                .fixedSize(horizontal: false, vertical: true)
-                .background {
-                    GeometryReader { inner in
-                        Color.clear.onChange(of: inner.size.height, initial: true) { _, h in
-                            let e = max(0, h - outer.size.height)
-                            Diag.log("stickscroll: content \(Int(h))pt, viewport \(Int(outer.size.height))pt, extent \(Int(e))pt")
-                            extent(e)
-                        }
+        content
+            // Without this the parent's height proposal reaches Text and it
+            // ellipsizes to fit instead of laying out tall and being clipped.
+            .fixedSize(horizontal: false, vertical: true)
+            .background {
+                GeometryReader { inner in
+                    Color.clear.onChange(of: inner.size.height, initial: true) { _, h in
+                        contentHeight = h
+                        extent(max(0, h - maxHeight))
+                        Diag.log("stickscroll: content \(Int(h))pt, cap \(Int(maxHeight))pt, extent \(Int(max(0, h - maxHeight)))pt")
                     }
                 }
-                .offset(y: -offset)
-                .frame(maxWidth: .infinity, alignment: .topLeading)
-        }
-        .clipped()
+            }
+            .offset(y: -offset)
+            .frame(maxWidth: .infinity, alignment: .topLeading)
+            .frame(height: height, alignment: .topLeading)
+            .clipped()
     }
 }
 
@@ -373,7 +379,11 @@ private struct AgentsPage: View {
                          scroll: model.readingScroll,
                          onExtent: { model.readingExtent = $0 },
                          heroText: model.preview(for: model.current))
-                        .frame(height: heroHeight)
+                        // Height is content-driven; the shelves' top inset follows
+                        // it so they always start below whatever the hero became.
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: {
+                            model.heroHeight = $0
+                        }
                         .padding(.horizontal, safeMargin)
                 }
             }
@@ -409,7 +419,7 @@ private struct Shelves: View {
             // Content starts below the hero and ends clear of the footer, but the
             // scroll itself spans the full height — so both clip edges land
             // behind an opaque element rather than in open space.
-            .contentMargins(.top, heroHeight + heroGap, for: .scrollContent)
+            .contentMargins(.top, model.heroHeight + heroGap, for: .scrollContent)
             .contentMargins(.bottom, 132, for: .scrollContent)
             .scrollIndicators(.never)
             // NOT scrollClipDisabled: on the vertical axis that lets shelf
@@ -531,7 +541,7 @@ private struct Hero: View {
                         // Full message, scrolled by the left stick. Not a ScrollView:
                         // SwiftUI scrolling has no controller path, so this is a
                         // clipped container with an offset the pad drives directly.
-                        StickScroll(offset: scroll, extent: onExtent) {
+                        StickScroll(offset: scroll, maxHeight: heroReadingCap, extent: onExtent) {
                             Text(heroText)
                                 .optical(16, .medium)
                                 .foregroundStyle(.secondary)
@@ -545,15 +555,12 @@ private struct Hero: View {
                     // free space and they split it, which left the scroll viewport at
                     // ~100pt inside a 300pt hero — nothing to scroll because the
                     // container was tiny, not because the text was short.
-                    .frame(maxHeight: .infinity, alignment: .top)
-                } else {
-                    Spacer(minLength: 0)
                 }
                 Text(s.activity).optical(13).foregroundStyle(.tertiary)
             }
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-        .padding(26)
+        .frame(maxWidth: .infinity, alignment: .topLeading)
+        .padding(24)
         .background {
             // Opaque, not a material: this floats over scrolling content and its
             // whole job is to conceal the clip edge.

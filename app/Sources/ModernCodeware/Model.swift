@@ -118,6 +118,8 @@ final class AppModel {
     /// than by SwiftUI's own scrolling, which a controller cannot reach.
     var readingScroll: CGFloat = 0
     var readingExtent: CGFloat = 0     // content height minus viewport
+    /// Measured, not fixed — the hero sizes to its message.
+    var heroHeight: CGFloat = 200
     private var stickY: Float = 0
     private var scroller: Timer?
     /// Parsed markdown, keyed by session. Built once per load so navigating never
