@@ -60,29 +60,21 @@ final class VoiceInput {
         let format = input.inputFormat(forBus: 0)
         guard format.channelCount > 0, format.sampleRate > 0 else { return }
 
-        // Captures only the box — never `self`. `VoiceInput` is @MainActor, and
-        // touching isolated state from a realtime audio thread trips Swift's
-        // isolation assertion and traps (EXC_BREAKPOINT in
-        // _swift_task_checkIsolatedSwift). Wrapping the mutation in a Task does
-        // not help: capturing isolated `self` in the closure is the violation.
-        let box = meter
-        input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
-            guard let channel = buffer.floatChannelData?[0] else { return }
-            let n = Int(buffer.frameLength)
-            guard n > 0 else { return }
-
-            var sum: Float = 0
-            for i in 0..<n { sum += channel[i] * channel[i] }
-            let rms = (sum / Float(n)).squareRoot()
-
-            // dBFS → 0…1 across a 50 dB window, roughly the useful range of a
-            // voice at conversational distance.
-            let db = 20 * log10(max(rms, 1e-7))
-            box.write(max(0, min(1, (db + 50) / 50)))
-        }
+        // Tap installation is deliberately delegated to a `nonisolated` helper.
+        //
+        // A closure written inside a @MainActor context INHERITS that isolation,
+        // regardless of what it captures — and `installTap`'s block is not
+        // @Sendable, so nothing prevents the inference. Calling it from the
+        // realtime audio thread then trips Swift's isolation assertion and traps
+        // (EXC_BREAKPOINT in _swift_task_checkIsolatedSwift). Removing `self`
+        // from the capture list does not help; the closure's own isolation is
+        // the problem.
+        Self.installMeterTap(on: input, format: format, box: meter)
 
         do { try engine.start() } catch { return }
         running = true
+
+        let box = meter
 
         // Pull at display-ish rate rather than pushing a Task per audio buffer
         // (~47/sec, all of them coalescing into one visible frame anyway).
@@ -100,6 +92,30 @@ final class VoiceInput {
         running = false
         level = 0
         meter.reset()
+    }
+}
+
+extension VoiceInput {
+    /// nonisolated so the tap closure is NOT inferred as @MainActor. This is the
+    /// whole reason this function exists.
+    nonisolated private static func installMeterTap(on input: AVAudioInputNode,
+                                                    format: AVAudioFormat,
+                                                    box: LevelBox) {
+        input.removeTap(onBus: 0)   // idempotent; installing twice on a bus traps
+        input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
+            guard let channel = buffer.floatChannelData?[0] else { return }
+            let n = Int(buffer.frameLength)
+            guard n > 0 else { return }
+
+            var sum: Float = 0
+            for i in 0..<n { sum += channel[i] * channel[i] }
+            let rms = (sum / Float(n)).squareRoot()
+
+            // dBFS → 0…1 across a 50 dB window, roughly the useful range of a
+            // voice at conversational distance.
+            let db = 20 * log10(max(rms, 1e-7))
+            box.write(max(0, min(1, (db + 50) / 50)))
+        }
     }
 }
 

@@ -10,7 +10,7 @@ struct ModernCodewareApp: App {
     var body: some Scene {
         WindowGroup {
             RootView(model: model, voice: voice)
-                .onAppear { wirePad(); goFullScreen(); voice.requestMicAccess() }
+                .onAppear { model.voice = voice; wirePad(); goFullScreen(); voice.requestMicAccess() }
         }
         .windowStyle(.hiddenTitleBar)
     }
@@ -46,15 +46,12 @@ struct ModernCodewareApp: App {
                 }
             },
             onConnection: { c in MainActor.assumeIsolated { model.padConnected = c } },
+            // The model owns the edge detection, so Flow is only told to
+            // start/stop on an actual transition — not on every analog sample
+            // while the trigger is merely travelling.
             onTrigger: { kind, pressure, engaged in
                 MainActor.assumeIsolated {
-                    let wasIdle = model.voiceMode == .idle
                     model.trigger(kind, pressure: pressure, engaged: engaged)
-                    // Flow only needs the edges, not every analog sample.
-                    if engaged, wasIdle { voice.beginDictation() }
-                    if !engaged, model.voiceMode == .idle || {
-                        if case .parsed = model.voiceMode { return true } else { return false }
-                    }() { voice.endDictation() }
                 }
             }
         )

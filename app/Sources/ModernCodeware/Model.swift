@@ -114,6 +114,9 @@ final class AppModel {
     /// whole agent turn, and a misheard Slack reply reaches a person.
     var draft: String = ""
 
+    /// Injected so the trigger state machine can drive Flow on edges only.
+    var voice: VoiceInput?
+
     var current: Session? {
         guard groups.indices.contains(groupIndex) else { return nil }
         let items = groups[groupIndex].sessions
@@ -142,9 +145,10 @@ final class AppModel {
         triggerPressure = pressure
         switch (kind, engaged) {
         case (.talk, true):
-            if voiceMode != .command { voiceMode = .command }
+            if voiceMode != .command { voiceMode = .command; voice?.beginDictation() }
         case (.talk, false):
             if voiceMode == .command {
+                voice?.endDictation()
                 // §8 hint in the direction of the gesture: show what it
                 // understood before acting, so a misparse is visible rather
                 // than surprising. The router lands here later.
@@ -155,9 +159,9 @@ final class AppModel {
                 }
             }
         case (.dictate, true):
-            if voiceMode != .dictate { voiceMode = .dictate }
+            if voiceMode != .dictate { voiceMode = .dictate; voice?.beginDictation() }
         case (.dictate, false):
-            if voiceMode == .dictate { voiceMode = .idle }
+            if voiceMode == .dictate { voiceMode = .idle; voice?.endDictation() }
         }
     }
 
