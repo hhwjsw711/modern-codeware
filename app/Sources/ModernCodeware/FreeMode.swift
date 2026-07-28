@@ -206,11 +206,38 @@ final class FreeMode {
     private func click(_ frame: CGRect) {
         let point = CGPoint(x: frame.midX, y: frame.midY)
         let source = CGEventSource(stateID: .combinedSessionState)
+
         CGWarpMouseCursorPosition(point)
+        // Warping moves the cursor WITHOUT generating a move event, so Chromium's
+        // hit-test state stays where it last saw the pointer and the click lands
+        // there instead — which is why links appeared to do nothing. An explicit
+        // mouseMoved updates it first.
+        CGEvent(mouseEventSource: source, mouseType: .mouseMoved,
+                mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap)
+
         CGEvent(mouseEventSource: source, mouseType: .leftMouseDown,
                 mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap)
         CGEvent(mouseEventSource: source, mouseType: .leftMouseUp,
                 mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap)
+    }
+
+    /// Scroll wheel events at the focused element.
+    ///
+    /// Deliberately not AX: finding the scrollable ancestor and driving its
+    /// scrollbar value works for native scroll areas and not for web content, while
+    /// a wheel event works for both because it is what a real mouse sends.
+    func scroll(by delta: Int) {
+        guard let target = focused else { return }
+        let point = CGPoint(x: target.frame.midX, y: target.frame.midY)
+        let source = CGEventSource(stateID: .combinedSessionState)
+        CGWarpMouseCursorPosition(point)
+        guard let event = CGEvent(scrollWheelEvent2Source: source, units: .pixel,
+                                  wheelCount: 1, wheel1: Int32(delta), wheel2: 0, wheel3: 0)
+        else { return }
+        // Wheel events are delivered by cursor position, so this has to match the
+        // warp above.
+        event.location = point
+        event.post(tap: .cghidEventTap)
     }
 
     /// Ⓑ. Escape is what closes a menu, dismisses a dialog, or cancels a field —

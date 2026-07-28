@@ -275,21 +275,21 @@ final class AppModel {
 
     /// A stick held at full deflection emits no further events, so scrolling has to
     /// be applied per frame rather than per event.
-    /// In free mode the stick steps the focus ring. Out there the hero is not
-    /// visible, so scrolling it looked exactly like the control doing nothing.
-    func leftStickFree(_ y: Float) {
-        let threshold: Float = 0.55
-        guard abs(y) > threshold else { stickRepeat?.invalidate(); stickRepeat = nil; return }
+    /// In free mode the stick scrolls the other app, matching what it does here —
+    /// D-pad moves selection, stick scrolls. Making it step the ring double-booked
+    /// the D-pad's job and left scrolling with no control at all.
+    private func leftStickFree(_ y: Float) {
+        let deadzone: Float = 0.18
+        guard abs(y) > deadzone else { stickRepeat?.invalidate(); stickRepeat = nil; return }
         guard stickRepeat == nil else { return }
-        let direction: FreeMode.Direction = y > 0 ? .up : .down
-        free.move(direction)
-        // Step, then repeat — a continuous stick would fly through the whole tree.
-        stickRepeat = Timer.scheduledTimer(withTimeInterval: 0.22, repeats: true) { [weak self] _ in
+        stickRepeat = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
-                guard let self, abs(self.stickY) > threshold else {
+                guard let self, abs(self.stickY) > deadzone else {
                     self?.stickRepeat?.invalidate(); self?.stickRepeat = nil; return
                 }
-                self.free.move(self.stickY > 0 ? .up : .down)
+                // Squared for precision near centre, same curve as in-app scrolling.
+                let v = self.stickY
+                self.free.scroll(by: Int(v * abs(v) * 34))
             }
         }
     }
