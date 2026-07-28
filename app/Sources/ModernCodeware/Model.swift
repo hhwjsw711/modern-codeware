@@ -261,6 +261,7 @@ final class AppModel {
         case .down:  free.move(.down)
         case .select: free.press()
         case .back:  free.back()
+        case .paste: free.pasteClipboard()
         case .sectionPrev: cycleSection(-1)
         case .sectionNext: cycleSection(1)
         }

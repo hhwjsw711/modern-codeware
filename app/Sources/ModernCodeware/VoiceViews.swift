@@ -99,6 +99,10 @@ struct VoiceOverlay: View {
                 // threshold — fluid without making "am I recording?" ambiguous.
                 .scaleEffect(0.96 + 0.04 * (mode == .idle ? 1 : arming))
                 .opacity(mode == .idle ? 1 : 0.45 + 0.55 * arming)
+                // Explicit, because `.animation(value:)` alone animates property
+                // changes but not the insertion and removal of the view itself —
+                // which is why Ⓐ and Ⓑ made the whole card vanish on the frame.
+                .transition(.opacity.combined(with: .scale(scale: 0.97)))
             }
         }
         .animation(.spring(duration: 0.28, bounce: 0), value: visible)

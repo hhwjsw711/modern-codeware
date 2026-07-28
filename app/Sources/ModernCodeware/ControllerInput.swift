@@ -2,7 +2,11 @@ import GameController
 import CoreHaptics
 
 /// Semantic intents, not raw buttons — views never see GameController.
-enum PadIntent { case left, right, up, down, select, back, menu, sectionPrev, sectionNext }
+enum PadIntent {
+    case left, right, up, down, select, back, menu, sectionPrev, sectionNext
+    /// Ⓨ. Free mode only: push the clipboard into whatever holds keyboard focus.
+    case paste
+}
 
 /// Analog triggers, tracked continuously. Verified `isAnalog == true` on both,
 /// so pressure can drive the indicator 1:1 while engagement stays a clean
@@ -72,6 +76,7 @@ final class ControllerInput {
         onPress(pad.dpad.down,      .down)
         onPress(pad.buttonA,        .select)
         onPress(pad.buttonB,        .back)
+        onPress(pad.buttonY,        .paste)
         onPress(pad.buttonMenu,     .menu)
         onPress(pad.leftShoulder,   .sectionPrev)
         onPress(pad.rightShoulder,  .sectionNext)

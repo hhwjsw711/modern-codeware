@@ -17,8 +17,16 @@ struct ModernCodewareApp: App {
                 .onChange(of: model.free.focus) { _, _ in pushRing() }
                 .onChange(of: model.free.targets.count) { _, _ in pushRing() }
                 .onChange(of: model.free.trusted) { _, _ in pushRing() }
+                .onChange(of: model.free.dismissed) { _, _ in pushRing() }
                 .onChange(of: model.voiceMode) { _, _ in pushRing() }
                 .onChange(of: voice.liveText) { _, _ in pushRing() }
+                .onChange(of: voice.asrState) { _, _ in pushRing() }
+                // The panel holds a snapshot rather than observing the model, so
+                // anything that animates has to be pushed as it changes. Level moves
+                // at the 30Hz pump and carries the waveform with it — without this
+                // the free-mode audiogram froze at whatever it held on entry.
+                .onChange(of: voice.level) { _, _ in pushRing() }
+                .onChange(of: model.triggerPressure) { _, _ in pushRing() }
                 .onAppear { model.voice = voice; wirePad(); goFullScreen(); voice.requestMicAccess()
                     voice.onTranscript = { text, wasCommand in
                         MainActor.assumeIsolated {

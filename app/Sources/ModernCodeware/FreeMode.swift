@@ -74,6 +74,8 @@ final class FreeMode {
 
     // MARK: Enumeration
 
+    private static let targetCap = 900
+
     private static let actionable: Set<String> = [
         "AXButton", "AXTextField", "AXTextArea", "AXLink", "AXCheckBox",
         "AXRadioButton", "AXPopUpButton", "AXRow", "AXCell", "AXComboBox",
@@ -128,18 +130,36 @@ final class FreeMode {
             focus = min(focus, max(targets.count - 1, 0))
         }
         previousFocusFrame = focused?.frame
-        Diag.log("freemode: \(appName) — \(targets.count) targets, focus \(focus)")
+        // Role histogram, because "23 targets" says nothing about *which* 23 and a
+        // probe running outside the app bundle sees a different tree than we do.
+        let histogram = Dictionary(grouping: targets, by: \.role)
+            .sorted { $0.value.count > $1.value.count }
+            .map { "\($0.key.replacingOccurrences(of: "AX", with: ""))×\($0.value.count)" }
+            .joined(separator: " ")
+        Diag.log("freemode: \(appName) — \(targets.count) targets, focus \(focus) — \(histogram)")
     }
 
     private func walk(_ element: AXUIElement, depth: Int, inWeb: Bool = false,
                       into out: inout [Target]) {
-        if out.count > 400 || depth > 45 { return }
+        // Raised with the filter: admitting interactive roles outright finds far more
+        // than the AXPress gate did, and Chrome measured 498 pressable nodes alone.
+        // Truncation is logged rather than silent — a capped walk that looks complete
+        // is how you end up hunting for an element that was never in the list.
+        if out.count >= Self.targetCap {
+            if out.count == Self.targetCap { Diag.log("freemode: hit \(Self.targetCap)-target cap — tree truncated") }
+            return
+        }
+        if depth > 60 { return }
         let role = Self.string(element, kAXRoleAttribute) ?? ""
         let web = inWeb || role == "AXWebArea"
-        // Web content is included whether or not it claims AXPress, because it is
-        // going to be clicked rather than pressed.
-        if Self.actionable.contains(role), let frame = Self.frame(element),
-           web || Self.canPress(element) {
+        // An interactive role is admitted on the role alone. Requiring AXPress as
+        // well was wrong in both directions: Slack's message composer and its DM
+        // rows do not advertise it, so they were unreachable — the two things Noah
+        // could not select — while Chromium advertises it on DOM nodes and then
+        // no-ops it. Everything here is clicked by position anyway, so what matters
+        // is that the element is interactive and has a frame, not what it claims.
+        if let frame = Self.frame(element),
+           Self.actionable.contains(role) || Self.canPress(element) {
             // Many Electron elements have no title at all; the role is a poor
             // label but an empty ring caption is worse.
             let text = Self.label(element)
@@ -294,6 +314,32 @@ final class FreeMode {
         })?.offset
     }
 
+    /// Ⓨ. Pastes what is already on the clipboard, leaving it alone afterwards —
+    /// unlike `insert`, which borrows the clipboard and puts it back. Text copied on
+    /// our side has no other way into the other app, since there is no keyboard.
+    func pasteClipboard() {
+        guard let text = NSPasteboard.general.string(forType: .string), !text.isEmpty else {
+            Diag.log("freemode: paste skipped — clipboard empty")
+            return
+        }
+        postPaste()
+        Diag.log("freemode: pasted \(text.count) clipboard chars into \(appName)")
+    }
+
+    /// ⌘V to whatever holds keyboard focus. Deliberately not aimed at `focused` —
+    /// the ring tracks what the *pad* has selected, which is not necessarily what has
+    /// the caret, and typing into the wrong field is worse than doing nothing.
+    private func postPaste() {
+        let source = CGEventSource(stateID: .combinedSessionState)
+        let v: CGKeyCode = 9   // 'v'
+        let down = CGEvent(keyboardEventSource: source, virtualKey: v, keyDown: true)
+        let up = CGEvent(keyboardEventSource: source, virtualKey: v, keyDown: false)
+        down?.flags = .maskCommand
+        up?.flags = .maskCommand
+        down?.post(tap: .cghidEventTap)
+        up?.post(tap: .cghidEventTap)
+    }
+
     /// Escape is what closes a menu, dismisses a dialog, or cancels a field — the
     /// natural counterpart to Ⓐ activating something.
     func escape() {
@@ -315,14 +361,7 @@ final class FreeMode {
         pasteboard.clearContents()
         pasteboard.setString(text, forType: .string)
 
-        let source = CGEventSource(stateID: .combinedSessionState)
-        let v: CGKeyCode = 9   // 'v'
-        let down = CGEvent(keyboardEventSource: source, virtualKey: v, keyDown: true)
-        let up = CGEvent(keyboardEventSource: source, virtualKey: v, keyDown: false)
-        down?.flags = .maskCommand
-        up?.flags = .maskCommand
-        down?.post(tap: .cghidEventTap)
-        up?.post(tap: .cghidEventTap)
+        postPaste()
         Diag.log("freemode: pasted \(text.count) chars into \(appName)")
 
         // Restore after the paste has been consumed.
