@@ -122,27 +122,12 @@ private struct TopBar: View {
     @Namespace private var selection
 
     var body: some View {
-        HStack(spacing: 10) {
-            Image(systemName: "lb.rectangle.roundedbottom")
-                .optical(20).foregroundStyle(.tertiary)
-
-            // Labels first; icons only if the labels will not fit. Text was
-            // wrapping per-character because an overflowing HStack compresses
-            // Text rather than dropping content.
-            ViewThatFits(in: .horizontal) {
-                tabs(showLabels: true)
-                tabs(showLabels: false)
-            }
-
-            Image(systemName: "rb.rectangle.roundedbottom")
-                .optical(20).foregroundStyle(.tertiary)
-
-            Spacer(minLength: 8)
-
-            ViewThatFits(in: .horizontal) {
-                trailing(showModel: true)
-                trailing(showModel: false)
-            }
+        // One ViewThatFits over the whole bar, so tabs and the controller badge
+        // collapse in lockstep. Two separate ones let the tabs go icon-only while
+        // the badge kept its caption.
+        ViewThatFits(in: .horizontal) {
+            bar(showLabels: true)
+            bar(showLabels: false)
         }
         .padding(.horizontal, 14)
         .padding(.vertical, 10)
@@ -150,50 +135,69 @@ private struct TopBar: View {
         .animation(.focusMove, value: model.section)
     }
 
-    private func tabs(showLabels: Bool) -> some View {
-        HStack(spacing: 4) {
-            ForEach(Section.allCases) { s in
-                SectionTab(section: s,
-                           active: s == model.section,
-                           showLabel: showLabels,
-                           namespace: selection)
+    private func bar(showLabels: Bool) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: "lb.rectangle.roundedbottom")
+                .optical(20).foregroundStyle(.tertiary)
+
+            HStack(spacing: 4) {
+                ForEach(Section.allCases) { s in
+                    SectionTab(section: s,
+                               active: s == model.section,
+                               showLabel: showLabels,
+                               namespace: selection)
+                }
+            }
+
+            Image(systemName: "rb.rectangle.roundedbottom")
+                .optical(20).foregroundStyle(.tertiary)
+
+            Spacer(minLength: 8)
+
+            status
+            controllerBadge(showLabel: showLabels)
+        }
+    }
+
+    /// Transcription state only. The model and reasoning level used to live here,
+    /// but they are per-session settings — they belong in the session's own menu,
+    /// not in global chrome where they imply an app-wide mode.
+    @ViewBuilder private var status: some View {
+        switch voice.asrState {
+        case .transcribing:
+            Label("transcribing", systemImage: "waveform")
+                .optical(12, .semibold).foregroundStyle(.blue)
+                .lineLimit(1).fixedSize()
+        case .failed(let why):
+            Label(why, systemImage: "exclamationmark.triangle")
+                .optical(12, .semibold).foregroundStyle(.orange)
+                .lineLimit(1).frame(maxWidth: 300)
+        case .idle:
+            if let note = voice.engineNote {
+                Label(note, systemImage: "exclamationmark.triangle")
+                    .optical(12, .semibold).foregroundStyle(.orange)
+                    .lineLimit(1).frame(maxWidth: 300)
             }
         }
     }
 
-    private func trailing(showModel: Bool) -> some View {
-        HStack(spacing: 14) {
-            // Without this, holding a trigger before the model is ready does
-            // nothing at all and looks broken.
-            switch voice.asrState {
-            case .transcribing:
-                Label("transcribing", systemImage: "waveform")
-                    .optical(12, .semibold).foregroundStyle(.blue)
-                    .lineLimit(1).fixedSize()
-            case .failed(let why):
-                Label(why, systemImage: "exclamationmark.triangle")
-                    .optical(12, .semibold).foregroundStyle(.orange)
-                    .lineLimit(1).frame(maxWidth: 320)
-            case .idle:
-                if let note = voice.engineNote {
-                    Label(note, systemImage: "exclamationmark.triangle")
-                        .optical(12, .semibold).foregroundStyle(.orange)
-                        .lineLimit(1).frame(maxWidth: 320)
+    @ViewBuilder private func controllerBadge(showLabel: Bool) -> some View {
+        if model.padConnected {
+            HStack(spacing: 8) {
+                // Sized to match the brand marks beside it. Inside a `Label` the
+                // glyph inherits the caption's 12pt and came out visibly smaller
+                // than the 17pt Slack and GitHub icons.
+                Image(systemName: "logo.xbox")
+                    .font(.system(size: 17))
+                    .foregroundStyle(.green)
+                if showLabel {
+                    Text("CONTROLLER")
+                        .optical(12, .bold).tracking(0.8)
+                        .foregroundStyle(.green)
+                        .lineLimit(1).fixedSize()
                 }
             }
-
-            if model.padConnected {
-                Label("CONTROLLER", systemImage: "logo.xbox")
-                    .optical(12, .bold)
-                    .foregroundStyle(.green)
-                    .lineLimit(1)
-                    .fixedSize()
-            }
-            if showModel {
-                Text("Opus 4.8 · high")
-                    .optical(14).foregroundStyle(.secondary)
-                    .lineLimit(1).fixedSize()
-            }
+            .accessibilityLabel("Controller connected")
         }
     }
 }
