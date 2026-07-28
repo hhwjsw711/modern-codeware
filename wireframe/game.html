@@ -259,6 +259,68 @@ body{background:#000;font-family:-apple-system,"SF Pro Display",ui-sans-serif,sy
 .compose .send{font-size:20px;color:#9ae6a0;font-weight:600;flex:none;
                display:flex;align-items:center;gap:9px}
 
+/* ══ PR DETAIL ══ GitHub's own two-column shape ═══════════════
+   Timeline left, status rail right. Mirrors github.com so the mental
+   model transfers, but everything is collapsed to what survives at
+   10ft: no inline diffs, no nested resolved threads, no reactions.
+   Actions live in the Ⓨ radial, not as a row of buttons. */
+.prwrap{flex:1;display:flex;flex-direction:column;min-height:0;
+        padding:26px var(--safe) 0;position:relative;z-index:2}
+.prhead{margin-bottom:22px}
+.prhead .l1{display:flex;align-items:center;gap:16px;margin-bottom:10px}
+.prhead .back{font-size:20px;color:var(--fg-faint);display:flex;align-items:center;gap:9px}
+.prhead .num{font-size:24px;color:var(--fg-faint);font-weight:600}
+.prhead h2{font-size:38px;font-weight:600;letter-spacing:-.015em;line-height:1.2}
+.prhead .l3{display:flex;align-items:center;gap:14px;margin-top:11px;font-size:21px;
+            color:var(--fg-dim)}
+.branch{font-family:ui-monospace,"SF Mono",monospace;font-size:19px;
+        background:rgba(255,255,255,.07);padding:6px 12px;border-radius:8px;color:#c9d1d9}
+.prbody{flex:1;display:flex;gap:30px;min-height:0}
+
+/* left: timeline */
+.timeline{flex:1;display:flex;flex-direction:column;gap:15px;min-width:0;overflow:hidden}
+.cmt{background:var(--card);border:1px solid var(--hair);border-radius:18px;padding:22px 26px;
+     transition:transform .2s cubic-bezier(.22,1,.36,1),box-shadow .2s,border-color .18s}
+.cmt.focused{background:var(--card-2);border-color:rgba(91,157,255,.5);transform:scale(1.008);
+             box-shadow:0 0 0 4px rgba(91,157,255,.2),inset 0 1px 0 rgba(255,255,255,.12)}
+.cmt .hd{display:flex;align-items:center;gap:14px;margin-bottom:13px}
+.cmt .who{font-size:22px;font-weight:700}
+.cmt .when{font-size:19px;color:var(--fg-faint)}
+.cmt .tagl{font-size:16px;letter-spacing:.1em;font-weight:700;padding:5px 11px;border-radius:7px;
+           background:rgba(255,255,255,.09);color:var(--fg-faint)}
+.cmt p{font-size:26px;line-height:1.45;color:#e4e4ec}
+.cmt.desc{border-left:4px solid rgba(255,255,255,.22)}
+.cmt.bot{border-left:4px solid var(--gh)}
+.cmt.review{border-left:4px solid var(--need)}
+.filechip{display:inline-flex;align-items:center;gap:10px;font-family:ui-monospace,monospace;
+          font-size:19px;background:rgba(0,0,0,.4);border:1px solid rgba(255,255,255,.09);
+          padding:9px 14px;border-radius:9px;color:#9ecbff;margin-bottom:12px}
+.avs{width:44px;height:44px;border-radius:50%;flex:none;display:grid;place-items:center;
+     font-size:19px;font-weight:700;color:#0a0a0f;box-shadow:inset 0 1px 0 rgba(255,255,255,.4)}
+
+/* right: status rail */
+.prrail{width:568px;flex:none;display:flex;flex-direction:column;gap:14px;overflow:hidden}
+.panel{background:var(--card);border:1px solid var(--hair);border-radius:18px;padding:22px 24px}
+.panel.focused{background:var(--card-2);border-color:rgba(91,157,255,.5);
+               box-shadow:0 0 0 4px rgba(91,157,255,.2)}
+.panel .lbl{font-size:17px;letter-spacing:.16em;color:var(--fg-faint);font-weight:700;
+            margin-bottom:15px;display:flex;justify-content:space-between}
+.chk{display:flex;align-items:center;gap:14px;padding:9px 0;font-size:22px}
+.chk .ic{width:26px;height:26px;border-radius:50%;flex:none;display:grid;place-items:center;
+         font-size:15px;font-weight:900;color:#0a0a0f}
+.ic-ok{background:#3fb950}.ic-x{background:#f85149;color:#fff}
+.ic-run{background:#d29922}.ic-skip{background:rgba(255,255,255,.16);color:var(--fg-faint)}
+.chk .nm{flex:1;color:var(--fg-dim);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chk .du{font-size:19px;color:var(--fg-faint)}
+.chk.bad .nm{color:#ff9b9b;font-weight:600}
+.rev{display:flex;align-items:center;gap:13px;padding:9px 0;font-size:22px}
+.rev .st{font-size:18px;font-weight:700;padding:5px 11px;border-radius:7px}
+.st-ok{color:#6ff0c4;background:rgba(55,211,160,.16)}
+.st-wait{color:#ffcd6b;background:rgba(255,176,32,.16)}
+.mergebox{border-color:rgba(248,81,73,.4)!important}
+.mergebox .big{font-size:26px;font-weight:600;color:#ff9b9b;margin-bottom:7px}
+.mergebox .sm{font-size:20px;color:var(--fg-dim)}
+
 /* ══ LIST SCREENS ═════════════════════════════════════════════ */
 .rows{padding:30px var(--safe) 0;display:flex;flex-direction:column;gap:13px;
       position:relative;z-index:2}
@@ -605,6 +667,95 @@ footer{margin:auto var(--safe) var(--safe);padding:15px 26px;border-radius:20px;
     </footer>
   </div>
 
+  <!-- ══════════ PR DETAIL (drill-in) ══════════ -->
+  <div id="v-pr" class="view hide" style="flex-direction:column;flex:1;min-height:0">
+    <div class="prwrap">
+      <div class="prhead">
+        <div class="l1"><span class="back"><span class="key k-b">B</span> GitHub</span>
+          <span class="num">#6590</span><span class="pill p-fail">1 CHECK FAILING</span></div>
+        <h2>Improve nav credit balance ux</h2>
+        <div class="l3"><span>alex wants your review</span><span>·</span>
+          <span class="branch">alex/nav-credit-ux</span><span>→</span>
+          <span class="branch">main</span><span>·</span><span>+184 −52</span></div>
+      </div>
+
+      <div class="prbody">
+        <div class="timeline focusgroup">
+          <div class="cmt desc focused">
+            <div class="hd"><span class="avs" style="background:#a8d5f2">A</span>
+              <span class="who">alex</span><span class="tagl">DESCRIPTION</span>
+              <span class="when">3h ago</span></div>
+            <p>Moves the credit balance out of the overflow menu into the nav bar, with a
+               low-balance warning under $5. Adds a skeleton so the nav does not shift while
+               the balance loads.</p>
+          </div>
+          <div class="cmt bot">
+            <div class="hd"><span class="avs" style="background:#a371f7">C</span>
+              <span class="who">claude-code-review</span><span class="tagl">BOT</span>
+              <span class="when">3h ago</span></div>
+            <p>Two findings. The balance poll runs every 5s with no cleanup on unmount, and
+               the currency format assumes USD where the rest of billing uses the org
+               currency.</p>
+          </div>
+          <div class="cmt review">
+            <div class="hd"><span class="avs" style="background:#f2a8c0">D</span>
+              <span class="who">dimi</span><span class="tagl">CHANGES REQUESTED</span>
+              <span class="when">1h ago</span></div>
+            <div class="filechip">apps/web/src/components/nav/credit-balance.tsx : 42</div>
+            <p>this refetches on every focus change — should be staleTime not refetchInterval</p>
+          </div>
+          <div class="cmt">
+            <div class="hd"><span class="avs" style="background:#a8d5f2">A</span>
+              <span class="who">alex</span><span class="when">22m ago</span></div>
+            <p>fixed the poll, pushing the currency thing next. the failing test is unrelated
+               flake I think</p>
+          </div>
+        </div>
+
+        <aside class="prrail">
+          <div class="panel">
+            <div class="lbl"><span>CHECKS</span><span style="color:#ff9b9b">1 FAILING</span></div>
+            <div class="chk bad"><span class="ic ic-x">✕</span><span class="nm">Tests</span>
+              <span class="du">2m 14s</span></div>
+            <div class="chk"><span class="ic ic-ok">✓</span><span class="nm">Lint &amp; Format</span>
+              <span class="du">48s</span></div>
+            <div class="chk"><span class="ic ic-ok">✓</span><span class="nm">Build</span>
+              <span class="du">3m 02s</span></div>
+            <div class="chk"><span class="ic ic-run">●</span><span class="nm">API Validation</span>
+              <span class="du">running</span></div>
+            <div class="chk"><span class="ic ic-ok">✓</span><span class="nm">Learn Lint</span>
+              <span class="du">19s</span></div>
+            <div class="chk"><span class="ic ic-ok">✓</span><span class="nm">Claude Code Review</span>
+              <span class="du">1m 06s</span></div>
+          </div>
+
+          <div class="panel">
+            <div class="lbl"><span>REVIEWERS</span></div>
+            <div class="rev"><span class="avs" style="background:#f2a8c0">D</span>
+              <span class="nm" style="flex:1">dimi</span>
+              <span class="st st-wait">CHANGES</span></div>
+            <div class="rev"><span class="avs" style="background:#8a8a94">N</span>
+              <span class="nm" style="flex:1">you</span>
+              <span class="st st-wait">REQUESTED</span></div>
+          </div>
+
+          <div class="panel mergebox">
+            <div class="big">Cannot merge</div>
+            <div class="sm">1 check failing · 1 review requesting changes</div>
+          </div>
+        </aside>
+      </div>
+    </div>
+    <footer class="glass">
+      <span class="hint"><span class="key k-a">A</span>Approve</span>
+      <span class="hint"><span class="key k-b">B</span>Back</span>
+      <span class="hint"><span class="key k-y">Y</span>Actions</span>
+      <span class="grow"></span>
+      <span class="hint"><span class="key k-t">LT</span>"why is Tests failing"</span>
+      <span class="hint"><span class="key k-t">R3</span>Magnify</span>
+    </footer>
+  </div>
+
   <!-- ══════════ BROWSER (hand-off) ══════════ -->
   <div id="v-browser" class="view hide" style="flex-direction:column;flex:1;min-height:0">
     <div class="rows focusgroup">
@@ -702,7 +853,8 @@ function paintWheel(){
 }
 paintWheel();
 
-let sec=0, idx=0, inChat=false, inDM=false, rowIdx={}, radial=false;
+let sec=0, idx=0, inChat=false, inDM=false, inPR=false, rowIdx={}, radial=false;
+let prCol=0, prIdx=0;
 const cards=$$('#track .card');
 
 function hero(){
@@ -725,6 +877,11 @@ function paint(){
   $('#radial').classList.toggle('on',radial);
   if(inChat){ view('chat'); return; }
   if(inDM){ view('dm'); return; }
+  if(inPR){ view('pr');
+    const c=$$('#v-pr .cmt'), pl=$$('#v-pr .panel');
+    c.forEach((e,i)=>e.classList.toggle('focused',prCol===0&&i===prIdx));
+    pl.forEach((e,i)=>e.classList.toggle('focused',prCol===1&&i===prIdx));
+    return; }
   view(name);
   if(name==='agents'){
     cards.forEach((c,i)=>c.classList.toggle('focused',i===idx)); hero();
@@ -753,12 +910,21 @@ addEventListener('keydown',e=>{
 
   // LB / RB — the only way to change section, works from anywhere.
   if(k==='q'||k==='e'){ sec=(sec+(k==='e'?1:SECTIONS.length-1))%SECTIONS.length;
-    inChat=false; inDM=false; $('#scrim').classList.remove('on'); return paint(); }
-  if(k==='m'){ sec=0; inChat=false; inDM=false; $('#scrim').classList.remove('on'); return paint(); }
+    inChat=false; inDM=false; inPR=false; $('#scrim').classList.remove('on'); return paint(); }
+  if(k==='m'){ sec=0; inChat=false; inDM=false; inPR=false; inPR=false; $('#scrim').classList.remove('on'); return paint(); }
   if(k==='b'){ if($('#scrim').classList.contains('on')) $('#scrim').classList.remove('on');
     else if($('#askcard').style.display!=='none'&&inDM) $('#askcard').style.display='none';
-    else { inChat=false; inDM=false; } return paint(); }
+    else { inChat=false; inDM=false; inPR=false; } return paint(); }
   if(k==='Enter'&&SECTIONS[sec]==='agents'&&!inChat&&idx<5){ inChat=true; return paint(); }
+  if(k==='Enter'&&SECTIONS[sec]==='github'&&!inPR){ inPR=true; prCol=0; prIdx=0; return paint(); }
+  if(inPR){
+    const n=prCol===0?$$('#v-pr .cmt').length:$$('#v-pr .panel').length;
+    if(k==='ArrowDown') prIdx=Math.min(prIdx+1,n-1);
+    if(k==='ArrowUp')   prIdx=Math.max(prIdx-1,0);
+    if(k==='ArrowRight'){ prCol=1; prIdx=0; }
+    if(k==='ArrowLeft'){ prCol=0; prIdx=0; }
+    return paint();
+  }
   if(k==='Enter'&&SECTIONS[sec]==='slack'&&!inDM){ inDM=true; $('#askcard').style.display='none';
     return paint(); }
   if(k==='k'&&inDM){ const a=$('#askcard');
