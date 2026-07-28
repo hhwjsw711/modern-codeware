@@ -22,6 +22,8 @@ final class VoiceInput {
 
     private let engine = AVAudioEngine()
     private var running = false
+    private let meter = LevelBox()
+    private var pump: Timer?
 
     // MARK: Wispr Flow
 
@@ -56,9 +58,15 @@ final class VoiceInput {
         guard !running, !micDenied else { return }
         let input = engine.inputNode
         let format = input.inputFormat(forBus: 0)
-        guard format.channelCount > 0 else { return }
+        guard format.channelCount > 0, format.sampleRate > 0 else { return }
 
-        input.installTap(onBus: 0, bufferSize: 1024, format: format) { [weak self] buffer, _ in
+        // Captures only the box — never `self`. `VoiceInput` is @MainActor, and
+        // touching isolated state from a realtime audio thread trips Swift's
+        // isolation assertion and traps (EXC_BREAKPOINT in
+        // _swift_task_checkIsolatedSwift). Wrapping the mutation in a Task does
+        // not help: capturing isolated `self` in the closure is the violation.
+        let box = meter
+        input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
             guard let channel = buffer.floatChannelData?[0] else { return }
             let n = Int(buffer.frameLength)
             guard n > 0 else { return }
@@ -67,26 +75,55 @@ final class VoiceInput {
             for i in 0..<n { sum += channel[i] * channel[i] }
             let rms = (sum / Float(n)).squareRoot()
 
-            // dBFS → 0…1 across a 50 dB window, which is roughly the useful
-            // range of a voice at conversational distance.
+            // dBFS → 0…1 across a 50 dB window, roughly the useful range of a
+            // voice at conversational distance.
             let db = 20 * log10(max(rms, 1e-7))
-            let norm = max(0, min(1, (db + 50) / 50))
-
-            Task { @MainActor in
-                // Fast attack, slow release: the meter should snap up with your
-                // voice and fall back gently, not strobe on every syllable.
-                let smoothing: Float = norm > self?.level ?? 0 ? 0.5 : 0.12
-                self?.level += ((norm) - (self?.level ?? 0)) * smoothing
-            }
+            box.write(max(0, min(1, (db + 50) / 50)))
         }
-        do { try engine.start(); running = true } catch { running = false }
+
+        do { try engine.start() } catch { return }
+        running = true
+
+        // Pull at display-ish rate rather than pushing a Task per audio buffer
+        // (~47/sec, all of them coalescing into one visible frame anyway).
+        pump = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated { self?.level = box.read() }
+        }
     }
 
     func stopMetering() {
-        guard running else { return }
+        pump?.invalidate()
+        pump = nil
+        guard running else { level = 0; return }
         engine.inputNode.removeTap(onBus: 0)
         engine.stop()
         running = false
         level = 0
+        meter.reset()
     }
+}
+
+/// Hand-off between the realtime audio thread and the main actor.
+///
+/// Deliberately outside any actor: the audio tap must not touch isolated state.
+/// Smoothing lives here so it happens at audio rate — fast attack so the meter
+/// snaps up with your voice, slow release so it falls back instead of strobing
+/// on every syllable.
+private final class LevelBox: @unchecked Sendable {
+    private let lock = NSLock()
+    private var value: Float = 0
+
+    func write(_ incoming: Float) {
+        lock.lock()
+        let smoothing: Float = incoming > value ? 0.5 : 0.12
+        value += (incoming - value) * smoothing
+        lock.unlock()
+    }
+
+    func read() -> Float {
+        lock.lock(); defer { lock.unlock() }
+        return value
+    }
+
+    func reset() { lock.lock(); value = 0; lock.unlock() }
 }
