@@ -98,6 +98,11 @@ try {
         "WebFetch", "WebSearch",
       ],
       maxTurns: 14,
+      // Voice utterances are not conversations worth keeping. Without this, every
+      // "clear this and say hi" wrote a session into ~/.claude/projects, and since the
+      // Agents page lists exactly that store, the app filled its own shelves with
+      // one-shot noise and pushed real work off the screen.
+      persistSession: false,
     },
   })) {
     if (message.type === "assistant") {
