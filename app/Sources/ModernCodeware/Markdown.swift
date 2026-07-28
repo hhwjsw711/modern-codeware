@@ -14,7 +14,10 @@ enum MarkdownPreview {
     private static var cache: [String: AttributedString] = [:]
 
     static func inline(_ raw: String, limit: Int = 320) -> AttributedString {
-        if let hit = cache[raw] { return hit }
+        // Key includes the limit. Without it, the card's 180-char call poisoned the
+        // cache and the hero — asking for 4000 — got the truncated string back.
+        let key = "\(limit)|\(raw)"
+        if let hit = cache[key] { return hit }
 
         var text = flatten(raw)
         if text.count > limit { text = String(text.prefix(limit)).trimmingCharacters(in: .whitespaces) + "…" }
@@ -27,7 +30,7 @@ enum MarkdownPreview {
 
         // Bounded so a long session list cannot grow this without limit.
         if cache.count > 400 { cache.removeAll() }
-        cache[raw] = result
+        cache[key] = result
         return result
     }
 
