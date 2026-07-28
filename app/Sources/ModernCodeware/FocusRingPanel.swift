@@ -69,7 +69,8 @@ struct VoiceOverlayState: Equatable {
     var waveform: [Float]
     var transcript: String
     var transcribing: Bool
-    var canInsert: Bool
+    var confirmTitle: String
+    var dismissTitle: String
 }
 
 private struct FreeModeOverlay: View {
@@ -175,7 +176,8 @@ private struct FreeModeOverlay: View {
                 VoiceOverlay(mode: voice.mode, pressure: voice.pressure,
                              waveform: voice.waveform, transcript: voice.transcript,
                              transcribing: voice.transcribing,
-                             canInsert: voice.canInsert,
+                             confirmTitle: voice.confirmTitle,
+                             dismissTitle: voice.dismissTitle,
                              scroll: 0, onExtent: { _ in })
             }
         }

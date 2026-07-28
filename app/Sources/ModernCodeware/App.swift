@@ -62,7 +62,8 @@ struct ModernCodewareApp: App {
                                              waveform: voice.waveform,
                                              transcript: voice.liveText,
                                              transcribing: voice.asrState == .transcribing,
-                                             canInsert: model.transcriptAction == .insert))
+                                             confirmTitle: model.confirmTitle,
+                                             dismissTitle: model.dismissTitle))
     }
 
     private func wirePad() {

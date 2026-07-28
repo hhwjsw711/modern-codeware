@@ -56,10 +56,10 @@ struct VoiceOverlay: View {
     let waveform: [Float]
     let transcript: String
     let transcribing: Bool
-    /// Ⓐ delivers the text when a field is focused and can only hand it over
-    /// otherwise, and the caption has to say which — a button labelled Confirm that
-    /// silently copies is worse than one labelled Copy.
-    let canInsert: Bool
+    /// Supplied rather than derived: the model owns the mapping from what Ⓐ and Ⓑ do
+    /// to what they are called, so the two cannot disagree.
+    let confirmTitle: String
+    let dismissTitle: String
     let scroll: CGFloat
     let onExtent: (CGFloat) -> Void
 
@@ -85,8 +85,8 @@ struct VoiceOverlay: View {
                     if showsActions {
                         HStack(spacing: 14) {
                             Spacer()
-                            action("a.circle.fill", .green, canInsert ? "Confirm" : "Copy")
-                            action("b.circle.fill", .red, canInsert ? "Cancel" : "Clear")
+                            action("a.circle.fill", .green, confirmTitle)
+                            action("b.circle.fill", .red, dismissTitle)
                         }
                     }
                 }

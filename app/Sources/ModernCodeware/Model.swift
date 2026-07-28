@@ -198,13 +198,10 @@ final class AppModel {
 
     func clearDraft() { draft = "" }
 
-    /// What Ⓐ can actually do with a settled transcript, which depends on whether
-    /// the text has anywhere to go. Named on screen, so it must not be guessed.
-    enum TranscriptAction { case insert, copy }
-
-    var transcriptAction: TranscriptAction {
-        free.active && free.focusedAcceptsText ? .insert : .copy
-    }
+    /// Ⓐ/Ⓑ captions. Derived here so the label and the behaviour come from one place
+    /// and cannot drift; the view holds no logic about it.
+    var confirmTitle: String { free.active ? "Enter" : "Copy" }
+    var dismissTitle: String { free.active ? "Discard" : "Clear" }
 
     /// A settled transcript is on screen and therefore owns Ⓐ/Ⓑ. Mid-utterance and
     /// mid-transcription there is nothing to act on yet.
@@ -217,16 +214,20 @@ final class AppModel {
     /// confirms a dictated draft.
     func confirmTranscript() {
         guard let text = voice?.liveText, !text.isEmpty else { return }
-        switch transcriptAction {
-        case .insert:
-            free.insert(text)
-        case .copy:
-            // Copy, not send: there is no session-hosting path yet, so the honest
-            // action is putting the text where you can use it. Becomes Send once
-            // the chat page can receive it.
-            NSPasteboard.general.clearContents()
-            NSPasteboard.general.setString(text, forType: .string)
-        }
+        // Copy always, then in free mode also push ⌘V at whatever holds focus.
+        //
+        // Deliberately does not predict whether the target can accept text. It tried
+        // to, by inspecting the role, and Slack's composer reports no text role at
+        // all — so the prediction was wrong exactly where it mattered. Since the copy
+        // cannot fail, attempting the paste is pure upside: when it lands you have
+        // typed, and when it does not the text is still on the clipboard and Ⓨ will
+        // put it in later. One label, one behaviour, nothing classified.
+        //
+        // The paste goes to *keyboard* focus, which is not necessarily the ring —
+        // click into a field with Ⓐ first and the two agree.
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+        if free.active { free.pasteClipboard() }
         voice?.liveText = ""
         resetReadingScroll()
     }

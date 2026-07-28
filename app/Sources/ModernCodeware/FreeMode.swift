@@ -57,17 +57,6 @@ final class FreeMode {
     /// reason `refresh` must not quietly re-anchor focus and bring it back.
     private(set) var dismissed = false
 
-    /// Whether dictated text has somewhere real to land. Drives Ⓐ's label, because
-    /// "Confirm" on something that cannot receive text would be a lie.
-    ///
-    /// Keyboard focus counts regardless of role: Slack's composer reports no text role
-    /// at all, and role alone would call the one element that certainly accepts typing
-    /// unable to accept it.
-    var focusedAcceptsText: Bool {
-        guard let target = focused else { return false }
-        return target.isKeyboardFocus || Self.textual.contains(target.role)
-    }
-
     /// The other app redraws constantly, so a captured element list is stale almost
     /// immediately. Polling is crude but the AX walk measured 0.26s on Slack, and
     /// there is no notification that covers "anything moved".
@@ -413,26 +402,6 @@ final class FreeMode {
             .post(tap: .cghidEventTap)
         Diag.log("freemode: escape")
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.refresh() }
-    }
-
-    /// Clipboard plus synthetic ⌘V. AX insertion does not work in Electron apps,
-    /// and the pasteboard is restored afterwards so we do not eat what was there.
-    func insert(_ text: String) {
-        let pasteboard = NSPasteboard.general
-        let saved = pasteboard.string(forType: .string)
-        pasteboard.clearContents()
-        pasteboard.setString(text, forType: .string)
-
-        postPaste()
-        Diag.log("freemode: pasted \(text.count) chars into \(appName)")
-
-        // Restore after the paste has been consumed.
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
-            if let saved {
-                pasteboard.clearContents()
-                pasteboard.setString(saved, forType: .string)
-            }
-        }
     }
 
     func activate(bundleID: String) {

@@ -89,10 +89,21 @@ Global bindings live; face buttons and radials do not.
 | ☰ | jump Home |
 | LT / RT | push-to-talk, analog-tracked, with trigger haptics |
 | Left stick | scroll the reading surface; in free mode, scroll the focused element |
-| Ⓐ | confirm a transcript — inserts into a focused field, otherwise copies |
+| Ⓐ | confirm a transcript — copies, and in free mode also pastes |
 | Ⓑ | discard a transcript; else hide the ring; else Escape to the app |
+| Ⓨ | paste the clipboard into the other app (free mode) |
 
-Not yet: Ⓧ/Ⓨ, the radial, R3 magnify, the panic chord.
+Not yet: Ⓧ, the radial, R3 magnify, the panic chord.
+
+**Ⓐ does not predict whether the paste will land.** It copies — which cannot fail —
+and then attempts ⌘V. The earlier version inspected the target's AX role to decide
+between "insert" and "copy", and that guess was wrong exactly where it mattered:
+Slack's composer advertises no text role at all. Doing both unconditionally is not a
+fallback, it is the opposite of one — one caption, one code path, every press. What
+varies is the other app's behaviour, which was never ours to promise.
+
+The paste targets **keyboard focus, not the ring.** Those differ: the ring tracks pad
+selection. Click into a field with Ⓐ first and they agree.
 
 **Ⓐ/Ⓑ are layered, and the layer is read off the screen rather than a mode flag.**
 A settled transcript owns them wherever it appears, free mode included — that is the
