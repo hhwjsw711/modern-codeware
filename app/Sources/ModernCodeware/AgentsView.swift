@@ -248,7 +248,7 @@ private struct AgentsPage: View {
                 ProgressView("Reading sessions…").frame(maxHeight: .infinity)
             } else {
                 Hero(session: model.current, group: model.focusedGroup)
-                    .frame(height: 178)
+                    .frame(height: 196)
                 Shelves(model: model)
             }
         }
@@ -340,6 +340,17 @@ private struct Shelf: View {
                 }
                 .scrollIndicators(.never)
                 .scrollClipDisabled()
+                // Cards dissolve at the shelf edges rather than being sliced,
+                // which also signals there is more to scroll. Vertical extent is
+                // untouched so the focused card's shadow still escapes.
+                .mask(
+                    LinearGradient(stops: [
+                        .init(color: .clear, location: 0),
+                        .init(color: .black, location: 0.022),
+                        .init(color: .black, location: 0.965),
+                        .init(color: .clear, location: 1),
+                    ], startPoint: .leading, endPoint: .trailing)
+                )
                 .onChange(of: activeItem) { _, i in
                     guard isActive, group.sessions.indices.contains(i) else { return }
                     withAnimation(.snappy(duration: 0.3)) {
@@ -372,9 +383,23 @@ private struct Hero: View {
                     Text(s.relative).font(.system(size: 14)).foregroundStyle(.tertiary)
                 }
                 Text(s.title)
-                    .font(.system(size: 30, weight: .semibold))
-                    .lineLimit(2).minimumScaleFactor(0.7)
+                    .font(.system(size: 28, weight: .semibold))
+                    .lineLimit(1).minimumScaleFactor(0.7)
+                if !s.lastText.isEmpty {
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text("LAST SAID")
+                            .font(.system(size: 10, weight: .bold)).tracking(1.5)
+                            .foregroundStyle(.tertiary)
+                        Text(s.lastText)
+                            .font(.system(size: 16))
+                            .foregroundStyle(.secondary)
+                            .lineLimit(2)
+                    }
+                    .padding(.leading, 12)
+                    .overlay(alignment: .leading) { Capsule().fill(.tint).frame(width: 3) }
+                }
                 Spacer(minLength: 0)
+                Text(s.activity).font(.system(size: 13)).foregroundStyle(.tertiary)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -402,21 +427,40 @@ private struct SessionCard: View {
     let focused: Bool
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 10) {
-            Circle()
-                .fill(session.isRecent ? .green : Color.secondary.opacity(0.5))
-                .frame(width: 10, height: 10)
-            Text(session.title)
-                .font(.system(size: 16, weight: .semibold))
-                .lineLimit(3).multilineTextAlignment(.leading)
-            Spacer(minLength: 0)
-            HStack {
-                Text(session.project); Spacer(); Text(session.relative)
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 7) {
+                Circle()
+                    .fill(session.isRecent ? .green : Color.secondary.opacity(0.45))
+                    .frame(width: 8, height: 8)
+                Text(session.relative)
+                    .font(.system(size: 11, weight: .medium))
+                    .foregroundStyle(.tertiary)
+                Spacer()
+                if !session.looksSubstantial {
+                    // Marked rather than hidden: a two-turn session is probably
+                    // noise, but that is your call, not the app's.
+                    Image(systemName: "circle.dotted")
+                        .font(.system(size: 10)).foregroundStyle(.tertiary)
+                }
             }
-            .font(.system(size: 12)).foregroundStyle(.tertiary)
+            Text(session.title)
+                .font(.system(size: 15, weight: .semibold))
+                .lineLimit(2).multilineTextAlignment(.leading)
+
+            // The preview that makes the card worth looking at: what the agent
+            // actually last said, not just what the session is called.
+            if !session.lastText.isEmpty {
+                Text(session.lastText)
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .lineLimit(3).multilineTextAlignment(.leading)
+            }
+            Spacer(minLength: 0)
+            Text(session.activity)
+                .font(.system(size: 11)).foregroundStyle(.tertiary)
         }
-        .padding(18)
-        .frame(width: 206, height: 132, alignment: .topLeading)
+        .padding(16)
+        .frame(width: 248, height: 168, alignment: .topLeading)
         .background(.background.secondary, in: .rect(cornerRadius: 18))
         .overlay {
             RoundedRectangle(cornerRadius: 18)

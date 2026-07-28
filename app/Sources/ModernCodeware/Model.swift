@@ -7,6 +7,9 @@ struct Session: Identifiable, Decodable, Hashable {
     let summary: String
     let lastModified: Double
     let cwd: String
+    let lastText: String
+    let turns: Int
+    let tools: Int
 
     var id: String { sessionId }
     var title: String { summary.isEmpty ? "Untitled session" : summary }
@@ -19,6 +22,13 @@ struct Session: Identifiable, Decodable, Hashable {
     /// Recency only. Live run state ("running", "needs you") requires the
     /// streaming integration — deliberately not faked here.
     var isRecent: Bool { Date().timeIntervalSince(modified) < 600 }
+
+    /// Turn and tool counts separate real work from throwaway prompts — a
+    /// two-turn zero-tool session is almost always noise.
+    var activity: String {
+        tools > 0 ? "\(turns) turns · \(tools) tools" : "\(turns) turns"
+    }
+    var looksSubstantial: Bool { turns > 4 }
 
     var relative: String {
         let f = RelativeDateTimeFormatter()
