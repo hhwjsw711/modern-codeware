@@ -85,6 +85,21 @@ struct VoiceOverlay: View {
         .animation(.spring(duration: 0.28, bounce: 0), value: transcribing)
     }
 
+    /// Symbol and text styled separately. Applying palette `foregroundStyle` to a
+    /// whole `Label` also paints its text with the first colour — which is how the
+    /// captions came out black on dark glass.
+    private func action(_ symbol: String, _ tint: Color, _ title: String) -> some View {
+        HStack(spacing: 7) {
+            Image(systemName: symbol)
+                .symbolRenderingMode(.palette)
+                .foregroundStyle(.black.opacity(0.82), tint)
+                .optical(19)
+            Text(title)
+                .optical(14, .medium)
+                .foregroundStyle(.secondary)
+        }
+    }
+
     @ViewBuilder private var glyph: some View {
         switch mode {
         case .command:
@@ -124,15 +139,10 @@ struct VoiceOverlay: View {
             } else {
                 Text(transcript).optical(19, .medium).lineLimit(3)
                 Spacer(minLength: 12)
-                HStack(spacing: 12) {
-                    Label("Send", systemImage: "a.circle.fill")
-                        .symbolRenderingMode(.palette)
-                        .foregroundStyle(.black.opacity(0.82), .green)
-                    Label("Discard", systemImage: "b.circle.fill")
-                        .symbolRenderingMode(.palette)
-                        .foregroundStyle(.black.opacity(0.82), .red)
+                HStack(spacing: 14) {
+                    action("a.circle.fill", .green, "Send")
+                    action("b.circle.fill", .red, "Discard")
                 }
-                .optical(14, .medium)
                 .fixedSize()
             }
         }
