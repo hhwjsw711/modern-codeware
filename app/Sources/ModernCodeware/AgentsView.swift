@@ -266,7 +266,7 @@ private struct Shelves: View {
     var body: some View {
         ScrollViewReader { outer in
             ScrollView(.vertical) {
-                VStack(alignment: .leading, spacing: 20) {
+                VStack(alignment: .leading, spacing: 6) {
                     ForEach(Array(model.groups.enumerated()), id: \.element.id) { gi, group in
                         Shelf(group: group,
                               groupIndex: gi,
@@ -306,7 +306,7 @@ private struct Shelf: View {
     private var isActive: Bool { groupIndex == activeGroup }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 9) {
+        VStack(alignment: .leading, spacing: 2) {
             HStack(spacing: 8) {
                 Image(systemName: "folder")
                     .font(.system(size: 13, weight: .semibold))
@@ -329,7 +329,8 @@ private struct Shelf: View {
                     }
                     // Room for the focused card's scale and its shadow.
                     .padding(.horizontal, 20)
-                    .padding(.vertical, 24)
+                    .padding(.top, 16)
+                    .padding(.bottom, 38)
                 }
                 .scrollIndicators(.never)
                 .scrollClipDisabled()
@@ -462,7 +463,7 @@ private struct SessionCard: View {
                 .stroke(focused ? AnyShapeStyle(.tint) : AnyShapeStyle(.separator),
                         lineWidth: focused ? 2.5 : 1)
         }
-        .shadow(color: .black.opacity(focused ? 0.5 : 0), radius: focused ? 15 : 0, y: 8)
+        .shadow(color: .black.opacity(focused ? 0.55 : 0), radius: focused ? 16 : 0, y: 12)
         .scaleEffect(focused ? 1.07 : 1.0)
         .animation(.snappy(duration: 0.25), value: focused)
     }
