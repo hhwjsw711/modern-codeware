@@ -41,10 +41,16 @@ ln -sfn "$(pwd)/sidecar/node_modules" "$APP/Contents/Resources/sidecar/node_modu
 # Brand icons. Missing ones fall through to SF Symbol placeholders — report
 # them so a blank brand is visible at build time rather than discovered later.
 mkdir -p "$APP/Contents/Resources/icons"
-cp icons/*.pdf icons/*.png "$APP/Contents/Resources/icons/" 2>/dev/null || true
-for want in claude slack github chrome; do
-  ls "$APP/Contents/Resources/icons/$want".{pdf,png} >/dev/null 2>&1 \
-    || echo "  icon missing: $want (using SF Symbol placeholder)"
+cp icons/*.svg icons/*.pdf icons/*.png "$APP/Contents/Resources/icons/" 2>/dev/null || true
+# Check each extension separately: `ls a.svg a.pdf a.png` exits non-zero when
+# ANY argument is absent, which reported false misses when only the svg existed.
+for want in claude github chrome; do
+  found=""
+  for ext in svg pdf png; do
+    [ -f "$APP/Contents/Resources/icons/$want.$ext" ] && found="$ext"
+  done
+  if [ -n "$found" ]; then echo "  icon: $want.$found"
+  else echo "  icon MISSING: $want (using SF Symbol placeholder)"; fi
 done
 
 codesign --force --sign - "$APP" 2>/dev/null || echo "(ad-hoc signing skipped)"

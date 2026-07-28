@@ -62,10 +62,12 @@ enum Section: String, CaseIterable, Identifiable {
     var brandAsset: String? {
         switch self {
         case .home: nil
-        case .agents: "claude.pdf"
-        case .slack: "slack.pdf"
-        case .github: "github.pdf"
-        case .browser: "chrome.pdf"
+        case .agents: "claude.svg"
+        // Slack is absent from Simple Icons at Slack's own request, so this
+        // stays on the system symbol until a mark is taken from their media kit.
+        case .slack: nil
+        case .github: "github.svg"
+        case .browser: "chrome.svg"
         }
     }
     var badge: Int? {

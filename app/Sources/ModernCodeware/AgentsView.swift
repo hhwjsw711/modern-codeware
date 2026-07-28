@@ -109,8 +109,9 @@ private struct TopBar: View {
                 Spacer()
 
                 if model.padConnected {
-                    Label("controller", systemImage: "logo.xbox")
-                        .font(.system(size: 14, weight: .medium))
+                    Label("CONTROLLER", systemImage: "logo.xbox")
+                        .font(.system(size: 12, weight: .bold))
+                        .tracking(0.8)
                         .foregroundStyle(.green)
                 }
                 Text("Opus 4.8 · high")
@@ -274,10 +275,25 @@ private struct Shelves: View {
                             .id(group.id)
                     }
                 }
-                .padding(.vertical, 6)
+                // Bottom inset so the last shelf clears the footer bar.
+                .padding(.top, 4)
+                .padding(.bottom, 26)
             }
             .scrollIndicators(.never)
-            .scrollClipDisabled()
+            // NOT scrollClipDisabled: on the vertical axis that lets shelf
+            // content draw over the hero above. Scaled cards are handled by the
+            // per-shelf vertical padding instead.
+            //
+            // Content dissolves as it passes under the hero rather than being
+            // sliced by a hard edge.
+            .mask(
+                LinearGradient(stops: [
+                    .init(color: .clear, location: 0),
+                    .init(color: .black, location: 0.035),
+                    .init(color: .black, location: 0.94),
+                    .init(color: .clear, location: 1),
+                ], startPoint: .top, endPoint: .bottom)
+            )
             .onChange(of: model.groupIndex) { _, gi in
                 guard model.groups.indices.contains(gi) else { return }
                 withAnimation(.snappy(duration: 0.3)) {
@@ -318,8 +334,9 @@ private struct Shelf: View {
                                 .id(s.id)
                         }
                     }
-                    .padding(.horizontal, 12)
-                    .padding(.vertical, 10)
+                    // Room for the focused card's scale and its shadow.
+                    .padding(.horizontal, 20)
+                    .padding(.vertical, 24)
                 }
                 .scrollIndicators(.never)
                 .scrollClipDisabled()
@@ -406,7 +423,7 @@ private struct SessionCard: View {
                 .stroke(focused ? AnyShapeStyle(.tint) : AnyShapeStyle(.separator),
                         lineWidth: focused ? 2.5 : 1)
         }
-        .shadow(color: .black.opacity(focused ? 0.45 : 0), radius: focused ? 22 : 0, y: 10)
+        .shadow(color: .black.opacity(focused ? 0.5 : 0), radius: focused ? 15 : 0, y: 8)
         .scaleEffect(focused ? 1.07 : 1.0)
         .animation(.snappy(duration: 0.25), value: focused)
     }
