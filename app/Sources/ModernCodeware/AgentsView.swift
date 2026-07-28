@@ -44,9 +44,9 @@ private struct AmbientBackdrop: View {
             VisualEffect(material: .underWindowBackground)
             // Kept low so the vibrancy still reads through the tint.
             RadialGradient(
-                colors: [(recent ? Color.green : Color.orange).opacity(0.16), .clear],
+                colors: [(recent ? Color.green : Color.orange).opacity(0.09), .clear],
                 center: .init(x: 0.12, y: 0.0), startRadius: 0, endRadius: 900)
-            RadialGradient(colors: [Color.blue.opacity(0.11), .clear],
+            RadialGradient(colors: [Color.blue.opacity(0.06), .clear],
                            center: .init(x: 0.95, y: 0.15), startRadius: 0, endRadius: 780)
         }
         .animation(.easeInOut(duration: 0.5), value: recent)
@@ -277,23 +277,16 @@ private struct Shelves: View {
                 }
                 // Bottom inset so the last shelf clears the footer bar.
                 .padding(.top, 4)
-                .padding(.bottom, 26)
+                .padding(.bottom, 36)
             }
             .scrollIndicators(.never)
             // NOT scrollClipDisabled: on the vertical axis that lets shelf
             // content draw over the hero above. Scaled cards are handled by the
             // per-shelf vertical padding instead.
             //
-            // Content dissolves as it passes under the hero rather than being
-            // sliced by a hard edge.
-            .mask(
-                LinearGradient(stops: [
-                    .init(color: .clear, location: 0),
-                    .init(color: .black, location: 0.035),
-                    .init(color: .black, location: 0.94),
-                    .init(color: .clear, location: 1),
-                ], startPoint: .top, endPoint: .bottom)
-            )
+            // No vertical fade. Gradient stops are fractions of the container,
+            // so a fade wide enough to see was eating ~40px — the top of the
+            // first shelf and the bottom shelf's shadow.
             .onChange(of: model.groupIndex) { _, gi in
                 guard model.groups.indices.contains(gi) else { return }
                 withAnimation(.snappy(duration: 0.3)) {
@@ -343,11 +336,13 @@ private struct Shelf: View {
                 // Cards dissolve at the shelf edges rather than being sliced,
                 // which also signals there is more to scroll. Vertical extent is
                 // untouched so the focused card's shadow still escapes.
+                // A shelf is ~1824pt wide, so these fractions are roughly 14pt
+                // of fade — enough to soften the cut, not enough to clip a card.
                 .mask(
                     LinearGradient(stops: [
                         .init(color: .clear, location: 0),
-                        .init(color: .black, location: 0.022),
-                        .init(color: .black, location: 0.965),
+                        .init(color: .black, location: 0.008),
+                        .init(color: .black, location: 0.992),
                         .init(color: .clear, location: 1),
                     ], startPoint: .leading, endPoint: .trailing)
                 )
