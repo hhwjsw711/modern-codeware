@@ -51,6 +51,7 @@ struct RootView: View {
 /// fill here is what made the app look solid: the glass bars were refracting a
 /// local gradient rather than the desktop.
 private struct AmbientBackdrop: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let recent: Bool
     var body: some View {
         ZStack {
@@ -62,7 +63,7 @@ private struct AmbientBackdrop: View {
             RadialGradient(colors: [Color.blue.opacity(0.06), .clear],
                            center: .init(x: 0.95, y: 0.15), startRadius: 0, endRadius: 780)
         }
-        .animation(.easeInOut(duration: 0.5), value: recent)
+        .animation(reduceMotion ? nil : .easeInOut(duration: 0.5), value: recent)
         .ignoresSafeArea()
     }
 }
@@ -107,7 +108,7 @@ private struct TopBar: View {
         GlassEffectContainer(spacing: 18) {
             HStack(spacing: 6) {
                 Image(systemName: "lb.rectangle.roundedbottom")
-                    .font(.system(size: 20)).foregroundStyle(.tertiary)
+                    .optical(20).foregroundStyle(.tertiary)
                     .padding(.trailing, 2)
 
                 ForEach(Section.allCases) { s in
@@ -116,23 +117,23 @@ private struct TopBar: View {
                 }
 
                 Image(systemName: "rb.rectangle.roundedbottom")
-                    .font(.system(size: 20)).foregroundStyle(.tertiary)
+                    .optical(20).foregroundStyle(.tertiary)
                     .padding(.leading, 2)
 
                 Spacer()
 
                 if model.padConnected {
                     Label("CONTROLLER", systemImage: "logo.xbox")
-                        .font(.system(size: 12, weight: .bold))
+                        .optical(12, .bold)
                         .tracking(0.8)
                         .foregroundStyle(.green)
                 }
                 Text("Opus 4.8 · high")
-                    .font(.system(size: 14)).foregroundStyle(.secondary)
+                    .optical(14).foregroundStyle(.secondary)
             }
             .padding(.horizontal, 14)
             .padding(.vertical, 10)
-            .glassEffect(.regular, in: .rect(cornerRadius: 20))
+            .chromeSurface(corner: 20)
         }
     }
 }
@@ -145,10 +146,10 @@ private struct SectionTab: View {
         HStack(spacing: 8) {
             SectionIcon(section: section)
                 .frame(width: 17, height: 17)
-            Text(section.label).font(.system(size: 17, weight: active ? .semibold : .regular))
+            Text(section.label).optical(17, active ? .semibold : .regular)
             if let b = section.badge {
                 Text("\(b)")
-                    .font(.system(size: 12, weight: .bold))
+                    .optical(12, .bold)
                     .padding(.horizontal, 7).padding(.vertical, 3)
                     .background(section == .home ? .orange : Color.secondary.opacity(0.35),
                                 in: .capsule)
@@ -190,7 +191,7 @@ struct SectionIcon: View {
                 .scaledToFit()
         } else {
             Image(systemName: section.symbol)
-                .font(.system(size: 15, weight: .semibold))
+                .optical(15, .semibold)
         }
     }
 }
@@ -207,7 +208,7 @@ private struct FooterBar: View {
             Hint("line.3.horizontal", "Home")
         }
         .padding(.horizontal, 20).padding(.vertical, 12)
-        .glassEffect(.regular, in: .rect(cornerRadius: 18))
+        .chromeSurface(corner: 18)
         .padding(.top, 20)
     }
 }
@@ -238,9 +239,9 @@ private struct Hint: View {
                         .foregroundStyle(.secondary)
                 }
             }
-            .font(.system(size: 21, weight: .regular))
+            .optical(21, .regular)
             Text(label)
-                .font(.system(size: 14, weight: .medium))
+                .optical(14, .medium)
                 .foregroundStyle(.secondary)
         }
     }
@@ -278,6 +279,7 @@ private struct AgentsPage: View {
 /// the same spatial model every TV interface uses, and it means ↑↓ finally
 /// do something on this screen.
 private struct Shelves: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let model: AppModel
 
     var body: some View {
@@ -310,7 +312,7 @@ private struct Shelves: View {
             // first shelf and the bottom shelf's shadow.
             .onChange(of: model.groupIndex) { _, gi in
                 guard model.groups.indices.contains(gi) else { return }
-                withAnimation(.snappy(duration: 0.3)) {
+                withAnimation(reduceMotion ? nil : .focusMove) {
                     outer.scrollTo(model.groups[gi].id, anchor: .center)
                 }
             }
@@ -319,6 +321,7 @@ private struct Shelves: View {
 }
 
 private struct Shelf: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let group: ProjectGroup
     let groupIndex: Int
     let activeGroup: Int
@@ -330,11 +333,11 @@ private struct Shelf: View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 8) {
                 Image(systemName: "folder")
-                    .font(.system(size: 13, weight: .semibold))
+                    .optical(13, .semibold)
                 Text(group.project)
-                    .font(.system(size: 17, weight: .semibold))
+                    .optical(17, .semibold)
                 Text("\(group.sessions.count)")
-                    .font(.system(size: 13, weight: .medium))
+                    .optical(13, .medium)
                     .foregroundStyle(.tertiary)
             }
             .foregroundStyle(isActive ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
@@ -363,7 +366,7 @@ private struct Shelf: View {
                 // untouched so the focused card's shadow still escapes.
                 .onChange(of: activeItem) { _, i in
                     guard isActive, group.sessions.indices.contains(i) else { return }
-                    withAnimation(.snappy(duration: 0.3)) {
+                    withAnimation(reduceMotion ? nil : .focusMove) {
                         inner.scrollTo(group.sessions[i].id, anchor: .center)
                     }
                 }
@@ -384,24 +387,24 @@ private struct Hero: View {
                 HStack(spacing: 12) {
                     StatePill(recent: s.isRecent)
                     Label(s.project, systemImage: "folder")
-                        .font(.system(size: 14)).foregroundStyle(.secondary)
+                        .optical(14).foregroundStyle(.secondary)
                     if let g = group, g.sessions.count > 1 {
                         Text("· \(g.sessions.count) sessions")
-                            .font(.system(size: 14)).foregroundStyle(.tertiary)
+                            .optical(14).foregroundStyle(.tertiary)
                     }
                     Spacer()
-                    Text(s.relative).font(.system(size: 14)).foregroundStyle(.tertiary)
+                    Text(s.relative).optical(14).foregroundStyle(.tertiary)
                 }
                 Text(s.title)
-                    .font(.system(size: 28, weight: .semibold))
+                    .optical(28, .semibold)
                     .lineLimit(1).minimumScaleFactor(0.7)
                 if !s.lastText.isEmpty {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("LAST SAID")
-                            .font(.system(size: 10, weight: .bold)).tracking(1.5)
+                            .optical(10, .bold).tracking(1.5)
                             .foregroundStyle(.tertiary)
                         Text(MarkdownPreview.inline(s.lastText))
-                            .font(.system(size: 16))
+                            .optical(16, .medium)
                             .foregroundStyle(.secondary)
                             .lineLimit(2)
                     }
@@ -409,7 +412,7 @@ private struct Hero: View {
                     .overlay(alignment: .leading) { Capsule().fill(.tint).frame(width: 3) }
                 }
                 Spacer(minLength: 0)
-                Text(s.activity).font(.system(size: 13)).foregroundStyle(.tertiary)
+                Text(s.activity).optical(13).foregroundStyle(.tertiary)
             }
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
@@ -430,7 +433,7 @@ private struct StatePill: View {
     let recent: Bool
     var body: some View {
         Text(recent ? "RECENT" : "IDLE")
-            .font(.system(size: 11, weight: .bold)).tracking(1.4)
+            .optical(11, .bold).tracking(1.4)
             .foregroundStyle(recent ? .green : .secondary)
             .padding(.horizontal, 11).padding(.vertical, 5)
             .background((recent ? Color.green : .secondary).opacity(0.16), in: .capsule)
@@ -438,6 +441,7 @@ private struct StatePill: View {
 }
 
 private struct SessionCard: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let session: Session
     let focused: Bool
 
@@ -448,31 +452,31 @@ private struct SessionCard: View {
                     .fill(session.isRecent ? .green : Color.secondary.opacity(0.45))
                     .frame(width: 8, height: 8)
                 Text(session.relative)
-                    .font(.system(size: 11, weight: .medium))
+                    .optical(11, .medium)
                     .foregroundStyle(.tertiary)
                 Spacer()
                 if !session.looksSubstantial {
                     // Marked rather than hidden: a two-turn session is probably
                     // noise, but that is your call, not the app's.
                     Image(systemName: "circle.dotted")
-                        .font(.system(size: 10)).foregroundStyle(.tertiary)
+                        .optical(10).foregroundStyle(.tertiary)
                 }
             }
             Text(session.title)
-                .font(.system(size: 15, weight: .semibold))
+                .optical(15, .semibold)
                 .lineLimit(2).multilineTextAlignment(.leading)
 
             // The preview that makes the card worth looking at: what the agent
             // actually last said, not just what the session is called.
             if !session.lastText.isEmpty {
                 Text(MarkdownPreview.inline(session.lastText, limit: 180))
-                    .font(.system(size: 12))
+                    .optical(12, .medium)
                     .foregroundStyle(.secondary)
                     .lineLimit(3).multilineTextAlignment(.leading)
             }
             Spacer(minLength: 0)
             Text(session.activity)
-                .font(.system(size: 11)).foregroundStyle(.tertiary)
+                .optical(11).foregroundStyle(.tertiary)
         }
         .padding(16)
         .frame(width: 248, height: 168, alignment: .topLeading)
@@ -483,7 +487,7 @@ private struct SessionCard: View {
                         lineWidth: focused ? 2.5 : 1)
         }
         .shadow(color: .black.opacity(focused ? 0.55 : 0), radius: focused ? 16 : 0, y: 12)
-        .scaleEffect(focused ? 1.07 : 1.0)
-        .animation(.snappy(duration: 0.25), value: focused)
+        .scaleEffect(focused && !reduceMotion ? 1.07 : 1.0)
+        .animation(reduceMotion ? .easeOut(duration: 0.12) : .focusScale, value: focused)
     }
 }
