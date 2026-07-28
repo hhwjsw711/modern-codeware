@@ -102,10 +102,11 @@ struct DictateBar: View {
     let pressure: Float
     let waveform: [Float]
     let liveText: String
+    let transcribing: Bool
     let draft: String
 
     private var arming: Double { min(1, Double(pressure) / 0.5) }
-    private var visible: Bool { mode == .dictate || !draft.isEmpty }
+    private var visible: Bool { mode == .dictate || transcribing || !draft.isEmpty }
 
     var body: some View {
         Group {
@@ -115,13 +116,18 @@ struct DictateBar: View {
                         .foregroundStyle(mode == .dictate ? .red : .secondary)
 
                     if mode == .dictate {
-                        if liveText.isEmpty {
-                            Text("Dictating").optical(17, .medium).foregroundStyle(.red)
-                        } else {
-                            Text(liveText).optical(19, .medium).lineLimit(2)
-                        }
+                        Text("Dictating").optical(17, .medium).foregroundStyle(.red)
                         Spacer(minLength: 12)
                         Waveform(samples: waveform, tint: .red)
+                    } else if transcribing {
+                        // No partials from the hosted endpoint, so this is the
+                        // honest state rather than a stalled empty transcript.
+                        Text("Transcribing…").optical(17, .medium).foregroundStyle(.blue)
+                        Spacer()
+                        ProgressView().controlSize(.small)
+                    } else if !liveText.isEmpty {
+                        Text(liveText).optical(18, .medium).lineLimit(2)
+                        Spacer()
                     } else {
                         // Never auto-sent (D10): you always see what it heard.
                         Text(draft).optical(18, .medium).lineLimit(2)

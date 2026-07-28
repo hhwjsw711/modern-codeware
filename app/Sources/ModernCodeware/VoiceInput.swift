@@ -40,15 +40,16 @@ final class VoiceInput {
     private var pump: Timer?
     private var capture: AVAudioFile?
 
-    /// Terms to bias toward — projects actually on disk plus a baseline of domain
-    /// vocabulary. Applied at model load, so set it before `prepare()`.
-    var vocabulary: [String] = Vocabulary.baseline
-    var modelState: Parakeet.State = .idle
+    var asrState: FalASR.State = .idle
+    var hasKey = true
 
-    private let parakeet = Parakeet()
+    private let asr = FalASR()
     private let queue = SampleQueue()
-    /// Parakeet runs at 16kHz mono; the mic does not, so buffers are resampled.
-    private let modelRate: Double = 16_000
+    /// Upload at 16kHz mono — a 14.7s clip goes from 1.4MB to 474KB, and the
+    /// model resamples to this anyway.
+    private let uploadRate: Double = 16_000
+    /// The whole utterance, accumulated so it can be written as one file.
+    private var utterance: [Float] = []
 
     /// Where held-trigger audio lands, for benching engines against real
     /// utterances with real vocabulary. No leaderboard can say how any of them
@@ -73,47 +74,72 @@ final class VoiceInput {
         }
     }
 
-    /// Downloads and warms the model at launch. CoreML cold-compiles the encoder
-    /// in seconds and the cache dies on every macOS point update, so this must not
-    /// happen on the first trigger hold — §1, audit every latency on the input path.
     func prepare() async {
-        let terms = vocabulary
-        await parakeet.load(vocabulary: terms) { state in
-            Task { @MainActor in self.modelState = state }
+        hasKey = await asr.hasKey
+        if !hasKey {
+            engineNote = "no fal key — see ~/.config/modern-codeware/fal-key"
         }
     }
 
     // MARK: Dictation
 
     func beginDictation() {
-        guard !micDenied, modelState == .ready else { return }
+        guard !micDenied, hasKey else { return }
         liveText = ""
+        engineNote = nil
+        asrState = .idle
+        utterance.removeAll(keepingCapacity: true)
         queue.reset()
-        Task {
-            await parakeet.begin(
-                onPartial: { partial in
-                    Task { @MainActor in
-                        if !partial.isEmpty { self.liveText = partial }
-                    }
-                },
-                onError: { message in
-                    Task { @MainActor in self.engineNote = message }
-                })
-        }
         startMetering()
     }
 
     func endDictation() {
         stopMetering()
+        // Whatever the pump had not drained still belongs to this utterance.
+        utterance.append(contentsOf: queue.drain())
+        let samples = utterance
+        utterance.removeAll(keepingCapacity: true)
+
+        guard samples.count > 4_800 else { return }   // < 0.3s is a stray press
+        asrState = .transcribing
         Task {
-            // Whatever the pump had not drained yet still belongs to this utterance.
-            let tail = queue.drain()
-            if !tail.isEmpty { await parakeet.feed(tail) }
-            let final = await parakeet.end(onError: { message in
-                Task { @MainActor in self.engineNote = message }
-            })
-            if let final { self.liveText = final }
+            guard let wav = Self.writeWAV(samples, rate: uploadRate) else {
+                self.asrState = .failed("could not write audio")
+                return
+            }
+            switch await asr.transcribe(wav: wav) {
+            case .text(let text):
+                self.liveText = text
+                self.asrState = .idle
+            case .failed(let why):
+                self.asrState = .failed(why)
+                self.engineNote = why
+            }
+            try? FileManager.default.removeItem(at: wav)
         }
+    }
+
+    /// 16kHz mono 16-bit — smallest thing the endpoint accepts without quality loss.
+    nonisolated private static func writeWAV(_ samples: [Float], rate: Double) -> URL? {
+        let url = FileManager.default.temporaryDirectory
+            .appending(path: "utterance-\(UUID().uuidString).wav")
+        let settings: [String: Any] = [
+            AVFormatIDKey: kAudioFormatLinearPCM,
+            AVSampleRateKey: rate,
+            AVNumberOfChannelsKey: 1,
+            AVLinearPCMBitDepthKey: 16,
+            AVLinearPCMIsFloatKey: false,
+        ]
+        guard let file = try? AVAudioFile(forWriting: url, settings: settings),
+              let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat,
+                                            frameCapacity: AVAudioFrameCount(samples.count))
+        else { return nil }
+        buffer.frameLength = AVAudioFrameCount(samples.count)
+        samples.withUnsafeBufferPointer { src in
+            buffer.floatChannelData?[0].update(from: src.baseAddress!, count: samples.count)
+        }
+        guard (try? file.write(from: buffer)) != nil else { return nil }
+        return url
     }
 
     // MARK: Metering + capture
@@ -124,7 +150,7 @@ final class VoiceInput {
         let micFormat = input.inputFormat(forBus: 0)
         guard micFormat.channelCount > 0, micFormat.sampleRate > 0,
               let target = AVAudioFormat(commonFormat: .pcmFormatFloat32,
-                                         sampleRate: modelRate, channels: 1,
+                                         sampleRate: uploadRate, channels: 1,
                                          interleaved: false) else { return }
 
         capture = Self.makeCaptureFile(format: micFormat)
@@ -145,12 +171,8 @@ final class VoiceInput {
                 self.waveform.removeFirst()
                 self.waveform.append(v)
 
-                // Drain to the model here rather than spawning a Task per audio
-                // buffer — ~47/sec versus 30, batched into one hand-off.
-                let chunk = self.queue.drain()
-                if !chunk.isEmpty {
-                    Task { await self.parakeet.feed(chunk) }
-                }
+                // Accumulate the utterance here rather than in the audio thread.
+                self.utterance.append(contentsOf: self.queue.drain())
             }
         }
     }

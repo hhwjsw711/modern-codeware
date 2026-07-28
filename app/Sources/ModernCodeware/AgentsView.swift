@@ -38,6 +38,7 @@ struct RootView: View {
                            pressure: model.triggerPressure,
                            waveform: voice.waveform,
                            liveText: voice.liveText,
+                           transcribing: voice.asrState == .transcribing,
                            draft: model.draft)
                     .padding(.horizontal, safeMargin)
                 FooterBar().padding(.horizontal, safeMargin)
@@ -161,19 +162,16 @@ private struct TopBar: View {
         HStack(spacing: 14) {
             // Without this, holding a trigger before the model is ready does
             // nothing at all and looks broken.
-            switch voice.modelState {
-            case .loading:
-                Label("loading speech model", systemImage: "arrow.down.circle")
-                    .optical(12, .semibold).foregroundStyle(.orange)
+            switch voice.asrState {
+            case .transcribing:
+                Label("transcribing", systemImage: "waveform")
+                    .optical(12, .semibold).foregroundStyle(.blue)
                     .lineLimit(1).fixedSize()
             case .failed(let why):
                 Label(why, systemImage: "exclamationmark.triangle")
-                    .optical(12, .semibold).foregroundStyle(.red)
-                    .lineLimit(1).frame(maxWidth: 260)
+                    .optical(12, .semibold).foregroundStyle(.orange)
+                    .lineLimit(1).frame(maxWidth: 320)
             case .idle:
-                Text("speech model idle").optical(12).foregroundStyle(.secondary)
-                    .lineLimit(1).fixedSize()
-            case .ready:
                 if let note = voice.engineNote {
                     Label(note, systemImage: "exclamationmark.triangle")
                         .optical(12, .semibold).foregroundStyle(.orange)

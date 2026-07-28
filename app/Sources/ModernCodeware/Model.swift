@@ -194,9 +194,6 @@ final class AppModel {
             let data = try await Self.run(script: script)
             sessions = try JSONDecoder().decode([Session].self, from: data)
             regroup()
-            // Repo names are the terms most likely to be misheard and most
-            // likely to matter, so bias toward the ones actually on disk.
-            voice?.vocabulary = Vocabulary.terms(projects: groups.map(\.project))
             loadError = sessions.isEmpty ? "no sessions found" : nil
         } catch {
             loadError = error.localizedDescription
