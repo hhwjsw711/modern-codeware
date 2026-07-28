@@ -2,3 +2,5 @@ node_modules/
 *.app/
 hidprobe
 axprobe
+.build/
+app/ModernCodeware.app/
