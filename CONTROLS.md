@@ -110,8 +110,8 @@ A settled transcript owns them wherever it appears, free mode included — that 
 same rule as a decision card, and skipping it was a real bug: free mode swallowed
 both and the captions on screen described an action that could not happen.
 
-Ⓐ's caption is derived from the same value that chooses its branch, so "Confirm"
-cannot appear on something that will silently copy instead.
+Captions come from the model rather than being recomputed in the view, so a button
+cannot end up named for something other than what it does.
 
 ## Notes
 
