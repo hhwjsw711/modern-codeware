@@ -322,19 +322,29 @@ struct SectionIcon: View {
 
 private struct FooterBar: View {
     var body: some View {
-        HStack(spacing: 24) {
-            Hint("a.circle.fill", tint: .green,  "Open")
-            Hint("x.circle.fill", tint: .blue,   "Stop agent")
-            Hint("y.circle.fill", tint: .yellow, "Menu")
-            Spacer()
-            Hint("lt.rectangle.roundedtop", "Talk")
-            Hint("rt.rectangle.roundedtop", "Dictate")
-            Hint("l.joystick", "Scroll")
-            Hint("line.3.horizontal", "Home")
+        // Same failure the top bar had: an overflowing HStack compresses Text
+        // rather than dropping content, so every caption broke into a vertical
+        // column of letters. Labels first, glyphs only when they will not fit.
+        ViewThatFits(in: .horizontal) {
+            row(showLabels: true)
+            row(showLabels: false)
         }
         .padding(.horizontal, 20).padding(.vertical, 12)
         .chromeSurface(corner: 18)
         .padding(.top, 20)
+    }
+
+    private func row(showLabels: Bool) -> some View {
+        HStack(spacing: showLabels ? 24 : 18) {
+            Hint("a.circle.fill", tint: .green,  "Open",       showLabel: showLabels)
+            Hint("x.circle.fill", tint: .blue,   "Stop agent", showLabel: showLabels)
+            Hint("y.circle.fill", tint: .yellow, "Menu",       showLabel: showLabels)
+            Spacer(minLength: 12)
+            Hint("lt.rectangle.roundedtop", "Talk",    showLabel: showLabels)
+            Hint("rt.rectangle.roundedtop", "Dictate", showLabel: showLabels)
+            Hint("l.joystick",              "Scroll",  showLabel: showLabels)
+            Hint("line.3.horizontal",       "Home",    showLabel: showLabels)
+        }
     }
 }
 
@@ -347,9 +357,11 @@ private struct Hint: View {
     private let symbol: String
     private let tint: Color?
     private let label: String
+    private let showLabel: Bool
 
-    init(_ symbol: String, tint: Color? = nil, _ label: String) {
+    init(_ symbol: String, tint: Color? = nil, _ label: String, showLabel: Bool = true) {
         self.symbol = symbol; self.tint = tint; self.label = label
+        self.showLabel = showLabel
     }
 
     var body: some View {
@@ -365,10 +377,17 @@ private struct Hint: View {
                 }
             }
             .optical(21, .regular)
-            Text(label)
-                .optical(14, .medium)
-                .foregroundStyle(.secondary)
+            if showLabel {
+                Text(label)
+                    .optical(14, .medium)
+                    .foregroundStyle(.secondary)
+                    // Never wrap: a caption broken across lines is worse than a
+                    // caption that is absent.
+                    .lineLimit(1)
+                    .fixedSize()
+            }
         }
+        .accessibilityLabel(label)
     }
 }
 
