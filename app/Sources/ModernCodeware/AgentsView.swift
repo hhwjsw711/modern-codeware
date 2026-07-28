@@ -27,7 +27,7 @@ struct RootView: View {
                 AgentsPage(model: model)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
-            .padding(.vertical, 40)
+            .padding(.top, 40)
 
             // Footer floats above the content so shelves scroll UNDER it and
             // blur behind the glass, rather than hard-cutting short of it.
@@ -301,7 +301,7 @@ private struct Shelves: View {
             // scroll itself spans the full height — so both clip edges land
             // behind an opaque element rather than in open space.
             .contentMargins(.top, heroHeight + heroGap, for: .scrollContent)
-            .contentMargins(.bottom, 108, for: .scrollContent)
+            .contentMargins(.bottom, 132, for: .scrollContent)
             .scrollIndicators(.never)
             // NOT scrollClipDisabled: on the vertical axis that lets shelf
             // content draw over the hero above. Scaled cards are handled by the
