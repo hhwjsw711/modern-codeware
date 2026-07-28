@@ -10,7 +10,7 @@ struct ModernCodewareApp: App {
     var body: some Scene {
         WindowGroup {
             RootView(model: model, voice: voice)
-                .onAppear { model.voice = voice; wirePad(); goFullScreen(); voice.requestMicAccess() }
+                .onAppear { model.voice = voice; wirePad(); goFullScreen(); voice.requestMicAccess(); Task { await voice.prepare() } }
         }
         .windowStyle(.hiddenTitleBar)
     }

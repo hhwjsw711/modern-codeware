@@ -1,32 +1,37 @@
 import AVFoundation
 import AppKit
 import Observation
+import Speech
 
 /// Width of the rolling waveform window. File-scope rather than a static member:
 /// referencing `Self` in a stored-property initializer trips the @Observable macro.
 let waveformSampleCount = 96
 
-/// Push-to-talk plumbing: Wispr Flow drives transcription, we drive the level
-/// meter and the state machine around it.
+/// Push-to-talk transcription, entirely on-device.
 ///
-/// Flow owns "audio is live" — it draws its own overlay and we cannot suppress
-/// it. Our indicators say which MODE you are in and what happens on release,
-/// which is information Flow does not have.
+/// Uses `DictationTranscriber` (macOS 26) rather than driving Wispr Flow. Flow
+/// worked, but it pastes into whatever field has focus — so reading the text back
+/// would have meant a hidden NSTextField and clipboard timing. Native hands us the
+/// text as a value, streams volatile results so words appear as they are spoken,
+/// and needs no paid seat, no private URL scheme and no third-party process.
 ///
-/// The meter taps the mic ourselves rather than faking a pulse: a pulse that
-/// animates whether or not audio arrives is exactly the non-causal feedback
-/// apple-design §13 warns against. macOS permits concurrent input clients, so
-/// this coexists with Flow's own capture.
+/// The surface here is deliberately narrow — `beginDictation`, `endDictation`,
+/// `waveform`, `liveText` — so swapping the engine later touches only this file.
 @Observable
 @MainActor
 final class VoiceInput {
     /// Smoothed 0…1 microphone level.
     var level: Float = 0
-    /// Rolling amplitude history — the newest sample is last. Drawn as a
-    /// mirrored waveform so it reads as the shape of what you actually said,
-    /// rather than a row of bars that only shows the current instant.
+    /// Rolling amplitude history, newest last. Mirrored into a waveform so it
+    /// shows the shape of the utterance, not only the current instant.
     var waveform: [Float] = Array(repeating: 0, count: waveformSampleCount)
+
+    /// Transcript as it arrives. Volatile segments are replaced in place, so this
+    /// updates mid-utterance rather than only at the end.
+    var liveText: String = ""
     var micDenied = false
+    var engineNote: String?
+    var lastCapture: URL?
 
     private let engine = AVAudioEngine()
     private var running = false
@@ -34,9 +39,18 @@ final class VoiceInput {
     private var pump: Timer?
     private var capture: AVAudioFile?
 
-    /// Where held-trigger audio lands. Engine-agnostic on purpose: whichever STT
-    /// we settle on has to be judged on real utterances with real vocabulary, and
-    /// a leaderboard cannot tell us how any of them handle "noah/backfill-c-curation".
+    private var analyzerFormat: AVAudioFormat?
+    private var analyzer: SpeechAnalyzer?
+    private var transcriber: DictationTranscriber?
+    private var feed: AsyncStream<AnalyzerInput>.Continuation?
+    private var resultsTask: Task<Void, Never>?
+    /// Keyed by segment start so a volatile update replaces its own segment
+    /// rather than appending a duplicate.
+    private var segments: [(start: Double, text: String)] = []
+
+    /// Where held-trigger audio lands, for benching engines against real
+    /// utterances with real vocabulary. No leaderboard can say how any of them
+    /// handles "noah/backfill-c-curation".
     nonisolated static func samplesDirectory() -> URL {
         let dir = FileManager.default.homeDirectoryForCurrentUser
             .appending(path: "modern-codeware/samples")
@@ -44,26 +58,7 @@ final class VoiceInput {
         return dir
     }
 
-    /// Most recent capture, for benching.
-    var lastCapture: URL?
-
-    // MARK: Wispr Flow
-
-    /// Undocumented but stable: the same routes a public Raycast extension uses.
-    /// Verified working via `open -b com.electron.wispr-flow`.
-    private enum Flow {
-        static func send(_ route: String) {
-            guard let url = URL(string: "wispr-flow://\(route)") else { return }
-            NSWorkspace.shared.open(url)
-        }
-        static func start() { send("start-hands-free") }
-        static func stop() { send("stop-hands-free") }
-    }
-
-    func beginDictation() { Flow.start(); startMetering() }
-    func endDictation() { Flow.stop(); stopMetering() }
-
-    // MARK: Metering
+    // MARK: Setup
 
     func requestMicAccess() {
         switch AVCaptureDevice.authorizationStatus(for: .audio) {
@@ -76,35 +71,96 @@ final class VoiceInput {
         }
     }
 
-    func startMetering() {
+    /// Warms the model at launch so the first trigger hold is no slower than the
+    /// rest — §1 says be vigilant about every latency on the input path.
+    func prepare() async {
+        let locale = Locale(identifier: "en-US")
+        guard await DictationTranscriber.installedLocales
+            .contains(where: { $0.identifier(.bcp47) == "en-US" }) else {
+            engineNote = "en-US dictation model not installed"
+            return
+        }
+        let t = DictationTranscriber(locale: locale,
+                                     contentHints: [],
+                                     transcriptionOptions: [],
+                                     reportingOptions: [.volatileResults],
+                                     attributeOptions: [])
+        transcriber = t
+        analyzerFormat = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [t])
+        if analyzerFormat == nil { engineNote = "no compatible audio format" }
+    }
+
+    // MARK: Dictation
+
+    func beginDictation() {
+        guard !micDenied, let transcriber, let analyzerFormat else { return }
+        liveText = ""
+        segments = []
+
+        // The analyzer is created synchronously and started in a Task. Buffers
+        // yielded before start() are held by the stream, so no leading audio is
+        // lost to the async hop.
+        let (stream, continuation) = AsyncStream<AnalyzerInput>.makeStream()
+        feed = continuation
+        let a = SpeechAnalyzer(inputSequence: stream, modules: [transcriber])
+        analyzer = a
+
+        resultsTask = Task { [weak self] in
+            do {
+                for try await result in transcriber.results {
+                    let text = String(result.text.characters)
+                    let start = result.range.start.seconds
+                    await self?.apply(segment: text, at: start)
+                }
+            } catch {
+                let message = error.localizedDescription
+                await MainActor.run { self?.engineNote = message }
+            }
+        }
+
+        Task { try? await a.start(inputSequence: stream) }
+        startMetering(convertingTo: analyzerFormat)
+    }
+
+    func endDictation() {
+        stopMetering()
+        feed?.finish()
+        feed = nil
+        let a = analyzer
+        analyzer = nil
+        Task { try? await a?.finalizeAndFinishThroughEndOfInput() }
+    }
+
+    /// Volatile results arrive repeatedly for the same time range, so segments are
+    /// upserted by start time rather than appended.
+    private func apply(segment text: String, at start: Double) {
+        if let i = segments.firstIndex(where: { abs($0.start - start) < 0.01 }) {
+            segments[i].text = text
+        } else {
+            segments.append((start, text))
+            segments.sort { $0.start < $1.start }
+        }
+        liveText = segments.map(\.text).joined(separator: " ")
+    }
+
+    // MARK: Metering + capture
+
+    private func startMetering(convertingTo target: AVAudioFormat) {
         guard !running, !micDenied else { return }
         let input = engine.inputNode
-        let format = input.inputFormat(forBus: 0)
-        guard format.channelCount > 0, format.sampleRate > 0 else { return }
+        let micFormat = input.inputFormat(forBus: 0)
+        guard micFormat.channelCount > 0, micFormat.sampleRate > 0 else { return }
 
-        // Tap installation is deliberately delegated to a `nonisolated` helper.
-        //
-        // A closure written inside a @MainActor context INHERITS that isolation,
-        // regardless of what it captures — and `installTap`'s block is not
-        // @Sendable, so nothing prevents the inference. Calling it from the
-        // realtime audio thread then trips Swift's isolation assertion and traps
-        // (EXC_BREAKPOINT in _swift_task_checkIsolatedSwift). Removing `self`
-        // from the capture list does not help; the closure's own isolation is
-        // the problem.
-        // Also capture to disk. Same tap, so the recording is exactly the audio
-        // the meter reacted to — no second mic client, no drift.
-        capture = Self.makeCaptureFile(format: format)
+        capture = Self.makeCaptureFile(format: micFormat)
         lastCapture = capture?.url
 
-        Self.installMeterTap(on: input, format: format, box: meter, file: capture)
+        Self.installTap(on: input, micFormat: micFormat, target: target,
+                        box: meter, file: capture, feed: feed)
 
         do { try engine.start() } catch { capture = nil; return }
         running = true
 
         let box = meter
-
-        // Pull at display-ish rate rather than pushing a Task per audio buffer
-        // (~47/sec, all of them coalescing into one visible frame anyway).
         pump = Timer.scheduledTimer(withTimeInterval: 1.0 / 30, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
@@ -116,7 +172,7 @@ final class VoiceInput {
         }
     }
 
-    func stopMetering() {
+    private func stopMetering() {
         pump?.invalidate()
         pump = nil
         guard running else { level = 0; return }
@@ -131,10 +187,7 @@ final class VoiceInput {
 }
 
 extension VoiceInput {
-    /// nonisolated so the tap closure is NOT inferred as @MainActor. This is the
-    /// whole reason this function exists.
     nonisolated private static func makeCaptureFile(format: AVAudioFormat) -> AVAudioFile? {
-        // Timestamped by wall clock so a bench run reads in order.
         let stamp = ISO8601DateFormatter()
         stamp.formatOptions = [.withYear, .withMonth, .withDay, .withTime]
         let name = stamp.string(from: Date())
@@ -144,28 +197,68 @@ extension VoiceInput {
         return try? AVAudioFile(forWriting: url, settings: format.settings)
     }
 
-    nonisolated private static func installMeterTap(on input: AVAudioInputNode,
-                                                    format: AVAudioFormat,
-                                                    box: LevelBox,
-                                                    file: AVAudioFile?) {
+    /// nonisolated so the tap closure is NOT inferred as @MainActor.
+    ///
+    /// A closure written inside a @MainActor context inherits that isolation, and
+    /// `installTap`'s block is not @Sendable so nothing prevents the inference.
+    /// Calling it from the realtime audio thread then trips
+    /// `_swift_task_checkIsolatedSwift` and traps. This function exists purely to
+    /// give the closure a non-isolated home.
+    nonisolated private static func installTap(on input: AVAudioInputNode,
+                                              micFormat: AVAudioFormat,
+                                              target: AVAudioFormat,
+                                              box: LevelBox,
+                                              file: AVAudioFile?,
+                                              feed: AsyncStream<AnalyzerInput>.Continuation?) {
         input.removeTap(onBus: 0)   // idempotent; installing twice on a bus traps
-        input.installTap(onBus: 0, bufferSize: 1024, format: format) { buffer, _ in
+        let converter = micFormat == target ? nil : AVAudioConverter(from: micFormat, to: target)
+
+        input.installTap(onBus: 0, bufferSize: 1024, format: micFormat) { buffer, _ in
             // Single writer from the tap thread, which is what AVAudioFile wants.
             try? file?.write(from: buffer)
 
-            guard let channel = buffer.floatChannelData?[0] else { return }
-            let n = Int(buffer.frameLength)
-            guard n > 0 else { return }
+            if let channel = buffer.floatChannelData?[0] {
+                let n = Int(buffer.frameLength)
+                if n > 0 {
+                    var sum: Float = 0
+                    for i in 0..<n { sum += channel[i] * channel[i] }
+                    let rms = (sum / Float(n)).squareRoot()
+                    // dBFS → 0…1 over a 50 dB window, roughly a voice at
+                    // conversational distance.
+                    let db = 20 * log10(max(rms, 1e-7))
+                    box.write(max(0, min(1, (db + 50) / 50)))
+                }
+            }
 
-            var sum: Float = 0
-            for i in 0..<n { sum += channel[i] * channel[i] }
-            let rms = (sum / Float(n)).squareRoot()
-
-            // dBFS → 0…1 across a 50 dB window, roughly the useful range of a
-            // voice at conversational distance.
-            let db = 20 * log10(max(rms, 1e-7))
-            box.write(max(0, min(1, (db + 50) / 50)))
+            guard let feed else { return }
+            if let converter {
+                if let out = convert(buffer, with: converter, to: target) {
+                    feed.yield(AnalyzerInput(buffer: out))
+                }
+            } else {
+                feed.yield(AnalyzerInput(buffer: buffer))
+            }
         }
+    }
+
+    /// The mic rarely runs at the format the analyzer wants, so resample per buffer.
+    nonisolated private static func convert(_ buffer: AVAudioPCMBuffer,
+                                            with converter: AVAudioConverter,
+                                            to target: AVAudioFormat) -> AVAudioPCMBuffer? {
+        let ratio = target.sampleRate / buffer.format.sampleRate
+        let capacity = AVAudioFrameCount(Double(buffer.frameLength) * ratio) + 1024
+        guard let out = AVAudioPCMBuffer(pcmFormat: target, frameCapacity: capacity)
+        else { return nil }
+
+        var supplied = false
+        var error: NSError?
+        converter.convert(to: out, error: &error) { _, status in
+            if supplied { status.pointee = .noDataNow; return nil }
+            supplied = true
+            status.pointee = .haveData
+            return buffer
+        }
+        return error == nil && out.frameLength > 0 ? out : nil
     }
 }
 
@@ -173,8 +266,8 @@ extension VoiceInput {
 ///
 /// Deliberately outside any actor: the audio tap must not touch isolated state.
 /// Smoothing lives here so it happens at audio rate — fast attack so the meter
-/// snaps up with your voice, slow release so it falls back instead of strobing
-/// on every syllable.
+/// snaps up with your voice, slow release so it falls back instead of strobing on
+/// every syllable.
 private final class LevelBox: @unchecked Sendable {
     private let lock = NSLock()
     private var value: Float = 0

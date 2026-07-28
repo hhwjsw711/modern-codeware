@@ -37,6 +37,7 @@ struct RootView: View {
                 DictateBar(mode: model.voiceMode,
                            pressure: model.triggerPressure,
                            waveform: voice.waveform,
+                           liveText: voice.liveText,
                            draft: model.draft)
                     .padding(.horizontal, safeMargin)
                 FooterBar().padding(.horizontal, safeMargin)
@@ -45,7 +46,8 @@ struct RootView: View {
 
             CommandOverlay(mode: model.voiceMode,
                            pressure: model.triggerPressure,
-                           waveform: voice.waveform)
+                           waveform: voice.waveform,
+                           liveText: voice.liveText)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea()

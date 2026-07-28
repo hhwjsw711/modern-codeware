@@ -38,6 +38,7 @@ struct CommandOverlay: View {
     let mode: VoiceMode
     let pressure: Float
     let waveform: [Float]
+    let liveText: String
 
     private var arming: Double { min(1, Double(pressure) / 0.5) }
 
@@ -47,7 +48,14 @@ struct CommandOverlay: View {
             case .command:
                 capsule {
                     Image(systemName: "lt.rectangle.roundedtop").optical(22)
-                    Text("Listening").optical(19, .medium)
+                    // Live text once there is any, otherwise the prompt. The
+                    // waveform stays either way — it is the proof the mic is hot.
+                    if liveText.isEmpty {
+                        Text("Listening").optical(19, .medium).foregroundStyle(.secondary)
+                    } else {
+                        Text(liveText).optical(20, .medium).lineLimit(2)
+                            .frame(maxWidth: 620, alignment: .leading)
+                    }
                     Waveform(samples: waveform, tint: .green)
                 }
             case .parsed(let intent):
@@ -82,6 +90,7 @@ struct DictateBar: View {
     let mode: VoiceMode
     let pressure: Float
     let waveform: [Float]
+    let liveText: String
     let draft: String
 
     private var arming: Double { min(1, Double(pressure) / 0.5) }
@@ -95,9 +104,13 @@ struct DictateBar: View {
                         .foregroundStyle(mode == .dictate ? .red : .secondary)
 
                     if mode == .dictate {
-                        Text("Dictating").optical(17, .medium).foregroundStyle(.red)
+                        if liveText.isEmpty {
+                            Text("Dictating").optical(17, .medium).foregroundStyle(.red)
+                        } else {
+                            Text(liveText).optical(19, .medium).lineLimit(2)
+                        }
+                        Spacer(minLength: 12)
                         Waveform(samples: waveform, tint: .red)
-                        Spacer()
                     } else {
                         // Never auto-sent (D10): you always see what it heard.
                         Text(draft).optical(18, .medium).lineLimit(2)
