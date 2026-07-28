@@ -2,6 +2,26 @@ import AVFoundation
 import FluidAudio
 import Foundation
 
+/// Appends to a file because os_log produced nothing searchable for this app and
+/// the error string is truncated in the UI. Temporary, for diagnosing the voice
+/// path.
+enum Diag {
+    private static let url = FileManager.default.homeDirectoryForCurrentUser
+        .appending(path: "modern-codeware/samples/voice.log")
+
+    static func log(_ message: String) {
+        let line = "\(Date().formatted(date: .omitted, time: .standard))  \(message)\n"
+        if let data = line.data(using: .utf8) {
+            if FileManager.default.fileExists(atPath: url.path),
+               let h = try? FileHandle(forWritingTo: url) {
+                h.seekToEndOfFile(); try? h.write(contentsOf: data); try? h.close()
+            } else {
+                try? data.write(to: url)
+            }
+        }
+    }
+}
+
 /// Parakeet TDT via FluidAudio (CoreML). One engine, streaming and biased.
 ///
 /// Replaces Apple's `SpeechTranscriber`, which streams nicely but whose
@@ -23,6 +43,7 @@ actor Parakeet {
     private var manager: SlidingWindowAsrManager?
     private var updatesTask: Task<Void, Never>?
     private var streaming = false
+    private var fedSamples = 0
 
     /// CoreML cold-compiles the encoder in seconds, and the cache is invalidated
     /// by every macOS point update — so load at launch, never on first hold.
@@ -49,8 +70,10 @@ actor Parakeet {
                 vocabulary: CustomVocabularyContext(terms: terms), ctcModels: ctc)
 
             manager = m
+            Diag.log("models loaded, vocab terms=\(terms.count)")
             onState(.ready)
         } catch {
+            Diag.log("load FAILED: \(error)")
             onState(.failed(error.localizedDescription))
         }
     }
@@ -66,17 +89,23 @@ actor Parakeet {
         // that installs a continuation, so attaching after the stream is running
         // can miss the early hypotheses.
         updatesTask = Task {
+            var n = 0
             for await update in await manager.transcriptionUpdates {
+                n += 1
+                Diag.log("partial #\(n) confirmed=\(update.isConfirmed) text=\(update.text.debugDescription)")
                 onPartial(update.text)
             }
+            Diag.log("updates stream ended after \(n) partials")
         }
 
         do {
             try await manager.startStreaming()
             streaming = true
+            Diag.log("startStreaming ok")
         } catch {
             updatesTask?.cancel()
             updatesTask = nil
+            Diag.log("startStreaming FAILED: \(error)")
             onError("startStreaming: \(error.localizedDescription)")
         }
     }
@@ -85,6 +114,7 @@ actor Parakeet {
     /// it cannot cross into the actor. The buffer is rebuilt here from a known
     /// 16kHz mono format, which is what the model wants anyway.
     func feed(_ samples: [Float]) async {
+        fedSamples += samples.count
         guard streaming, let manager, !samples.isEmpty,
               let format = Self.modelFormat,
               let buffer = AVAudioPCMBuffer(pcmFormat: format,
@@ -107,10 +137,14 @@ actor Parakeet {
     func end(onError: @escaping @Sendable (String) -> Void) async -> String? {
         guard streaming, let manager else { return nil }
         streaming = false
+        Diag.log("end: fed \(fedSamples) samples (\(String(format: "%.2f", Double(fedSamples)/16000))s)")
+        fedSamples = 0
         var text: String?
         do {
             text = try await manager.finish()
+            Diag.log("finish ok: \(text?.debugDescription ?? "nil")")
         } catch {
+            Diag.log("finish FAILED: \(error)")
             onError("finish: \(error.localizedDescription)")
         }
         updatesTask?.cancel()

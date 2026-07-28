@@ -378,12 +378,19 @@ private struct Shelves: View {
             .contentMargins(.bottom, 132, for: .scrollContent)
             .scrollIndicators(.never)
             // NOT scrollClipDisabled: on the vertical axis that lets shelf
-            // content draw over the hero above. Scaled cards are handled by the
-            // per-shelf vertical padding instead.
+            // content draw over the hero above.
             //
-            // No vertical fade. Gradient stops are fractions of the container,
-            // so a fade wide enough to see was eating ~40px — the top of the
-            // first shelf and the bottom shelf's shadow.
+            // Top-only fade. A bottom fade is what previously ate the focused
+            // card's shadow, so the gradient stays fully opaque from 8% down —
+            // the bottom edge is already hidden off-screen behind the footer.
+            .mask(
+                LinearGradient(stops: [
+                    .init(color: .clear, location: 0),
+                    .init(color: .black.opacity(0.35), location: 0.035),
+                    .init(color: .black, location: 0.08),
+                    .init(color: .black, location: 1),
+                ], startPoint: .top, endPoint: .bottom)
+            )
             .onChange(of: model.groupIndex) { _, gi in
                 guard model.groups.indices.contains(gi) else { return }
                 withAnimation(reduceMotion ? nil : .focusMove) {
