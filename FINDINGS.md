@@ -213,6 +213,39 @@ outside the app bundle.
   code hash, so macOS revokes mic and Accessibility permission each build. Fix is a
   stable Apple Development cert.
 
+## Claude desktop deep links
+
+The app registers `claude://` and its routes are a real table in
+`Contents/Resources/app.asar`, so they can be **read rather than guessed**:
+
+| Route | Purpose |
+|---|---|
+| `claude://resume?session=<uuid>` | **Open an existing Claude Code session.** Imports the CLI session as a desktop one. |
+| `claude://code/new` | New Code session |
+| `claude://cowork/new?q=<prompt>` | New cowork session with a prompt |
+| `claude://cowork/shared-artifact?uuid=` | Open a shared artifact |
+
+`resume` is the one that matters here. Confirmed from the app's own log at
+`~/Library/Logs/Claude/main.log`:
+
+```
+Resume deep link: importing CLI session ba0373a3-…
+Stripped thinking blocks from …/ba0373a3-….jsonl (100 lines, 17 empty-after-strip dropped)
+Imported CLI session ba0373a3-… as Desktop session local_ba0373a3-…
+```
+
+The session id is regex-validated before use, so a malformed id is rejected rather than
+half-applied.
+
+**Two wrong guesses first, both instructive.** `claude://claude.ai/code/<id>` opened a
+blank white window and hung the app — that prefix *is* in the bundle, but it is a web
+path, not a route. Grepping for `claude://` strings finds both kinds mixed together and
+cannot tell them apart; the route enum (`Resume="resume"`) can.
+
+`main.log` is also the cheapest oracle for anything involving this app. Its Electron AX
+tree returned full contents on one read and nothing on the next two, which is far too
+flaky to conclude from — the log is deterministic.
+
 ## Claude Agent SDK — `probes/sdk-probe`
 
 `@anthropic-ai/claude-agent-sdk`, Node 22, no `ANTHROPIC_API_KEY`, no

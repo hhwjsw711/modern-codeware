@@ -509,26 +509,32 @@ final class AppModel {
         }
     }
 
-    /// Ⓐ on a session card: open the session in the Claude desktop app.
+    /// Ⓐ on a session card: open that session in the Claude desktop app.
     ///
-    /// `claude://claude.ai/code/<id>` — the route is not documented, but the scheme is
-    /// registered and the bundle contains the `claude://claude.ai/code/` prefix with a
-    /// trailing slash. Opening it navigates the app from "Claude" to "Code", measured on
-    /// the window title.
+    /// `claude://resume?session=<uuid>` — a route built for exactly this. The app calls
+    /// `importCliSession`, converting the CLI session into a desktop one, confirmed in
+    /// its own log:
     ///
-    /// The previous version copied the title to the clipboard and asked you to paste it
-    /// into search. That was a workaround masquerading as a feature: it landed in
-    /// whichever session was already open, so the instruction referred to one session
-    /// while the app showed another.
+    ///     Resume deep link: importing CLI session ba0373a3-…
+    ///     Imported CLI session ba0373a3-… as Desktop session local_ba0373a3-…
+    ///
+    /// Two wrong guesses preceded it, both worth recording. Copying the title to the
+    /// clipboard and asking you to paste it into search was a hint standing in for an
+    /// action — it landed in whichever session was already open. Then
+    /// `claude://claude.ai/code/<id>` opened a blank window and hung the app: that
+    /// prefix appears in the bundle, but it is a web path, not a deep-link route.
+    ///
+    /// The lesson is that the routes are enumerated in the asar as a proper table
+    /// (`Resume="resume"`), so they can be read rather than guessed at from strings.
     func openCurrentSession() {
         guard let session = current else { return }
-        guard let url = URL(string: "claude://claude.ai/code/\(session.sessionId)") else { return }
+        guard let url = URL(string: "claude://resume?session=\(session.sessionId)") else { return }
         Diag.log("open: \(url.absoluteString)")
         NSWorkspace.shared.open(url)
         agentNote = "opening \(session.title)"
-        // Free mode after the app has drawn, so the pad can carry on inside it.
+        // Free mode once the import has landed and drawn, so the pad carries on inside.
         Task {
-            try? await Task.sleep(for: .milliseconds(900))
+            try? await Task.sleep(for: .milliseconds(1200))
             free.activate(bundleID: "com.anthropic.claudefordesktop")
         }
     }
