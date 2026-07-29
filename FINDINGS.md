@@ -306,6 +306,27 @@ Verified with the user token (`xoxp-`):
 | `conversations.history` | ok — read a 755-char message |
 | `users.info` | ok — resolved a real name |
 
+**Push for your own DMs works — measured, not inferred.** With the `xapp-` token:
+
+```
+apps.connections.open -> ok
+socket: connected
+socket: hello - approx connections: 1
+EVENT #1: envelope=events_api event=message channel_type=im channel=D091J9ELR51 has_text=true
+```
+
+That event is a DM Noah sent himself, arriving over the socket. It is the thing no
+official doc states: `message.im` subscribed as a **user** event delivers the authorizing
+user's real conversations, not only DMs with the app's bot. The `hello` frame proves
+nothing about this — only a real message does.
+
+Two details for the client:
+
+- **Every envelope must be acked** (`{"envelope_id": …}` back over the socket) or Slack
+  redelivers it. A client that forgets appears to work and then duplicates messages.
+- The event arrives as `type: "message"` with `channel_type: "im"`, not as a distinct
+  `message.im` type. Match on the pair, not on the name.
+
 **`types` is only trustworthy for a single `im`.** Measured: `types=im,mpim` returns
 `C…` channel ids rather than the union, and so does the URL-encoded `types=im%2Cmpim`.
 Even `types=mpim` alone came back with `C…` prefixes. Only `types=im` returns actual DM
