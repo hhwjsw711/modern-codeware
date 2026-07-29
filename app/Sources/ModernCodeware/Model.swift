@@ -638,6 +638,19 @@ final class AppModel {
             voice?.liveText = ""
             return
         }
+        // On the Agents shelf a spoken command is almost always a task for the focused
+        // session, so decide deterministically rather than trusting the on-device model,
+        // which was mishearing tasks as "scroll down" and swallowing them. Only a crisp
+        // navigation phrase navigates; everything else runs the agent.
+        if section == .agents, !free.active, current != nil {
+            if let nav = router.navMatch(text) {
+                perform(nav)
+                voice?.liveText = ""
+            } else {
+                dispatchAgent(text)
+            }
+            return
+        }
         routing = true
         Task {
             let action = await router.classify(text)

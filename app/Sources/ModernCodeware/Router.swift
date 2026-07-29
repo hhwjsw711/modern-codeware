@@ -111,6 +111,13 @@ actor Router {
     /// This is not a fallback in the silent-degradation sense: the split is fixed.
     /// Short utterances naming a destination always resolve here; everything else
     /// always goes to the model.
+    /// The deterministic matcher alone — a crisp navigation phrase or nil. No model, so it
+    /// never guesses. Used where a wrong guess is worse than no guess: on the Agents shelf a
+    /// spoken task must reach the agent, not be read as "scroll down" by the flaky on-device
+    /// classifier, so that path navigates only on an exact match and treats everything else
+    /// as a task.
+    nonisolated func navMatch(_ transcript: String) -> Action? { Self.match(transcript) }
+
     func classify(_ transcript: String) async -> Action? {
         if let matched = Self.match(transcript) {
             Diag.log("router: matched \(transcript.debugDescription) -> \(matched.rawValue)")
