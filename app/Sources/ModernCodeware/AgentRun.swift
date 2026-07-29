@@ -31,6 +31,25 @@ final class AgentRun {
 
     static let claudePath: String? = AppModel.loginShellPath(of: "claude")
 
+    /// The environment the CLI needs, which a GUI launch does not provide.
+    ///
+    /// `claude` keeps its OAuth token in the login keychain, and reaching it requires the
+    /// process to be identified as the user — `USER`/`LOGNAME`. A Finder/`open` launch
+    /// strips those (and PATH down to /usr/bin:/bin), so the CLI saw itself as logged out and
+    /// the run died with "Please run /login" — measured, the exact cause of the silent
+    /// spinner-then-nothing. Rebuilt from `NSUserName`/`NSHomeDirectory` so it holds however
+    /// the app was started, with Homebrew on PATH for anything the agent shells out to.
+    static var childEnvironment: [String: String] {
+        var env = ProcessInfo.processInfo.environment
+        env["HOME"] = NSHomeDirectory()
+        env["USER"] = NSUserName()
+        env["LOGNAME"] = NSUserName()
+        if env["SHELL"] == nil { env["SHELL"] = "/bin/zsh" }
+        let base = env["PATH"] ?? "/usr/bin:/bin:/usr/sbin:/sbin"
+        env["PATH"] = "/opt/homebrew/bin:/usr/local/bin:" + base
+        return env
+    }
+
     /// Start a task in `cwd`, optionally resuming `sessionId`. No-op if one is already
     /// running — a single couch drives one agent at a time.
     func start(prompt: String, cwd: String, sessionId: String?) {
@@ -61,6 +80,7 @@ final class AgentRun {
         p.executableURL = URL(fileURLWithPath: node)
         p.arguments = [script.path]
         p.currentDirectoryURL = script.deletingLastPathComponent()
+        p.environment = Self.childEnvironment
         let out = Pipe(), inPipe = Pipe(), err = Pipe()
         p.standardOutput = out
         p.standardInput = inPipe
@@ -157,6 +177,7 @@ final class AgentRun {
     }
 
     private func fail(_ message: String) {
+        Diag.log("agent: failed — \(message)")
         append(.error, "error", message)
         running = false
         finished = true

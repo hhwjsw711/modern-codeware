@@ -23,7 +23,19 @@ struct ModernCodewareApp: App {
                             model.handleTranscript(text, wasCommand: wasCommand)
                         }
                     }
-                    Task { await voice.prepare(); await model.router.prepare() } }
+                    Task { await voice.prepare(); await model.router.prepare() }
+                    // Self-test hook: MCW_AGENT_TEST=<cwd>[|<prompt>] triggers one agent run
+                    // on launch, so the streaming path and its couch view can be verified
+                    // without a controller or a voice. Env-gated, so it is inert in normal use.
+                    if let spec = ProcessInfo.processInfo.environment["MCW_AGENT_TEST"] {
+                        let parts = spec.split(separator: "|", maxSplits: 1).map(String.init)
+                        let cwd = parts.first ?? ""
+                        let prompt = parts.count > 1 ? parts[1]
+                            : "Append one line to README.md saying 'agent was here', then say done."
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                            model.agentRun.start(prompt: prompt, cwd: cwd, sessionId: nil)
+                        }
+                    } }
         }
         .windowStyle(.hiddenTitleBar)
     }
