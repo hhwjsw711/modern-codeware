@@ -48,13 +48,13 @@ final class VoiceInput {
     var asrState: WhisperTranscriber.State = .idle
     /// On-device now, so there is nothing to authenticate — kept only so callers that used to
     /// gate on a fal key still compile; always true.
-    var hasKey = true
 
     private let asr = WhisperTranscriber()
     private let queue = SampleQueue()
-    /// Upload at 16kHz mono — a 14.7s clip goes from 1.4MB to 474KB, and the
-    /// model resamples to this anyway.
-    private let uploadRate: Double = 16_000
+    /// 16kHz mono, which is what Whisper's frontend wants — capture at this rate and the
+    /// samples go straight to the model with no conversion. Named for the rate, not for a
+    /// transfer: nothing leaves the machine now that transcription is on-device.
+    private let sampleRate: Double = 16_000
     /// The whole utterance, accumulated so it can be written as one file.
     private var utterance: [Float] = []
 
@@ -90,7 +90,7 @@ final class VoiceInput {
     // MARK: Dictation
 
     func beginDictation(isCommand: Bool = false) {
-        guard !micDenied, hasKey else { return }
+        guard !micDenied else { return }
         holdWasCommand = isCommand
         liveText = ""
         engineNote = nil
@@ -107,7 +107,7 @@ final class VoiceInput {
         let samples = utterance
         utterance.removeAll(keepingCapacity: true)
 
-        Diag.log("hold ended: \(samples.count) samples (\(String(format: "%.2f", Double(samples.count)/uploadRate))s)")
+        Diag.log("hold ended: \(samples.count) samples (\(String(format: "%.2f", Double(samples.count)/sampleRate))s)")
         guard samples.count > 4_800 else {   // < 0.3s is a stray press
             Diag.log("too short, discarded")
             return
@@ -136,7 +136,7 @@ final class VoiceInput {
         let micFormat = input.inputFormat(forBus: 0)
         guard micFormat.channelCount > 0, micFormat.sampleRate > 0,
               let target = AVAudioFormat(commonFormat: .pcmFormatFloat32,
-                                         sampleRate: uploadRate, channels: 1,
+                                         sampleRate: sampleRate, channels: 1,
                                          interleaved: false) else { return }
 
         capture = Self.makeCaptureFile(format: micFormat)
