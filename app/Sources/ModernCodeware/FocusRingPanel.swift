@@ -154,6 +154,7 @@ private struct FreeModeOverlay: View {
                     .frame(width: activeScreen.width, height: activeScreen.height)
                     .offset(x: activeScreen.minX, y: activeScreen.minY)
             }
+            agentOverlay
         }
         .ignoresSafeArea()
         .animation(.cardArrival, value: switcher.count)
@@ -161,6 +162,41 @@ private struct FreeModeOverlay: View {
         // and fade in and out on these transitions rather than snapping.
         .animation(.cardArrival, value: agentRun?.running)
         .animation(.cardArrival, value: agentRun?.finished)
+    }
+
+    // MARK: Agent
+
+    /// The thinking chip and the answer card, in their OWN top-anchored container rather than
+    /// in the HUD stack. In the stack, inserting or removing them reflowed the VStack and the
+    /// card visibly slid up/down as it grew — the switcher does not do that because it sits in
+    /// its own box and only scales in place. Same box treatment here, pinned to the top.
+    @ViewBuilder private var agentOverlay: some View {
+        let stage = activeScreen
+        if let run = agentRun {
+            ZStack(alignment: .top) {
+                Color.clear
+                Group {
+                    if run.running {
+                        HStack(spacing: 9) {
+                            ClaudeMark(size: 15)
+                            Text("thinking…").optical(14, .medium)
+                            ProgressView().controlSize(.small).tint(Color.claude)
+                        }
+                        .padding(.horizontal, 16).padding(.vertical, 10)
+                        .background(.black.opacity(0.85), in: .capsule)
+                        .overlay { Capsule().stroke(Color.claude.opacity(0.5), lineWidth: 1) }
+                        .foregroundStyle(.white)
+                        .fixedSize()
+                        .transition(.card)
+                    } else if run.finished {
+                        AgentRunView(run: run).transition(.card)
+                    }
+                }
+                .padding(.top, 70)
+            }
+            .frame(width: stage.width, height: stage.height, alignment: .top)
+            .offset(x: stage.minX, y: stage.minY)
+        }
     }
 
     // MARK: Focus ring
@@ -263,27 +299,6 @@ private struct FreeModeOverlay: View {
                     .background(.black.opacity(0.72), in: .capsule)
                     .foregroundStyle(.white)
                     .fixedSize()
-                }
-            }
-
-            // While generating: a small chip, not the card — the answer is what is worth a
-            // card, and a big modal that says "working" is just noise on the screen. When it
-            // finishes, the answer card. Both float at the top over whatever is in front.
-            if let run = agentRun {
-                if run.running {
-                    HStack(spacing: 9) {
-                        ClaudeMark(size: 15)
-                        Text("thinking…").optical(14, .medium)
-                        ProgressView().controlSize(.small).tint(Color.claude)
-                    }
-                    .padding(.horizontal, 16).padding(.vertical, 10)
-                    .background(.black.opacity(0.85), in: .capsule)
-                    .overlay { Capsule().stroke(Color.claude.opacity(0.5), lineWidth: 1) }
-                    .foregroundStyle(.white)
-                    .fixedSize()
-                    .transition(.card)
-                } else if run.finished {
-                    AgentRunView(run: run).transition(.card)
                 }
             }
 
