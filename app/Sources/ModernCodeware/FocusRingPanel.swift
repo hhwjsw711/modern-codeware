@@ -250,19 +250,19 @@ private struct FreeModeOverlay: View {
 
             if let agentNote {
                 HStack(spacing: 9) {
-                    Image(systemName: "sparkles").optical(13).foregroundStyle(.purple)
+                    Image(systemName: "sparkles").optical(13).foregroundStyle(Color.claude)
                     Text(agentNote).optical(14, .medium)
                 }
                 .padding(.horizontal, 16).padding(.vertical, 10)
                 .background(.black.opacity(0.85), in: .capsule)
-                .overlay { Capsule().stroke(.purple.opacity(0.55), lineWidth: 1) }
+                .overlay { Capsule().stroke(Color.claude.opacity(0.55), lineWidth: 1) }
                 .foregroundStyle(.white)
                 .fixedSize()
             }
 
             if let agentAnswer {
                 HStack(alignment: .top, spacing: 12) {
-                    Image(systemName: "sparkles").optical(19).foregroundStyle(.purple)
+                    Image(systemName: "sparkles").optical(19).foregroundStyle(Color.claude)
                     Text(agentAnswer)
                         .optical(19, .medium)
                         .frame(maxWidth: .infinity, alignment: .leading)
@@ -275,7 +275,7 @@ private struct FreeModeOverlay: View {
                 .frame(width: 660, alignment: .leading)
                 .fixedSize(horizontal: false, vertical: true)
                 .background(.black.opacity(0.88), in: .rect(cornerRadius: 22))
-                .overlay { RoundedRectangle(cornerRadius: 22).stroke(.purple.opacity(0.5), lineWidth: 1) }
+                .overlay { RoundedRectangle(cornerRadius: 22).stroke(Color.claude.opacity(0.5), lineWidth: 1) }
                 .foregroundStyle(.white)
             }
 

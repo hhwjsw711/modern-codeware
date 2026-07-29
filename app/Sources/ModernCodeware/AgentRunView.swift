@@ -23,7 +23,7 @@ struct AgentRunView: View {
     private var header: some View {
         HStack(spacing: 12) {
             if run.running {
-                ProgressView().controlSize(.small).tint(.purple)
+                ProgressView().controlSize(.small).tint(Color.claude)
             } else {
                 Image(systemName: run.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
                     .optical(20).foregroundStyle(run.ok ? .green : .orange)
@@ -31,7 +31,7 @@ struct AgentRunView: View {
             Text(run.running ? "Agent working" : run.title)
                 .optical(20, .bold)
             Spacer()
-            Image(systemName: "sparkles").optical(18).foregroundStyle(.purple)
+            Image(systemName: "sparkles").optical(18).foregroundStyle(Color.claude)
         }
     }
 

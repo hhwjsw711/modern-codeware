@@ -612,7 +612,12 @@ final class AppModel {
     /// which cannot edit anything.
     private func dispatchAgent(_ text: String) {
         if section == .agents, !free.active, let s = current {
-            agentRun.start(prompt: text, cwd: s.cwd, sessionId: s.sessionId)
+            // One continuous conversation: once a run has reported a session, resume that (in
+            // the directory it ran in) so each LT command is the next turn of the same chat.
+            // Only the first command seeds from the session you are looking at.
+            let resume = agentRun.lastSessionId ?? s.sessionId
+            let cwd = agentRun.lastSessionId != nil ? (agentRun.lastCwd ?? s.cwd) : s.cwd
+            agentRun.start(prompt: text, cwd: cwd, sessionId: resume)
             voice?.liveText = ""
         } else {
             askAgent(text)
@@ -663,8 +668,11 @@ final class AppModel {
                 return
             }
             self.perform(action)
-            // A routed command is consumed; only drafts linger for confirmation.
-            if action != .agentPrompt { self.voice?.liveText = "" }
+            // Every LT command is consumed on the spot — it either navigated or was sent to
+            // the agent. Nothing here is a draft awaiting Ⓐ (those come from RT dictation,
+            // which never reaches this path), so the transcript always clears rather than
+            // lingering with Enter/Discard buttons that would do nothing.
+            self.voice?.liveText = ""
         }
     }
 

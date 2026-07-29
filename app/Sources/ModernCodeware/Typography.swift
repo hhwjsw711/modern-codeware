@@ -110,6 +110,14 @@ extension Animation {
     static let cardArrival = Animation.spring(duration: 0.28, bounce: 0)
 }
 
+/// Claude's brand coral (#D97757). The colour of anything that is the agent speaking or
+/// working — its icon and its outline — so "this is the AI" reads as one identity across the
+/// note capsule, the answer card, and the live run. Replaces the earlier purple, which was
+/// arbitrary and belonged to nothing.
+extension Color {
+    static let claude = Color(red: 0xD9 / 255, green: 0x77 / 255, blue: 0x57 / 255)
+}
+
 /// One arrival for every floating card, so they cannot drift apart. The scale is
 /// deliberately shallow: a card that grows from far away reads as a notification
 /// demanding attention, and these are answers to something you just did.

@@ -111,7 +111,10 @@ function handle(line) {
       }
     }
   } else if (msg.type === "result") {
-    emit({ type: "done", ok: msg.subtype === "success", turns: msg.num_turns ?? 0 });
+    // session_id threads the conversation: Swift resumes it on the next command so LT is one
+    // continuous chat rather than a fresh session each time.
+    emit({ type: "done", ok: msg.subtype === "success", turns: msg.num_turns ?? 0,
+           sessionId: msg.session_id });
   }
 }
 

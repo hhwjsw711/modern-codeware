@@ -18,7 +18,10 @@ const FORBIDDEN = [
   /\bchmod\s+-R\b/i,
   /\b(curl|wget)\b[^|]*\b(-X\s*(POST|PUT|DELETE)|--data|-d\b)/i,
   /\b(kill|killall|pkill)\b/i,
-  />\s*\/dev\//i,
+  // Writing into a device file, e.g. `> /dev/disk0` — but NOT the harmless standard
+  // streams. The bare `>/dev/` form caught `2>/dev/null`, the most common redirect there
+  // is, and denied nearly every real command. Allowlist null/stdout/stderr/tty/fd.
+  />\s*\/dev\/(?!null|stdout|stderr|tty|fd\b)/i,
   /\bnpx\b.*\b(publish|deploy)\b/i,
 ];
 

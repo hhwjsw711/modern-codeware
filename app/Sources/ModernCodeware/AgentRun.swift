@@ -26,7 +26,14 @@ final class AgentRun {
     /// What the run is doing, for the header: the task, then a closing summary.
     private(set) var title = ""
 
+    /// The session the CLI reported for the last run, and the directory it ran in. Threaded
+    /// into the next command so LT is one continuous conversation, not a fresh session each
+    /// time — deliberately NOT cleared between runs, only when a new chat is started.
+    private(set) var lastSessionId: String?
+    private(set) var lastCwd: String?
+
     private var process: Process?
+    private var currentCwd = ""
     private var lineBuffer = Data()
 
     static let claudePath: String? = AppModel.loginShellPath(of: "claude")
@@ -69,6 +76,7 @@ final class AgentRun {
         ok = false
         title = prompt
         running = true
+        currentCwd = cwd
         Diag.log("agent: start in \(cwd)\(sessionId.map { " resume \($0)" } ?? "")")
 
         let payload: [String: Any] = [
@@ -149,6 +157,10 @@ final class AgentRun {
             append(.denied, "blocked", obj["detail"] as? String ?? "")
         case "done":
             ok = obj["ok"] as? Bool ?? false
+            if let sid = obj["sessionId"] as? String, !sid.isEmpty {
+                lastSessionId = sid
+                lastCwd = currentCwd
+            }
         case "error":
             append(.error, "error", obj["message"] as? String ?? "unknown error")
             ok = false
