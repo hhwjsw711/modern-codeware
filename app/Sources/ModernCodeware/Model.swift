@@ -292,8 +292,10 @@ final class AppModel {
         case .select: free.press()
         case .back:  free.back()
         case .paste: free.pasteClipboard()
-        case .sectionPrev: cycleSection(-1)
-        case .sectionNext: cycleSection(1)
+        // In free mode the bumpers switch apps rather than our sections — the ring
+        // follows whatever comes forward, so this is ⌘-Tab for the couch.
+        case .sectionPrev: free.cycleApp(-1)
+        case .sectionNext: free.cycleApp(1)
         }
         return true
     }

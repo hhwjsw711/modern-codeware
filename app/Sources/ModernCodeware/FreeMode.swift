@@ -47,6 +47,62 @@ final class FreeMode {
         }
     }
     private var poll: Timer?
+    private var frontmostObserver: NSObjectProtocol?
+    private var becomeActiveObserver: NSObjectProtocol?
+    /// PID of the app the ring is currently walking. Lets an app *change* reset
+    /// focus to the top of the new tree, while a mere refresh of the same app leaves
+    /// focus where the pad put it.
+    private var currentPID: pid_t?
+
+    /// Free mode follows the frontmost application: it is on exactly when some app
+    /// other than ours is in front. Switching apps — by pad, by ⌘-Tab, by clicking
+    /// the Dock — engages the ring automatically, and returning to our own window
+    /// dismisses it. This is the couch invariant: the pad drives whatever is on
+    /// screen, so there is no separate "enter free mode" gesture to remember.
+    init() {
+        // Another app coming forward: engage the ring on it. Measured: this fires
+        // for other apps but NOT reliably for our own fullscreen window returning,
+        // so leaving free mode rides on `didBecomeActive` below rather than on this.
+        frontmostObserver = NSWorkspace.shared.notificationCenter.addObserver(
+            forName: NSWorkspace.didActivateApplicationNotification,
+            object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated { self?.frontmostChanged() }
+        }
+        // Our own window became key: we are home, so the ring must go regardless of
+        // what the workspace notification did or did not say.
+        becomeActiveObserver = NotificationCenter.default.addObserver(
+            forName: NSApplication.didBecomeActiveNotification,
+            object: nil, queue: .main
+        ) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                if self.active { self.active = false }
+                self.currentPID = nil
+            }
+        }
+    }
+
+    /// The frontmost app changed. Turns free mode on for anyone but us, off for us.
+    private func frontmostChanged() {
+        guard let app = NSWorkspace.shared.frontmostApplication,
+              app.bundleIdentifier != Bundle.main.bundleIdentifier else {
+            if active { active = false }
+            currentPID = nil
+            return
+        }
+        if app.processIdentifier != currentPID {
+            // A new app is a new context: start focus at the top of its tree rather
+            // than anchoring to where the ring sat in the previous one, and show the
+            // ring again even if it was dismissed over the last app.
+            focus = 0
+            previousFocusFrame = nil
+            dismissed = false
+            currentPID = app.processIdentifier
+        }
+        if !active { active = true }   // didSet starts polling
+        refresh()
+    }
 
     var focused: Target? {
         guard !dismissed, targets.indices.contains(focus) else { return nil }
@@ -516,15 +572,36 @@ final class FreeMode {
         else { Diag.log("freemode: \(bundleID) not installed"); return }
         let config = NSWorkspace.OpenConfiguration()
         config.activates = true
+        // Bringing the app forward makes it frontmost, which the observer turns into
+        // `active = true` and the first tree walk — so this only has to launch it.
+        // The extra refresh covers a cold launch that finishes drawing after that
+        // first walk has already run against an empty window.
         NSWorkspace.shared.openApplication(at: url, configuration: config) { _, _ in
             Task { @MainActor in
-                // Give the app a moment to draw before enumerating it.
                 try? await Task.sleep(for: .milliseconds(700))
-                self.active = true
-                self.focus = 0
                 self.refresh()
             }
         }
+    }
+
+    /// LB/RB in free mode: hop between running apps the way ⌘-Tab does. Free mode
+    /// re-engages on whichever app comes forward, because it follows the frontmost
+    /// app rather than a specific launch — so cycling and auto-entry are the same
+    /// mechanism seen twice. Our own app is left out of the ring: ☰ is the way home.
+    func cycleApp(_ delta: Int) {
+        let apps = NSWorkspace.shared.runningApplications
+            .filter { $0.activationPolicy == .regular
+                && $0.bundleIdentifier != Bundle.main.bundleIdentifier }
+            .sorted {
+                ($0.localizedName ?? "").localizedCaseInsensitiveCompare($1.localizedName ?? "")
+                    == .orderedAscending
+            }
+        guard !apps.isEmpty else { return }
+        let frontPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
+        let i = apps.firstIndex { $0.processIdentifier == frontPID } ?? 0
+        let next = apps[(i + delta + apps.count) % apps.count]
+        Diag.log("freemode: cycle app \(delta > 0 ? "→" : "←") \(next.localizedName ?? "?")")
+        next.activate()
     }
 
     // MARK: AX helpers

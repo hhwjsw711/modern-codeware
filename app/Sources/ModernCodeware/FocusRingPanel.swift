@@ -162,6 +162,9 @@ private struct FreeModeOverlay: View {
                 // says what the pad does.
                 HStack(spacing: 16) {
                     hint("dpad", "move")
+                    // The bumpers hop between open apps out here — no menu bar or
+                    // Dock is reachable, so this is the only cue that they do.
+                    hint("lb.rectangle.roundedbottom", "app")
                     hint("l.joystick", "scroll")
                     // LT was missing entirely, so the one trigger that makes the agent
                     // do anything was undiscoverable and every instruction got spoken
