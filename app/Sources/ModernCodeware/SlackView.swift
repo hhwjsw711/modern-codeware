@@ -45,11 +45,19 @@ private struct DMList: View {
             let centred = geo.size.height / 2 - rowHeight / 2
                 - CGFloat(model.slackIndex) * rowHeight
             let offset = min(0, max(centred, min(0, geo.size.height - total)))
+            // Fade only where content is actually cut off. Unconditionally fading meant
+            // the first row was ghosted while sitting at the top with nothing above it —
+            // which reads as a rendering fault rather than as depth.
+            let cutAbove = offset < -1
+            let cutBelow = total + offset > geo.size.height + 1
             VStack(spacing: 10) {
                 ForEach(Array(model.slack.dms.enumerated()), id: \.element.id) { index, dm in
                     DMRow(dm: dm, focused: index == model.slackIndex)
                 }
             }
+            // Inside the content, so at rest the first row sits below the floating top bar
+            // rather than behind it, and scrolling still carries rows up past it.
+            .padding(.top, 12)
             .frame(maxWidth: .infinity, alignment: .top)
             .offset(y: offset)
             .animation(.focusMove, value: model.slackIndex)
@@ -58,10 +66,10 @@ private struct DMList: View {
             // list's own box rather than the padded outer frame.
             .mask(
                 LinearGradient(stops: [
-                    .init(color: .clear, location: 0),
-                    .init(color: .black, location: 0.07),
-                    .init(color: .black, location: 0.90),
-                    .init(color: .clear, location: 1),
+                    .init(color: cutAbove ? .clear : .black, location: 0),
+                    .init(color: .black, location: cutAbove ? 0.07 : 0),
+                    .init(color: .black, location: cutBelow ? 0.90 : 1),
+                    .init(color: cutBelow ? .clear : .black, location: 1),
                 ], startPoint: .top, endPoint: .bottom)
             )
         }
