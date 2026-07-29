@@ -249,6 +249,14 @@ final class AppModel {
     /// Up/down between shelves. Clamps the column so a short shelf does not leave
     /// focus pointing past its end.
     func moveGroup(_ delta: Int) {
+        if section == .slack {
+            guard !slack.dms.isEmpty else { return }
+            // Inside a thread the vertical axis belongs to reading it, not to leaving it.
+            guard slack.threadChannel == nil else { return }
+            slackIndex = min(max(slackIndex + delta, 0), slack.dms.count - 1)
+            resetReadingScroll()
+            return
+        }
         if section == .github {
             guard !prGroups.isEmpty else { return }
             prGroupIndex = min(max(prGroupIndex + delta, 0), prGroups.count - 1)
