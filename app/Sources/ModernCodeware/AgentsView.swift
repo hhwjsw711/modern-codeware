@@ -31,7 +31,7 @@ struct RootView: View {
             AmbientBackdrop()
             VStack(spacing: 0) {
                 TopBar(model: model, voice: voice).padding(.horizontal, safeMargin)
-                AgentsPage(model: model)
+                AgentsPage(model: model, voice: voice)
             }
             .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
             .padding(.top, 40)
@@ -44,10 +44,9 @@ struct RootView: View {
             }
             .padding(.bottom, 40)
 
-            // The voice overlays and the agent run no longer render here — they live in the
-            // always-up global panel (FocusRingPanel), so they float at the top of the screen
-            // over whatever is in front rather than only when this window is frontmost. This
-            // window is now just the shelves and chrome.
+            // Agent runs and voice over other apps live in the always-up FocusRingPanel.
+            // When this window already shows a Claude message, AgentsPage owns voice so the
+            // indicator can sit directly beneath the message instead of covering it.
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea()
@@ -414,6 +413,13 @@ private struct Hint: View {
 
 private struct AgentsPage: View {
     let model: AppModel
+    let voice: VoiceInput
+
+    private var voiceVisible: Bool {
+        model.voiceMode != .idle
+            || voice.asrState == .transcribing
+            || !voice.liveText.isEmpty
+    }
 
     var body: some View {
         // Explicit gap: the hero and the first shelf header were colliding.
@@ -433,6 +439,10 @@ private struct AgentsPage: View {
             } else {
                 ZStack(alignment: .top) {
                     Shelves(model: model)
+                    // No voice card here. The overlay panel is always up and draws it at the
+                    // top of the screen, so an inline copy meant two "Listening" cards
+                    // whenever this window was visible — which is most of the time. One
+                    // surface, one place, everywhere.
                     Hero(session: model.current, group: model.focusedGroup,
                          scroll: model.readingScroll,
                          onExtent: { model.readingExtent = $0 },

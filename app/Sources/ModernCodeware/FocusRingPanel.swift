@@ -114,6 +114,12 @@ struct VoiceOverlayState: Equatable {
     var routing: Bool
     var confirmTitle: String
     var dismissTitle: String
+
+    /// Mirrors `VoiceOverlay.visible` so the panel can decide which surface owns the
+    /// overlay without reserving an empty card-sized frame.
+    var isVisible: Bool {
+        mode != .idle || transcribing || !transcript.isEmpty
+    }
 }
 
 private struct FreeModeOverlay: View {
@@ -188,7 +194,17 @@ private struct FreeModeOverlay: View {
                         .fixedSize()
                         .transition(.card)
                     } else if run.finished {
-                        AgentRunView(run: run).transition(.card)
+                        // The answer and the thing Noah says about it are one visual
+                        // exchange. Keeping the voice card in this stack puts the live
+                        // waveform directly below Claude instead of letting two independent
+                        // top-anchored overlays draw on top of each other.
+                        VStack(spacing: 10) {
+                            AgentRunView(run: run)
+                            if let voice, voice.isVisible {
+                                voiceOverlay(voice)
+                            }
+                        }
+                        .transition(.card)
                     }
                 }
                 .padding(.top, 70)
@@ -287,13 +303,10 @@ private struct FreeModeOverlay: View {
                 .foregroundStyle(.white)
             }
 
-            if let voice {
-                VoiceOverlay(mode: voice.mode, pressure: voice.pressure,
-                             waveform: voice.waveform, transcript: voice.transcript,
-                             transcribing: voice.transcribing, routing: voice.routing,
-                             confirmTitle: voice.confirmTitle,
-                             dismissTitle: voice.dismissTitle,
-                             scroll: 0, onExtent: { _ in })
+            // A finished Claude answer owns the voice card in `agentOverlay`, directly
+            // beneath the message. Every other screen keeps the global HUD position.
+            if let voice, !(agentRun?.finished ?? false) {
+                voiceOverlay(voice)
             }
         }
         // Top-anchored, NOT centred. `.position` puts a view's CENTRE at the point, so a
@@ -303,6 +316,15 @@ private struct FreeModeOverlay: View {
         .padding(.top, 70)
         .frame(width: stage.width, height: stage.height, alignment: .top)
         .offset(x: stage.minX, y: stage.minY)
+    }
+
+    private func voiceOverlay(_ voice: VoiceOverlayState) -> some View {
+        VoiceOverlay(mode: voice.mode, pressure: voice.pressure,
+                     waveform: voice.waveform, transcript: voice.transcript,
+                     transcribing: voice.transcribing, routing: voice.routing,
+                     confirmTitle: voice.confirmTitle,
+                     dismissTitle: voice.dismissTitle,
+                     scroll: 0, onExtent: { _ in })
     }
 
     /// ⌘-Tab for the couch: a row of icons, one highlighted, committed with Ⓐ.
