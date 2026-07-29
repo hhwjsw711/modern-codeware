@@ -48,7 +48,8 @@ struct ModernCodewareApp: App {
          String(describing: model.voiceMode), String(describing: voice.asrState),
          voice.liveText, String(voice.level), String(model.triggerPressure),
          model.agentNote ?? "", model.agentAnswer ?? "",
-         String(model.free.switcher.count), String(model.free.switcherIndex)]
+         String(model.free.switcher.count), String(model.free.switcherIndex),
+         String(model.free.scrolling)]
             .joined(separator: "|")
     }
 
@@ -70,7 +71,8 @@ struct ModernCodewareApp: App {
                     agentNote: model.agentNote,
                     agentAnswer: model.agentAnswer,
                     switcher: model.free.switcher,
-                    switcherIndex: model.free.switcherIndex)
+                    switcherIndex: model.free.switcherIndex,
+                    scrolling: model.free.scrolling)
     }
 
     private func wirePad() {

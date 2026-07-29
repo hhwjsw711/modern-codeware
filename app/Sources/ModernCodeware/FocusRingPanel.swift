@@ -39,7 +39,7 @@ final class FocusRingPanel {
     func update(target: FreeMode.Target?, appName: String, targetCount: Int,
                 trusted: Bool, voice: VoiceOverlayState?, agentNote: String?,
                 agentAnswer: String?, switcher: [FreeMode.SwitcherEntry],
-                switcherIndex: Int) {
+                switcherIndex: Int, scrolling: Bool) {
         let desktop = Self.desktop
         panel?.setFrame(desktop, display: false)
         state.desktop = desktop
@@ -53,6 +53,7 @@ final class FocusRingPanel {
         state.agentAnswer = agentAnswer
         state.switcher = switcher
         state.switcherIndex = switcherIndex
+        state.scrolling = scrolling
     }
 
     private func build() {
@@ -88,6 +89,7 @@ final class OverlayState {
     var agentAnswer: String?
     var switcher: [FreeMode.SwitcherEntry] = []
     var switcherIndex = 0
+    var scrolling = false
     var desktop: CGRect = .zero
     var primaryMaxY: CGFloat = 0
 }
@@ -117,6 +119,7 @@ private struct FreeModeOverlay: View {
     private var agentAnswer: String? { state.agentAnswer }
     private var switcher: [FreeMode.SwitcherEntry] { state.switcher }
     private var switcherIndex: Int { state.switcherIndex }
+    private var scrolling: Bool { state.scrolling }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -144,13 +147,18 @@ private struct FreeModeOverlay: View {
     @ViewBuilder private var ring: some View {
         if let target {
             let r = toPanel(target.frame)
+            // Out of the way while you are reading. The ring exists to say what Ⓐ will
+            // hit; mid-scroll that is not the question, and a 3pt box over the text is.
+            let dim = scrolling ? 0.0 : 1.0
             RoundedRectangle(cornerRadius: 7)
                 .stroke(.tint, lineWidth: 3)
                 .background { RoundedRectangle(cornerRadius: 7).fill(.tint.opacity(0.14)) }
                 .frame(width: r.width, height: r.height)
                 .position(x: r.midX, y: r.midY)
                 .shadow(color: .black.opacity(0.5), radius: 10)
+                .opacity(dim)
                 .animation(.spring(duration: 0.22, bounce: 0), value: target.id)
+                .animation(.easeOut(duration: 0.18), value: scrolling)
 
             if !target.label.isEmpty {
                 Text(target.label)
@@ -160,7 +168,9 @@ private struct FreeModeOverlay: View {
                     .foregroundStyle(.white)
                     .fixedSize()
                     .position(x: r.midX, y: max(14, r.minY - 14))
+                    .opacity(dim)
                     .animation(.spring(duration: 0.22, bounce: 0), value: target.id)
+                    .animation(.easeOut(duration: 0.18), value: scrolling)
             }
         }
     }

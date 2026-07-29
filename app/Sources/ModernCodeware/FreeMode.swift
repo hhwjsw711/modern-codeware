@@ -113,6 +113,30 @@ final class FreeMode {
     /// reason `refresh` must not quietly re-anchor focus and bring it back.
     private(set) var dismissed = false
 
+    /// Where the pad last put focus, regardless of whether the ring is drawn.
+    ///
+    /// Separate from `focused` because visibility and selection are different
+    /// questions: scrolling and pressing need the selection, the ring needs the
+    /// visibility. Conflating them made Ⓑ disable the stick.
+    private var anchor: Target? {
+        targets.indices.contains(focus) ? targets[focus] : nil
+    }
+
+    /// True while the stick is actively scrolling, so the ring can get out of the way
+    /// of the thing you are reading. Cleared shortly after the stick stops rather than
+    /// on release: the scroller fires in bursts and flickering the ring between them
+    /// would be worse than either state.
+    private(set) var scrolling = false
+    private var scrollIdle: Timer?
+
+    private func markScrolling() {
+        if !scrolling { scrolling = true }
+        scrollIdle?.invalidate()
+        scrollIdle = Timer.scheduledTimer(withTimeInterval: 0.45, repeats: false) { [weak self] _ in
+            MainActor.assumeIsolated { self?.scrolling = false }
+        }
+    }
+
     /// The other app redraws constantly, so a captured element list is stale almost
     /// immediately. Polling is crude but the AX walk measured 0.26s on Slack, and
     /// there is no notification that covers "anything moved".
@@ -383,7 +407,10 @@ final class FreeMode {
     /// scrollbar value works for native scroll areas and not for web content, while
     /// a wheel event works for both because it is what a real mouse sends.
     func scroll(by delta: Int) {
-        guard let target = focused else { return }
+        // `anchor`, not `focused`: Ⓑ hides the ring, it does not forget where you were.
+        // Reading `focused` here meant hiding the highlight also killed scrolling.
+        guard let target = anchor else { return }
+        markScrolling()
         let point = CGPoint(x: target.frame.midX, y: target.frame.midY)
         let source = CGEventSource(stateID: .combinedSessionState)
         CGWarpMouseCursorPosition(point)
