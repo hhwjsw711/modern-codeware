@@ -176,7 +176,7 @@ final class FreeMode {
     }
 
     /// Any D-pad input means "go back to targets".
-    private func leaveCursorMode() {
+    func exitCursorMode() {
         guard cursorMode else { return }
         cursorMode = false
         Diag.log("freemode: manual cursor released")
@@ -371,7 +371,7 @@ final class FreeMode {
     /// Spatial, not index-based. Moving right should land on what is visually to the
     /// right, which reading order only approximates.
     func move(_ direction: Direction) {
-        leaveCursorMode()
+        exitCursorMode()
         guard targets.count > 1 else { return }
         // The first nudge after Ⓑ re-acquires rather than moving, and comes back
         // where the ring was instead of at the top of the tree.
@@ -738,7 +738,9 @@ final class FreeMode {
         case .full:  target = vf
         }
         Diag.log("freemode: tile \(tile) (own window)")
-        win.setFrame(target, display: true, animate: true)
+        // Immediate, not animated — the AX path tiles other apps instantly, and an animated
+        // own-window resize was the one that felt different.
+        win.setFrame(target, display: true, animate: false)
     }
 
     private func setPoint(_ el: AXUIElement, _ attr: String, _ p: CGPoint) {

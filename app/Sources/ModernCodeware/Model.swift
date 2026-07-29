@@ -426,7 +426,9 @@ final class AppModel {
             cursorDriver = nil
             return
         }
-        guard free.active, cursorDriver == nil else { return }
+        // No free-mode gate: the right stick moves the pointer over any app, ours included,
+        // so pointing works the same whether or not free mode is engaged.
+        guard cursorDriver == nil else { return }
         cursorDriver = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
@@ -515,6 +517,17 @@ final class AppModel {
             // Down is reserved — consumed so it does not move the ring mid-chord, but it
             // tiles nothing until there is a fourth position worth binding.
             case .down:  macroDuringHold = true; return true
+            default: break
+            }
+        }
+        // The manual cursor owns the face buttons wherever it is active, ours app included:
+        // Ⓐ clicks at the pointer, and the D-pad returns to normal navigation (falling
+        // through, so on our own shelves it still moves focus). Runs before the free-mode
+        // guard so it is not limited to other apps.
+        if free.cursorMode {
+            switch intent {
+            case .select: free.clickCursor(); return true
+            case .left, .right, .up, .down: free.exitCursorMode()   // then fall through to nav
             default: break
             }
         }
