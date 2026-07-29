@@ -9,7 +9,12 @@
         "im:history",
         "mpim:read",
         "mpim:history",
-        "users:read"
+        "users:read",
+        "channels:read",
+        "channels:history",
+        "groups:read",
+        "groups:history",
+        "search:read"
       ]
     }
   },
@@ -18,7 +23,9 @@
     "event_subscriptions": {
       "user_events": [
         "message.im",
-        "message.mpim"
+        "message.mpim",
+        "message.channels",
+        "message.groups"
       ]
     }
   }

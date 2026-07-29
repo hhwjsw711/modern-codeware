@@ -118,11 +118,10 @@ enum Section: String, CaseIterable, Identifiable {
         case .browser: "chrome.svg"
         }
     }
-    /// Static placeholders only. GitHub's count is real and comes from the model
-    /// (`badge(for:)`), so it is deliberately absent here.
-    var badge: Int? {
-        switch self { case .slack: 3; default: nil }
-    }
+    /// Always nil now. Every badge that exists is real and comes from the model via
+    /// `badge(for:)`; the placeholder `3` on Slack survived long enough to be mistaken
+    /// for an unread count, which is exactly the harm a decorative number does.
+    var badge: Int? { nil }
 }
 
 /// Which push-to-talk surface is live. Command and dictate are deliberately
@@ -221,6 +220,10 @@ final class AppModel {
     func badge(for section: Section) -> Int? {
         if section == .github {
             let n = prGroups.reduce(0) { $0 + $1.prs.count }
+            return n > 0 ? n : nil
+        }
+        if section == .slack {
+            let n = slack.unreadCount
             return n > 0 ? n : nil
         }
         return section.badge
