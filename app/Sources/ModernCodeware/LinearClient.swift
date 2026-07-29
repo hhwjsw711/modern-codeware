@@ -61,17 +61,24 @@ final class LinearClient {
         return trimmed.isEmpty ? nil : trimmed
     }
 
-    /// Workflow rank for the status *type*, so sections stack active-first. Deliberately
-    /// not Linear's own board order (backlog → done): this is a triage view, so what you
-    /// are working on sits at the top and the backlog at the bottom, with Done in between
-    /// as a record rather than a queue.
-    private static func rank(_ type: String) -> Int {
-        switch type {
-        case "started": 0
-        case "completed": 1
-        case "unstarted": 2       // "Todo"
-        case "backlog", "triage": 3
-        default: 4                 // canceled — hidden before this is ever read
+    /// Section order, Noah's explicit layout: Done, then In Review, then In Progress, then
+    /// Todo, then the rest. Keyed on the status *name* for the four he named — In Review and
+    /// In Progress are both the `started` type, so type alone cannot separate or order them —
+    /// and on type for anything else, so unlisted statuses still slot in sensibly below.
+    private static func rank(name: String, type: String) -> Int {
+        switch name.lowercased() {
+        case "done": 0
+        case "in review": 1
+        case "in progress": 2
+        case "todo", "to do": 3
+        default:
+            switch type {                 // unnamed statuses, ordered under the named ones
+            case "completed": 4
+            case "started": 5
+            case "unstarted": 6
+            case "backlog", "triage": 7
+            default: 8
+            }
         }
     }
 
@@ -130,7 +137,8 @@ final class LinearClient {
                 // Type rank first, then most-recently-touched status, so "In Progress"
                 // leads "In Review" without hard-coding either name.
                 .sorted {
-                    let ra = Self.rank($0.statusType), rb = Self.rank($1.statusType)
+                    let ra = Self.rank(name: $0.statusName, type: $0.statusType)
+                    let rb = Self.rank(name: $1.statusName, type: $1.statusType)
                     if ra != rb { return ra < rb }
                     return ($0.issues.first?.updatedAt ?? 0) > ($1.issues.first?.updatedAt ?? 0)
                 }

@@ -44,7 +44,9 @@ private struct IssueShelves: View {
                 }
                 .padding(.top, 4)
             }
-            .contentMargins(.top, 8, for: .scrollContent)
+            // Clears the top fade band (ends ~6% down) so the first shelf's header and
+            // top row sit at full strength at rest, not dimmed inside the gradient.
+            .contentMargins(.top, 68, for: .scrollContent)
             .contentMargins(.bottom, 132, for: .scrollContent)
             .scrollIndicators(.never)
             // Top-only fade, matching PRShelves: the bottom edge is already hidden behind
@@ -67,15 +69,22 @@ private struct IssueShelves: View {
     }
 }
 
-/// Colour for a status type, so the eye can tell active from done from queue without
-/// reading the header. One hue per workflow stage rather than per status name — there are
-/// too many names, and the stage is what carries the meaning.
-private func statusTint(_ type: String) -> Color {
-    switch type {
-    case "started": .orange
-    case "completed": .green
-    case "unstarted": .blue
-    default: .secondary        // backlog / triage
+/// Dot colour per status. Named statuses get Noah's chosen hues — In Review orange,
+/// In Progress yellow, which type alone cannot distinguish since both are `started`.
+/// Anything unlisted falls back to a per-type hue so the eye can still read stage.
+private func statusTint(name: String, type: String) -> Color {
+    switch name.lowercased() {
+    case "in review": return .orange
+    case "in progress": return .yellow
+    case "done": return .green
+    case "todo", "to do": return .blue
+    default:
+        switch type {
+        case "completed": return .green
+        case "started": return .orange
+        case "unstarted": return .blue
+        default: return .secondary
+        }
     }
 }
 
@@ -91,7 +100,7 @@ private struct IssueShelf: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             HStack(spacing: 8) {
-                Circle().fill(statusTint(group.statusType)).frame(width: 9, height: 9)
+                Circle().fill(statusTint(name: group.statusName, type: group.statusType)).frame(width: 9, height: 9)
                 Text(group.statusName).optical(17, .semibold)
                 Text("\(group.issues.count)").optical(13, .medium).foregroundStyle(.tertiary)
             }

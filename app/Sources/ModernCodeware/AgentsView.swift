@@ -731,7 +731,9 @@ private struct PRShelves: View {
                 }
                 .padding(.top, 4)
             }
-            .contentMargins(.top, 8, for: .scrollContent)
+            // Clears the top fade band (ends ~6% down) so the first shelf's header and
+            // top row sit at full strength at rest, not dimmed inside the gradient.
+            .contentMargins(.top, 68, for: .scrollContent)
             .contentMargins(.bottom, 132, for: .scrollContent)
             .scrollIndicators(.never)
             .mask(
