@@ -129,13 +129,16 @@ private struct FreeModeOverlay: View {
             // Centred on the active display rather than stacked under the hint row: it
             // is a modal choice, and modal things belong where the eye already is.
             if !switcher.isEmpty {
-                // Transition BEFORE position. Attached after it, the scale applied to a
-                // view whose frame is the whole desktop union, so it grew about the
-                // union's centre — which sits on the other display — and read as sliding
-                // in from the left rather than scaling up in place.
-                switcherStrip
-                    .transition(.card)
-                    .position(x: activeScreen.midX, y: activeScreen.midY)
+                // Centred by a container sized to the display, NOT by .position.
+                //
+                // .position makes the view it modifies fill its parent and draw its
+                // content at a point, so a scale transition anywhere in that chain grows
+                // about the *parent's* centre — and the parent here spans both displays.
+                // Reordering the modifiers was not enough; the fix is to give the strip a
+                // real box to be centred in, whose centre is the screen's centre.
+                ZStack { switcherStrip.transition(.card) }
+                    .frame(width: activeScreen.width, height: activeScreen.height)
+                    .offset(x: activeScreen.minX, y: activeScreen.minY)
             }
         }
         .ignoresSafeArea()

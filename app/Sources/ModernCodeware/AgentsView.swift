@@ -28,7 +28,7 @@ struct RootView: View {
         // Backdrop sits OUTSIDE the safe-area padding so the wash reaches the
         // screen edges; content stays inside the TV overscan margin.
         ZStack {
-            AmbientBackdrop(recent: model.current?.isRecent ?? false)
+            AmbientBackdrop()
             VStack(spacing: 0) {
                 TopBar(model: model, voice: voice).padding(.horizontal, safeMargin)
                 AgentsPage(model: model)
@@ -65,26 +65,27 @@ struct RootView: View {
     }
 }
 
-/// Behind-window vibrancy plus a soft status tint.
+/// Behind-window vibrancy, and nothing that carries meaning.
 ///
 /// `.behindWindow` blending samples what is actually behind the window, which
 /// only works if the NSWindow is non-opaque — see WindowConfigurator. An opaque
 /// fill here is what made the app look solid: the glass bars were refracting a
 /// local gradient rather than the desktop.
+///
+/// The tints are gone. There were two — green-or-orange keyed on whether the focused
+/// session was recent, plus a blue one — and over the vibrancy they composited to an
+/// olive wash that read as the app's colour rather than as status. Status belongs on the
+/// card it describes, where it sits next to the thing it is about; a whole-screen tint is
+/// both too vague to decode and too loud to ignore.
 private struct AmbientBackdrop: View {
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
-    let recent: Bool
     var body: some View {
         ZStack {
             VisualEffect(material: .underWindowBackground)
-            // Kept low so the vibrancy still reads through the tint.
-            RadialGradient(
-                colors: [(recent ? Color.green : Color.orange).opacity(0.09), .clear],
-                center: .init(x: 0.12, y: 0.0), startRadius: 0, endRadius: 900)
-            RadialGradient(colors: [Color.blue.opacity(0.06), .clear],
-                           center: .init(x: 0.95, y: 0.15), startRadius: 0, endRadius: 780)
+            // Neutral depth only: darker toward the bottom so the footer glass has
+            // something to separate from. No hue, so it cannot be mistaken for state.
+            LinearGradient(colors: [.white.opacity(0.03), .clear, .black.opacity(0.12)],
+                           startPoint: .top, endPoint: .bottom)
         }
-        .animation(reduceMotion ? nil : .easeInOut(duration: 0.5), value: recent)
         .ignoresSafeArea()
     }
 }
