@@ -127,7 +127,7 @@ enum Section: String, CaseIterable, Identifiable {
 /// Which push-to-talk surface is live. Command and dictate are deliberately
 /// different surfaces in different places — pressing the wrong trigger is the
 /// main failure mode, and position distinguishes them more reliably than colour.
-enum SlackColumn { case mentions, dms }
+enum SlackColumn { case activity, dms }
 
 enum VoiceMode: Equatable {
     case idle
@@ -196,7 +196,7 @@ final class AppModel {
     /// Which DM the ring is on. Its own index for the same reason GitHub has one:
     /// switching sections should not scramble where you were in the other.
     var slackIndex = 0
-    var mentionIndex = 0
+    var activityIndex = 0
     /// Mentions and DMs are two columns, side by side rather than behind a toggle: the
     /// point of an inbox is seeing at a glance whether anything wants you, and a hidden
     /// list cannot do that.
@@ -253,7 +253,7 @@ final class AppModel {
                 if delta < 0 { slack.closeThread() }
                 return
             }
-            slackColumn = delta < 0 ? .mentions : .dms
+            slackColumn = delta < 0 ? .activity : .dms
             return
         }
         if section == .github {
@@ -283,9 +283,9 @@ final class AppModel {
             case .dms:
                 guard !slack.dms.isEmpty else { return }
                 slackIndex = min(max(slackIndex + delta, 0), slack.dms.count - 1)
-            case .mentions:
-                guard !slack.mentions.isEmpty else { return }
-                mentionIndex = min(max(mentionIndex + delta, 0), slack.mentions.count - 1)
+            case .activity:
+                guard !slack.activity.isEmpty else { return }
+                activityIndex = min(max(activityIndex + delta, 0), slack.activity.count - 1)
             }
             resetReadingScroll()
             return
@@ -736,7 +736,7 @@ final class AppModel {
     func openSelection() {
         switch section {
         case .github: openCurrentPR()
-        case .slack:  slackColumn == .dms ? openCurrentDM() : openCurrentMention()
+        case .slack:  slackColumn == .dms ? openCurrentDM() : openCurrentActivity()
         case .linear: openCurrentIssue()
         default:      openCurrentSession()
         }
@@ -763,20 +763,19 @@ final class AppModel {
         if pinnedToBottom { readingScroll = extent }
     }
 
-    var currentMention: Mention? {
-        slack.mentions.indices.contains(mentionIndex) ? slack.mentions[mentionIndex] : nil
+    var currentActivity: Activity? {
+        slack.activity.indices.contains(activityIndex) ? slack.activity[activityIndex] : nil
     }
 
-    /// Ⓐ on a mention. Handed to Slack rather than opened here: a mention lives in a
-    /// channel, and there is no channel reader — building one to display a single message
-    /// would be a page for a thing you are about to leave anyway.
-    func openCurrentMention() {
-        guard let mention = currentMention, !slack.teamID.isEmpty else { return }
-        // `message=<ts>` jumps to the message itself rather than the channel's bottom.
-        let link = "slack://channel?team=\(slack.teamID)&id=\(mention.channelID)"
-            + "&message=\(mention.tsRaw)"
+    /// Ⓐ on an activity item. Handed to Slack — there is no thread reader of our own, and
+    /// jumping straight to the thread is what you want anyway. `message=<rootTs>` lands on
+    /// the thread root rather than the channel bottom.
+    func openCurrentActivity() {
+        guard let item = currentActivity, !slack.teamID.isEmpty else { return }
+        let link = "slack://channel?team=\(slack.teamID)&id=\(item.channelID)"
+            + "&message=\(item.rootTsRaw)"
         guard let url = URL(string: link) else { return }
-        Diag.log("slack: opening mention in #\(mention.channelName)")
+        Diag.log("slack: opening thread in #\(item.channelName)")
         NSWorkspace.shared.open(url)
     }
 

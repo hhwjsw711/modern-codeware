@@ -107,20 +107,20 @@ private struct ColumnHeader: View {
 
 private struct MentionColumn: View {
     let model: AppModel
-    private var active: Bool { model.slackColumn == .mentions }
+    private var active: Bool { model.slackColumn == .activity }
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            ColumnHeader(title: "Mentions", count: model.slack.mentions.count, active: active)
-            if model.slack.mentions.isEmpty {
-                Text("Nothing mentioning you").optical(16)
+            ColumnHeader(title: "Activity", count: model.slack.activity.count, active: active)
+            if model.slack.activity.isEmpty {
+                Text("Nothing waiting on you").optical(16)
                     .foregroundStyle(.tertiary).frame(maxHeight: .infinity)
             } else {
-                FocusColumn(count: model.slack.mentions.count, index: model.mentionIndex,
+                FocusColumn(count: model.slack.activity.count, index: model.activityIndex,
                             rowHeight: 100) {
-                    ForEach(Array(model.slack.mentions.enumerated()), id: \.element.id) { i, m in
-                        MentionRow(mention: m, model: model,
-                                   focused: active && i == model.mentionIndex)
+                    ForEach(Array(model.slack.activity.enumerated()), id: \.element.id) { i, a in
+                        MentionRow(item: a, model: model,
+                                   focused: active && i == model.activityIndex)
                     }
                 }
             }
@@ -131,34 +131,56 @@ private struct MentionColumn: View {
 }
 
 private struct MentionRow: View {
-    let mention: Mention
+    let item: Activity
     let model: AppModel
     let focused: Bool
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
-            AsyncImage(url: model.slack.avatar(for: mention.userID)) { phase in
-                if case .success(let image) = phase {
-                    image.resizable().aspectRatio(contentMode: .fill)
-                } else {
-                    Rectangle().fill(.white.opacity(0.08))
+            ZStack(alignment: .topTrailing) {
+                AsyncImage(url: model.slack.avatar(for: item.userID)) { phase in
+                    if case .success(let image) = phase {
+                        image.resizable().aspectRatio(contentMode: .fill)
+                    } else {
+                        Rectangle().fill(.white.opacity(0.08))
+                    }
+                }
+                .frame(width: 36, height: 36)
+                .clipShape(RoundedRectangle(cornerRadius: 9))
+                // Unread pip: a new reply since you last spoke. The whole feed's reason
+                // for existing, so it rides on the avatar rather than hiding in a corner.
+                if item.unread {
+                    Circle().fill(.orange).frame(width: 12, height: 12)
+                        .overlay { Circle().stroke(.black.opacity(0.55), lineWidth: 2.5) }
+                        .offset(x: 4, y: -4)
                 }
             }
-            .frame(width: 36, height: 36)
-            .clipShape(RoundedRectangle(cornerRadius: 9))
 
             VStack(alignment: .leading, spacing: 4) {
                 HStack(spacing: 8) {
                     // Channel before author: where it happened is what decides whether it
                     // matters, and it is the thing a DM row cannot tell you.
-                    Text("#\(mention.channelName)").optical(16, .semibold)
-                    Text(mention.userName.isEmpty
-                         ? model.slack.name(for: mention.userID) : mention.userName)
-                        .optical(14).foregroundStyle(.secondary)
+                    Text("#\(item.channelName)").optical(16, .semibold)
+                    // "@ you" earns its own marker — a direct tag is a stronger pull than a
+                    // reply in a thread you happen to be in.
+                    if item.mentioned {
+                        Text("@ you").optical(11, .bold)
+                            .foregroundStyle(.orange)
+                            .padding(.horizontal, 6).padding(.vertical, 2)
+                            .background(.orange.opacity(0.15), in: .capsule)
+                    }
                     Spacer(minLength: 8)
-                    Text(mention.relative).optical(13).foregroundStyle(.tertiary)
+                    Text(item.relative).optical(13).foregroundStyle(.tertiary)
                 }
-                Text(mention.text).optical(15).foregroundStyle(.secondary).lineLimit(2)
+                HStack(spacing: 6) {
+                    Text(model.slack.name(for: item.userID)).optical(13, .medium)
+                        .foregroundStyle(.tertiary)
+                    if item.replyCount > 0 {
+                        Text("· \(item.replyCount) repl\(item.replyCount == 1 ? "y" : "ies")")
+                            .optical(12).foregroundStyle(.tertiary)
+                    }
+                }
+                Text(item.text).optical(15).foregroundStyle(.secondary).lineLimit(1)
             }
         }
         .padding(.horizontal, 18).padding(.vertical, 14)

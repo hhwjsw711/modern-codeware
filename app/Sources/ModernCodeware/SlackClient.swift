@@ -23,21 +23,27 @@ struct DM: Identifiable, Hashable {
     }
 }
 
-/// A mention of you, from anywhere. Found with `search.messages` rather than by walking
-/// channel history: measured, `<@U…>` returns 546 real mentions in one call, where
-/// per-channel history would be one call per channel at fal. `to:me` returns 9801 — every
-/// DM — and a bare handle 2091, catching any prose that happens to contain your name.
-struct Mention: Identifiable, Hashable {
-    let id: String            // permalink; unique and directly openable
+/// One thread you'd be notified about — the achievable reconstruction of Slack's Activity
+/// feed, which has no public API (verified: activity.list is unknown_method, thread
+/// subscriptions are not_allowed_token_type for a user token). Slack auto-subscribes you to
+/// any thread you posted in or were @'d in, so the feed is: those threads, whichever have a
+/// reply from someone else that is newer than your last message in them. `@channel`/`@here`
+/// are deliberately excluded — 689 and 15,970 hits respectively, every announcement in every
+/// channel, which is noise not notification.
+struct Activity: Identifiable, Hashable {
+    let id: String            // channelID/rootTs — one entry per thread
     let channelID: String
     let channelName: String
-    let userID: String
+    let userID: String        // author of the latest reply that isn't yours
     let userName: String
-    let text: String
-    let ts: Double
-    /// Slack's original `ts` string. Kept verbatim because the deep link needs it exactly
-    /// as given — reformatting a Double loses the microseconds that identify the message.
-    let tsRaw: String
+    let text: String          // that reply's text
+    let ts: Double            // its timestamp — what the feed sorts and dates by
+    /// The thread ROOT ts, verbatim, for the deep link — opening jumps to the thread, and
+    /// a reformatted Double loses the microseconds Slack matches on.
+    let rootTsRaw: String
+    let unread: Bool          // the latest reply is newer than your last message
+    let mentioned: Bool       // you were @-tagged somewhere in the thread
+    let replyCount: Int
 
     var relative: String {
         let f = RelativeDateTimeFormatter()
@@ -77,7 +83,7 @@ final class SlackClient {
 
     private(set) var state: State = .idle
     private(set) var dms: [DM] = []
-    private(set) var mentions: [Mention] = []
+    private(set) var activity: [Activity] = []
     /// Messages for the open thread, oldest first.
     private(set) var thread: [SlackMessage] = []
     private(set) var threadChannel: String?
@@ -85,6 +91,7 @@ final class SlackClient {
     private var userToken = ""
     private var appToken = ""
     private var me = ""
+    private var handle = ""   // for `from:@handle` search — auth.test's `user`
     private(set) var teamID = ""
     private var names: [String: String] = [:]
     private var avatars: [String: URL] = [:]
@@ -126,6 +133,7 @@ final class SlackClient {
         switch await call("auth.test", token: userToken) {
         case .success(let json):
             me = json["user_id"] as? String ?? ""
+            handle = json["user"] as? String ?? ""
             teamID = json["team_id"] as? String ?? ""
         case .failure(let why):
             state = .failed(why)
@@ -137,35 +145,157 @@ final class SlackClient {
         // first minute after launch. Backfill is what can wait; the socket is not.
         await resolveNames(for: [me])
         connect()
-        // Mentions first: one search call, so the inbox has content in about a second,
-        // where the DM list needs a call per conversation.
-        await loadMentions()
+        // Activity first: it is the couch's "does anything want me" glance, so it should
+        // populate before the DM list, which needs a call per conversation.
+        await loadActivity()
         await loadDMs()
     }
 
-    /// Newest first. `count` is deliberately small — this is a triage list you read from
-    /// the top, not an archive, and 546 matches exist.
-    func loadMentions() async {
+    /// One thread you're subscribed to, before its tail is fetched.
+    private struct Candidate {
+        let channelID: String
+        let channelName: String
+        let rootTs: String     // thread root, parsed from the permalink
+        var mentioned: Bool
+        var seenTs: Double     // newest search hit for this thread, for the cap
+    }
+
+    /// Rebuilds the Activity feed: threads you posted in or were @'d in, whichever have a
+    /// newer reply from someone else. See the `Activity` doc for why this is the feed rather
+    /// than a notifications endpoint (there isn't one) or `@channel` (noise).
+    func loadActivity() async {
         guard !me.isEmpty else { return }
-        guard case .success(let json) = await call(
-            "search.messages", token: userToken,
-            query: ["query": "<@\(me)>", "count": "30", "sort": "timestamp"]) else { return }
-        let matches = ((json["messages"] as? [String: Any])?["matches"] as? [[String: Any]]) ?? []
-        var out: [Mention] = []
-        for m in matches {
-            guard let ts = m["ts"] as? String,
-                  let permalink = m["permalink"] as? String else { continue }
-            let channel = m["channel"] as? [String: Any] ?? [:]
-            out.append(Mention(
-                id: permalink,
-                channelID: channel["id"] as? String ?? "",
-                channelName: channel["name"] as? String ?? "?",
-                userID: m["user"] as? String ?? "",
-                userName: m["username"] as? String ?? "",
-                text: (m["text"] as? String ?? "").replacingOccurrences(of: "\n", with: " "),
-                ts: Double(ts) ?? 0, tsRaw: ts))
+
+        // Two searches define the subscription set: mentions of you, and threads you spoke
+        // in. `from:` needs the handle; without it, mentions alone still work.
+        var queries = ["<@\(me)>"]
+        if !handle.isEmpty { queries.append("from:@\(handle)") }
+        var candidates: [String: Candidate] = [:]   // keyed channelID/rootTs
+        for (qi, q) in queries.enumerated() {
+            guard case .success(let json) = await call(
+                "search.messages", token: userToken,
+                query: ["query": q, "count": "40", "sort": "timestamp"]) else { continue }
+            let matches = ((json["messages"] as? [String: Any])?["matches"] as? [[String: Any]]) ?? []
+            let isMentionQuery = qi == 0
+            for m in matches {
+                guard let ts = m["ts"] as? String,
+                      let permalink = m["permalink"] as? String else { continue }
+                let channel = m["channel"] as? [String: Any] ?? [:]
+                let channelID = channel["id"] as? String ?? ""
+                guard !channelID.isEmpty else { continue }
+                // The root is the permalink's `thread_ts` when this hit is a reply; a hit
+                // with none is itself a root (or a standalone message).
+                let root = Self.threadRoot(permalink: permalink) ?? ts
+                let key = "\(channelID)/\(root)"
+                let hitTs = Double(ts) ?? 0
+                if var c = candidates[key] {
+                    c.mentioned = c.mentioned || isMentionQuery
+                    c.seenTs = max(c.seenTs, hitTs)
+                    candidates[key] = c
+                } else {
+                    candidates[key] = Candidate(
+                        channelID: channelID,
+                        channelName: channel["name"] as? String ?? "?",
+                        rootTs: root, mentioned: isMentionQuery, seenTs: hitTs)
+                }
+            }
         }
-        mentions = out.sorted { $0.ts > $1.ts }
+
+        // Cap before the fan-out: each survivor is one conversations.replies call, and this
+        // is a triage glance, not an archive. Mentions sort first so your own recent posts —
+        // which are the newest hits and mostly resolve to self-only threads that get dropped
+        // — can never crowd a real @-mention out of the window.
+        let top = candidates.values
+            .sorted { a, b in
+                if a.mentioned != b.mentioned { return a.mentioned }
+                return a.seenTs > b.seenTs
+            }
+            .prefix(24)
+
+        // `last_read` per channel is what makes "unread" mean *unseen* rather than
+        // *unreplied* — measured, that is 3 threads waiting on you versus 20. One
+        // conversations.info per unique channel, fetched before the tails so the fan-out
+        // can decide unread. Channels dedupe, so this is ~12 calls, not 24.
+        var lastRead: [String: Double] = [:]
+        await withTaskGroup(of: (String, Double)?.self) { group in
+            for ch in Set(top.map(\.channelID)) {
+                group.addTask { await self.lastRead(for: ch) }
+            }
+            for await pair in group { if let pair { lastRead[pair.0] = pair.1 } }
+        }
+
+        // Fetch tails concurrently. On a @MainActor class the awaits still overlap at the
+        // network, so the threads resolve in about the time of the slowest, not their sum.
+        var built: [Activity] = []
+        var authors = Set<String>()
+        await withTaskGroup(of: Activity?.self) { group in
+            for c in top {
+                let lr = lastRead[c.channelID] ?? 0
+                group.addTask { await self.activityFor(c, lastRead: lr) }
+            }
+            for await item in group {
+                if let item { built.append(item); authors.insert(item.userID) }
+            }
+        }
+        await resolveNames(for: Array(authors))
+        activity = built
+            .map { a in Activity(id: a.id, channelID: a.channelID, channelName: a.channelName,
+                                 userID: a.userID, userName: names[a.userID] ?? a.userName,
+                                 text: a.text, ts: a.ts, rootTsRaw: a.rootTsRaw,
+                                 unread: a.unread, mentioned: a.mentioned, replyCount: a.replyCount) }
+            .sorted {
+                // Unread first, then by recency — the couch reads top-down and wants the
+                // things actually waiting on it before the ones it has already seen.
+                if $0.unread != $1.unread { return $0.unread }
+                return $0.ts > $1.ts
+            }
+        Diag.log("slack: activity \(activity.count) threads, \(activity.filter(\.unread).count) unread")
+    }
+
+    /// A channel's `last_read` timestamp. Its own MainActor method rather than an inline
+    /// `call` in the task closure — the CallResult is not Sendable, so it must be consumed
+    /// on the actor and only the Sendable tuple crosses the task boundary.
+    private func lastRead(for channelID: String) async -> (String, Double)? {
+        guard case .success(let json) = await call(
+            "conversations.info", token: userToken, query: ["channel": channelID]) else { return nil }
+        let lr = (json["channel"] as? [String: Any])?["last_read"] as? String
+        return (channelID, Double(lr ?? "") ?? 0)
+    }
+
+    /// Pulls one thread's tail and decides whether it's a live notification.
+    private func activityFor(_ c: Candidate, lastRead: Double) async -> Activity? {
+        guard case .success(let json) = await call(
+            "conversations.replies", token: userToken,
+            query: ["channel": c.channelID, "ts": c.rootTs, "limit": "200"]) else { return nil }
+        let msgs = (json["messages"] as? [[String: Any]] ?? [])
+            .compactMap { m -> (user: String, text: String, ts: Double)? in
+                guard let ts = m["ts"] as? String else { return nil }
+                return (m["user"] as? String ?? "",
+                        (m["text"] as? String ?? "").replacingOccurrences(of: "\n", with: " "),
+                        Double(ts) ?? 0)
+            }
+            .sorted { $0.ts < $1.ts }
+        guard !msgs.isEmpty else { return nil }
+        // The latest message that isn't yours is the thing that would have notified you. A
+        // thread only you have spoken in is not a notification.
+        guard let latest = msgs.last(where: { $0.user != me }) else { return nil }
+        // Unread means *unseen*: its latest foreign reply is newer than the channel's
+        // last_read. Only claimed when last_read is known — a channel whose read state we
+        // could not fetch is left un-pipped rather than falsely flagged.
+        let unread = lastRead > 0 && latest.ts > lastRead
+        return Activity(
+            id: "\(c.channelID)/\(c.rootTs)",
+            channelID: c.channelID, channelName: c.channelName,
+            userID: latest.user, userName: latest.user,
+            text: latest.text, ts: latest.ts, rootTsRaw: c.rootTs,
+            unread: unread, mentioned: c.mentioned,
+            replyCount: max(msgs.count - 1, 0))
+    }
+
+    /// `thread_ts` from a message permalink's query, if it is a threaded reply.
+    private static func threadRoot(permalink: String) -> String? {
+        URLComponents(string: permalink)?.queryItems?
+            .first { $0.name == "thread_ts" }?.value
     }
 
     // MARK: Web API
