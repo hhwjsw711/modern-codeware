@@ -44,9 +44,10 @@ struct RootView: View {
             }
             .padding(.bottom, 40)
 
-            // Agent runs and voice over other apps live in the always-up FocusRingPanel.
-            // When this window already shows a Claude message, AgentsPage owns voice so the
-            // indicator can sit directly beneath the message instead of covering it.
+            // Voice cards and agent runs live in the always-up FocusRingPanel, never here:
+            // that panel spans every display and floats over every app, so one copy there
+            // covers this window too. Rendering a second one inline showed two "Listening"
+            // cards side by side whenever this window was visible.
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea()
@@ -414,12 +415,6 @@ private struct Hint: View {
 private struct AgentsPage: View {
     let model: AppModel
     let voice: VoiceInput
-
-    private var voiceVisible: Bool {
-        model.voiceMode != .idle
-            || voice.asrState == .transcribing
-            || !voice.liveText.isEmpty
-    }
 
     var body: some View {
         // Explicit gap: the hero and the first shelf header were colliding.

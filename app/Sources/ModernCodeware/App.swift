@@ -72,15 +72,6 @@ struct ModernCodewareApp: App {
     /// The overlay lives in a separate panel, so it has to be handed state
     /// explicitly rather than observing it.
     private func pushRing() {
-        // On the Agents home screen the selected session's last Claude message is
-        // already visible. Its own layout renders voice directly beneath that message;
-        // withholding the global copy prevents two indicators and keeps the hero clear.
-        let voiceIsInline = !model.free.active
-            && model.section == .agents
-            && model.current != nil
-            && model.agentAnswer == nil
-            && !model.agentRun.finished
-
         // No free-mode guard any more: the panel is always up, so it must be fed even when
         // free mode is off — that is exactly when the voice overlay and agent run need to
         // show over our own app. `active` tells the overlay which parts to draw.
@@ -89,15 +80,16 @@ struct ModernCodewareApp: App {
                     appName: model.free.appName,
                     targetCount: model.free.targets.count,
                     trusted: model.free.trusted,
-                    voice: voiceIsInline ? nil
-                        : VoiceOverlayState(mode: model.voiceMode,
-                                            pressure: model.triggerPressure,
-                                            waveform: voice.waveform,
-                                            transcript: voice.liveText,
-                                            transcribing: voice.asrState == .transcribing,
-                                            routing: model.routing,
-                                            confirmTitle: model.confirmTitle,
-                                            dismissTitle: model.dismissTitle),
+                    // Always fed: the panel is the single home for the voice card, on every
+                    // screen and over every app.
+                    voice: VoiceOverlayState(mode: model.voiceMode,
+                                             pressure: model.triggerPressure,
+                                             waveform: voice.waveform,
+                                             transcript: voice.liveText,
+                                             transcribing: voice.asrState == .transcribing,
+                                             routing: model.routing,
+                                             confirmTitle: model.confirmTitle,
+                                             dismissTitle: model.dismissTitle),
                     agentNote: model.agentNote,
                     agentAnswer: model.agentAnswer,
                     agentRun: model.agentRun,
