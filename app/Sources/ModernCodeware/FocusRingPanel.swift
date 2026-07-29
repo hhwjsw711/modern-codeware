@@ -36,14 +36,16 @@ final class FocusRingPanel {
 
     func hide() { panel?.orderOut(nil) }
 
-    func update(target: FreeMode.Target?, appName: String, targetCount: Int,
+    func update(active: Bool, target: FreeMode.Target?, appName: String, targetCount: Int,
                 trusted: Bool, voice: VoiceOverlayState?, agentNote: String?,
-                agentAnswer: String?, switcher: [FreeMode.SwitcherEntry],
+                agentAnswer: String?, agentRun: AgentRun?, switcher: [FreeMode.SwitcherEntry],
                 switcherIndex: Int, scrolling: Bool, cursorMode: Bool) {
         let desktop = Self.desktop
         panel?.setFrame(desktop, display: false)
         state.desktop = desktop
         state.primaryMaxY = Self.primaryMaxY
+        state.active = active
+        state.agentRun = agentRun
         state.target = target
         state.appName = appName
         state.targetCount = targetCount
@@ -81,6 +83,9 @@ final class FocusRingPanel {
 @Observable
 @MainActor
 final class OverlayState {
+    /// Free mode is engaged. Gates the ring and the free-mode HUD chrome; the voice and agent
+    /// overlays render regardless, because they are global now — the panel is always up.
+    var active = false
     var target: FreeMode.Target?
     var appName = ""
     var targetCount = 0
@@ -88,6 +93,9 @@ final class OverlayState {
     var voice: VoiceOverlayState?
     var agentNote: String?
     var agentAnswer: String?
+    /// A live reference, not a snapshot: AgentRun is @Observable, so the card re-renders as
+    /// events stream without pushing every one through OverlayState.
+    var agentRun: AgentRun?
     var switcher: [FreeMode.SwitcherEntry] = []
     var switcherIndex = 0
     var scrolling = false
@@ -111,6 +119,8 @@ struct VoiceOverlayState: Equatable {
 private struct FreeModeOverlay: View {
     let state: OverlayState
 
+    private var active: Bool { state.active }
+    private var agentRun: AgentRun? { state.agentRun }
     private var target: FreeMode.Target? { state.target }
     private var appName: String { state.appName }
     private var targetCount: Int { state.targetCount }
@@ -192,60 +202,70 @@ private struct FreeModeOverlay: View {
     @ViewBuilder private var hud: some View {
         let stage = activeScreen
         VStack(spacing: 10) {
-            HStack(spacing: 10) {
-                Image(systemName: "arrow.up.left.and.arrow.down.right")
-                    .optical(12, .semibold)
-                Text("FREE MODE · \(appName.uppercased())")
-                    .optical(12, .bold).tracking(0.8)
-                if trusted {
-                    Text("\(targetCount) targets").optical(12).foregroundStyle(.secondary)
+            // Free-mode chrome only when free mode is engaged. The panel is always up now, so
+            // this must be gated or "FREE MODE" would show over our own app at rest.
+            if active {
+                HStack(spacing: 10) {
+                    Image(systemName: "arrow.up.left.and.arrow.down.right")
+                        .optical(12, .semibold)
+                    Text("FREE MODE · \(appName.uppercased())")
+                        .optical(12, .bold).tracking(0.8)
+                    if trusted {
+                        Text("\(targetCount) targets").optical(12).foregroundStyle(.secondary)
+                    }
+                }
+                .padding(.horizontal, 14).padding(.vertical, 8)
+                .background(.black.opacity(0.78), in: .capsule)
+                .foregroundStyle(.white)
+                .fixedSize()
+
+                if !trusted {
+                    // Explicit, because the failure is otherwise invisible: AX just
+                    // returns an empty tree with no error.
+                    VStack(spacing: 4) {
+                        Text("Accessibility permission needed").optical(15, .semibold)
+                        Text("System Settings › Privacy & Security › Accessibility → enable Modern Codeware")
+                            .optical(12).foregroundStyle(.secondary)
+                    }
+                    .padding(.horizontal, 18).padding(.vertical, 12)
+                    .background(.black.opacity(0.85), in: .rect(cornerRadius: 14))
+                    .overlay { RoundedRectangle(cornerRadius: 14).stroke(.orange, lineWidth: 1.5) }
+                    .foregroundStyle(.white)
+                    .fixedSize()
+                } else {
+                    // Discoverability: out here there is no menu bar and nothing else
+                    // says what the pad does.
+                    HStack(spacing: 16) {
+                        hint("dpad", "move")
+                        // The bumpers hop between open apps out here — no menu bar or
+                        // Dock is reachable, so this is the only cue that they do.
+                        hint("lb.rectangle.roundedbottom", "app")
+                        hint("l.joystick", "scroll")
+                        hint("r.joystick", cursorMode ? "cursor ·" : "cursor")
+                        // LT was missing entirely, so the one trigger that makes the agent
+                        // do anything was undiscoverable and every instruction got spoken
+                        // into RT, which only ever places text.
+                        hint("lt.rectangle.roundedtop", "ask")
+                        hint("a.circle.fill", "click")
+                        // Ⓑ clears the ring first and only then reaches the app, so the
+                        // caption tracks which of the two it is about to do.
+                        hint("b.circle.fill", target == nil ? "esc" : "hide")
+                        hint("rt.rectangle.roundedtop", "dictate")
+                        hint("y.circle.fill", "paste")
+                        hint("rectangle.on.rectangle", "back")
+                        hint("line.3.horizontal", "home")
+                    }
+                    .padding(.horizontal, 14).padding(.vertical, 7)
+                    .background(.black.opacity(0.72), in: .capsule)
+                    .foregroundStyle(.white)
+                    .fixedSize()
                 }
             }
-            .padding(.horizontal, 14).padding(.vertical, 8)
-            .background(.black.opacity(0.78), in: .capsule)
-            .foregroundStyle(.white)
-            .fixedSize()
 
-            if !trusted {
-                // Explicit, because the failure is otherwise invisible: AX just
-                // returns an empty tree with no error.
-                VStack(spacing: 4) {
-                    Text("Accessibility permission needed").optical(15, .semibold)
-                    Text("System Settings › Privacy & Security › Accessibility → enable Modern Codeware")
-                        .optical(12).foregroundStyle(.secondary)
-                }
-                .padding(.horizontal, 18).padding(.vertical, 12)
-                .background(.black.opacity(0.85), in: .rect(cornerRadius: 14))
-                .overlay { RoundedRectangle(cornerRadius: 14).stroke(.orange, lineWidth: 1.5) }
-                .foregroundStyle(.white)
-                .fixedSize()
-            } else {
-                // Discoverability: out here there is no menu bar and nothing else
-                // says what the pad does.
-                HStack(spacing: 16) {
-                    hint("dpad", "move")
-                    // The bumpers hop between open apps out here — no menu bar or
-                    // Dock is reachable, so this is the only cue that they do.
-                    hint("lb.rectangle.roundedbottom", "app")
-                    hint("l.joystick", "scroll")
-                    hint("r.joystick", cursorMode ? "cursor ·" : "cursor")
-                    // LT was missing entirely, so the one trigger that makes the agent
-                    // do anything was undiscoverable and every instruction got spoken
-                    // into RT, which only ever places text.
-                    hint("lt.rectangle.roundedtop", "ask")
-                    hint("a.circle.fill", "click")
-                    // Ⓑ clears the ring first and only then reaches the app, so the
-                    // caption tracks which of the two it is about to do.
-                    hint("b.circle.fill", target == nil ? "esc" : "hide")
-                    hint("rt.rectangle.roundedtop", "dictate")
-                    hint("y.circle.fill", "paste")
-                    hint("rectangle.on.rectangle", "back")
-                    hint("line.3.horizontal", "home")
-                }
-                .padding(.horizontal, 14).padding(.vertical, 7)
-                .background(.black.opacity(0.72), in: .capsule)
-                .foregroundStyle(.white)
-                .fixedSize()
+            // The live agent run, hoisted here so it floats at the top of the screen over
+            // whatever is in front — our own app included — instead of inside the app window.
+            if let run = agentRun, run.running || run.finished {
+                AgentRunView(run: run).transition(.card)
             }
 
             if let agentNote {

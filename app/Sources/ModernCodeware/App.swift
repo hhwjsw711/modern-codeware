@@ -11,13 +11,15 @@ struct ModernCodewareApp: App {
     var body: some Scene {
         WindowGroup {
             RootView(model: model, voice: voice)
-                .onChange(of: model.free.active) { _, active in
-                    if active { ring.show() } else { ring.hide() }
-                }
                 // One digest rather than ten .onChange modifiers: the chain of them
                 // exceeded the type checker's budget for a single expression.
                 .onChange(of: ringKey) { _, _ in pushRing() }
                 .onAppear { model.voice = voice; wirePad(); goFullScreen(); voice.requestMicAccess()
+                    // The overlay panel is always up: it is the one global surface for the
+                    // ring, the voice overlays, and the agent run, so they float over whatever
+                    // is in front rather than living in the app window. Transparent when there
+                    // is nothing to show, and it ignores the mouse, so it never gets in the way.
+                    ring.show(); pushRing()
                     voice.onTranscript = { text, wasCommand in
                         MainActor.assumeIsolated {
                             model.handleTranscript(text, wasCommand: wasCommand)
@@ -70,15 +72,21 @@ struct ModernCodewareApp: App {
          voice.liveText, String(voice.level), String(model.triggerPressure),
          model.agentNote ?? "", model.agentAnswer ?? "",
          String(model.free.switcher.count), String(model.free.switcherIndex),
-         String(model.free.scrolling), String(model.free.cursorMode)]
+         String(model.free.scrolling), String(model.free.cursorMode),
+         // Free-mode engagement and agent-run state gate the panel's chrome and card, so a
+         // change in either has to trigger a push.
+         String(model.free.active), String(model.agentRun.running), String(model.agentRun.finished)]
             .joined(separator: "|")
     }
 
     /// The overlay lives in a separate panel, so it has to be handed state
     /// explicitly rather than observing it.
     private func pushRing() {
-        guard model.free.active else { return }
-        ring.update(target: model.free.focused,
+        // No free-mode guard any more: the panel is always up, so it must be fed even when
+        // free mode is off — that is exactly when the voice overlay and agent run need to
+        // show over our own app. `active` tells the overlay which parts to draw.
+        ring.update(active: model.free.active,
+                    target: model.free.focused,
                     appName: model.free.appName,
                     targetCount: model.free.targets.count,
                     trusted: model.free.trusted,
@@ -92,6 +100,7 @@ struct ModernCodewareApp: App {
                                              dismissTitle: model.dismissTitle),
                     agentNote: model.agentNote,
                     agentAnswer: model.agentAnswer,
+                    agentRun: model.agentRun,
                     switcher: model.free.switcher,
                     switcherIndex: model.free.switcherIndex,
                     scrolling: model.free.scrolling,

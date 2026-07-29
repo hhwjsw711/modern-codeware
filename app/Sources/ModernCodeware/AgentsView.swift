@@ -44,25 +44,11 @@ struct RootView: View {
             }
             .padding(.bottom, 40)
 
-            // Every voice state lives here, in one place, at one width.
-            VoiceOverlay(mode: model.voiceMode,
-                         pressure: model.triggerPressure,
-                         waveform: voice.waveform,
-                         transcript: voice.liveText,
-                         transcribing: voice.asrState == .transcribing,
-                         routing: model.routing,
-                         confirmTitle: model.confirmTitle,
-                         dismissTitle: model.dismissTitle,
-                         scroll: model.readingScroll,
-                         onExtent: { model.readingExtent = $0 })
-
-            // A live agent run covers everything — it is the one thing you are watching.
-            if model.agentRun.running || model.agentRun.finished {
-                AgentRunView(run: model.agentRun)
-                    .transition(.opacity)
-            }
+            // The voice overlays and the agent run no longer render here — they live in the
+            // always-up global panel (FocusRingPanel), so they float at the top of the screen
+            // over whatever is in front rather than only when this window is frontmost. This
+            // window is now just the shelves and chrome.
         }
-        .animation(.easeOut(duration: 0.2), value: model.agentRun.running)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea()
         .background(WindowConfigurator())

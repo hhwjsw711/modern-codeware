@@ -655,9 +655,8 @@ final class AppModel {
             voice?.liveText = ""
             return
         }
-        // Talking to the agent from free mode comes home first, so the streaming run is
-        // visible in our window instead of playing out behind the app you were driving.
-        if free.active { exitFreeMode() }
+        // No coming home: the agent run renders in the always-up global panel, floating over
+        // whatever is in front, so talking to it never has to steal the foreground.
         dispatchAgent(text)
     }
 

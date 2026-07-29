@@ -26,19 +26,12 @@ struct ClaudeMark: View {
 struct AgentRunView: View {
     let run: AgentRun
 
+    /// Just the card. It is hoisted into the global overlay panel and anchored to the top of
+    /// the screen alongside the voice overlay — so it floats over whatever is in front, the
+    /// app included, rather than living inside the app window (which is why calling the agent
+    /// used to drag the app forward). No dim behind it: the panel is transparent and spans
+    /// every display, and dimming there would darken the whole desktop, not just our app.
     var body: some View {
-        ZStack {
-            // Dim, not blackout: the app stays visible behind so the run reads as a card
-            // floating over it, the same as the voice overlay and the app picker. The
-            // earlier full-window black fill was what made the whole UI look gone.
-            Color.black.opacity(0.3).ignoresSafeArea()
-            card
-                .transition(.card)
-        }
-        .animation(.cardArrival, value: run.running)
-    }
-
-    private var card: some View {
         VStack(alignment: .leading, spacing: 0) {
             header
             Divider().overlay(.white.opacity(0.12)).padding(.vertical, 14)
@@ -46,10 +39,10 @@ struct AgentRunView: View {
             footer
         }
         .padding(26)
-        // A fixed card, centred by the parent. Fixed rather than hugging content because a
-        // ScrollView collapses to nothing under a fit-to-content height — so the card holds
-        // its size and short answers simply sit at the top.
-        .frame(width: 820, height: 560)
+        // A fixed card. Fixed rather than hugging content because a ScrollView collapses to
+        // nothing under a fit-to-content height — so the card holds its size and short
+        // answers simply sit at the top.
+        .frame(width: 820, height: 520)
         .thickChrome(corner: 28)
         .overlay { RoundedRectangle(cornerRadius: 28).stroke(Color.claude.opacity(0.35), lineWidth: 1) }
         .shadow(color: .black.opacity(0.5), radius: 30, y: 16)
