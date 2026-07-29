@@ -189,6 +189,10 @@ final class AppModel {
     var routing = false
     let free = FreeMode()
     let slack = SlackClient()
+    let linear = LinearClient()
+    /// Linear's own selection, for the same reason GitHub and Slack keep theirs.
+    var linearGroupIndex = 0
+    var linearItemIndex = 0
     /// Which DM the ring is on. Its own index for the same reason GitHub has one:
     /// switching sections should not scramble where you were in the other.
     var slackIndex = 0
@@ -201,10 +205,6 @@ final class AppModel {
     /// Apps a section hands off to. Slack and Browser have no page of our own, so
     /// the honest behaviour is to drive the real app rather than show an empty tab.
     private static let handoff: [Section: String] = [
-        // Handoff-only on purpose, as a placeholder for a view of our own. Free mode
-        // already makes a handoff usable rather than a dead end, so a section can earn
-        // its place in the bar before it has a page behind it.
-        .linear: "com.linear",
         .browser: "com.google.Chrome",
     ]
 
@@ -261,6 +261,13 @@ final class AppModel {
             prItemIndex = min(max(prItemIndex + delta, 0), g.prs.count - 1)
             return
         }
+        if section == .linear {
+            guard linear.groups.indices.contains(linearGroupIndex) else { return }
+            let issues = linear.groups[linearGroupIndex].issues
+            guard !issues.isEmpty else { return }
+            linearItemIndex = min(max(linearItemIndex + delta, 0), issues.count - 1)
+            return
+        }
         guard let g = focusedGroup, !g.sessions.isEmpty else { return }
         itemIndex = min(max(itemIndex + delta, 0), g.sessions.count - 1)
         resetReadingScroll()
@@ -287,6 +294,12 @@ final class AppModel {
             guard !prGroups.isEmpty else { return }
             prGroupIndex = min(max(prGroupIndex + delta, 0), prGroups.count - 1)
             prItemIndex = min(prItemIndex, max(prGroups[prGroupIndex].prs.count - 1, 0))
+            return
+        }
+        if section == .linear {
+            guard !linear.groups.isEmpty else { return }
+            linearGroupIndex = min(max(linearGroupIndex + delta, 0), linear.groups.count - 1)
+            linearItemIndex = min(linearItemIndex, max(linear.groups[linearGroupIndex].issues.count - 1, 0))
             return
         }
         guard !groups.isEmpty else { return }
@@ -715,6 +728,7 @@ final class AppModel {
         // Landing on GitHub re-pulls, so the list is current each time you open it
         // rather than frozen at launch.
         if target == .github { Task { await loadPRs() } }
+        if target == .linear { Task { await linear.load() } }
     }
 
     /// Ⓐ, dispatched by section: a session opens in Claude, a PR opens in the
@@ -723,6 +737,7 @@ final class AppModel {
         switch section {
         case .github: openCurrentPR()
         case .slack:  slackColumn == .dms ? openCurrentDM() : openCurrentMention()
+        case .linear: openCurrentIssue()
         default:      openCurrentSession()
         }
     }
@@ -763,6 +778,25 @@ final class AppModel {
         guard let url = URL(string: link) else { return }
         Diag.log("slack: opening mention in #\(mention.channelName)")
         NSWorkspace.shared.open(url)
+    }
+
+    var currentIssue: LinearIssue? {
+        guard linear.groups.indices.contains(linearGroupIndex) else { return nil }
+        let issues = linear.groups[linearGroupIndex].issues
+        return issues.indices.contains(linearItemIndex) ? issues[linearItemIndex] : nil
+    }
+
+    /// Ⓐ on an issue. Handed to Linear.app — there is no issue reader of our own yet, and
+    /// the https URL opens the desktop app when it is installed. Free mode then carries the
+    /// pad into it, the same handoff a session gets.
+    func openCurrentIssue() {
+        guard let issue = currentIssue, let url = URL(string: issue.url) else { return }
+        Diag.log("linear: opening \(issue.id)")
+        NSWorkspace.shared.open(url)
+        Task {
+            try? await Task.sleep(for: .milliseconds(900))
+            free.activate(bundleID: "com.linear")
+        }
     }
 
     /// Ⓨ on a DM. Our reader cannot reply — `chat:write` was deliberately not requested —
@@ -807,7 +841,8 @@ final class AppModel {
         guard let url = URL(string: "claude://resume?session=\(session.sessionId)") else { return }
         Diag.log("open: \(url.absoluteString)")
         NSWorkspace.shared.open(url)
-        agentNote = "opening \(session.title)"
+        // No toast: the Claude window coming forward is its own confirmation, and a note
+        // that names the session merely repeats what the screen now shows.
         // Free mode once the import has landed and drawn, so the pad carries on inside.
         Task {
             try? await Task.sleep(for: .milliseconds(1200))

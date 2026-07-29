@@ -428,6 +428,8 @@ private struct AgentsPage: View {
                 GitHubPage(model: model)
             } else if model.section == .slack {
                 SlackPage(model: model)
+            } else if model.section == .linear {
+                LinearPage(model: model)
             } else if let err = model.loadError, model.sessions.isEmpty {
                 ContentUnavailableView("No sessions",
                     systemImage: "square.stack.3d.up.slash", description: Text(err))
