@@ -51,6 +51,11 @@ private struct FocusColumn<Row: View>: View {
             let cutBelow = total + offset > geo.size.height + 1
             VStack(spacing: 10) { rows }
                 .frame(maxWidth: .infinity, alignment: .top)
+                // Room for the focused row to grow into. A scaled row is wider than its
+                // container, and `.mask` clips to the frame — so without this inset the
+                // left and right edges of the focus border were masked away and only the
+                // top and bottom strokes survived.
+                .padding(.horizontal, 16)
                 .padding(.top, 28)
                 .offset(y: offset)
                 .animation(.focusMove, value: index)
@@ -152,7 +157,7 @@ private struct MentionRow: View {
                 .stroke(focused ? Color.accentColor : .clear, lineWidth: 3)
         }
         .shadow(color: .black.opacity(focused ? 0.55 : 0), radius: focused ? 16 : 0, y: 12)
-        .scaleEffect(focused ? 1.03 : 1.0)
+        .scaleEffect(focused ? 1.02 : 1.0)
         .opacity(focused ? 1 : 0.55)
         .animation(.focusScale, value: focused)
     }
@@ -233,7 +238,7 @@ private struct DMRow: View {
         // while the rest recede. 1.03 rather than the card's 1.07 — a full-width row
         // travelling that far reads as lurching.
         .shadow(color: .black.opacity(focused ? 0.55 : 0), radius: focused ? 16 : 0, y: 12)
-        .scaleEffect(focused ? 1.03 : 1.0)
+        .scaleEffect(focused ? 1.02 : 1.0)
         .opacity(focused ? 1 : 0.55)
         .animation(.focusScale, value: focused)
     }
