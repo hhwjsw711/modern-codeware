@@ -54,7 +54,14 @@ struct RootView: View {
                          dismissTitle: model.dismissTitle,
                          scroll: model.readingScroll,
                          onExtent: { model.readingExtent = $0 })
+
+            // A live agent run covers everything — it is the one thing you are watching.
+            if model.agentRun.running || model.agentRun.finished {
+                AgentRunView(run: model.agentRun)
+                    .transition(.opacity)
+            }
         }
+        .animation(.easeOut(duration: 0.2), value: model.agentRun.running)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .ignoresSafeArea()
         .background(WindowConfigurator())

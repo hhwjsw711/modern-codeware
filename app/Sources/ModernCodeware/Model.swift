@@ -190,6 +190,7 @@ final class AppModel {
     let free = FreeMode()
     let slack = SlackClient()
     let linear = LinearClient()
+    let agentRun = AgentRun()
     /// Linear's own selection, for the same reason GitHub and Slack keep theirs.
     var linearGroupIndex = 0
     var linearItemIndex = 0
@@ -448,6 +449,12 @@ final class AppModel {
         // were describing something that could not happen.
         // An answer on screen owns Ⓑ: it is the reply to something you asked, and the
         // ring is behind it.
+        // A live agent run owns the screen: Ⓑ cancels it while working, or clears it once
+        // done. Nothing else happens underneath — you are watching one thing.
+        if agentRun.running || agentRun.finished {
+            if intent == .back { agentRun.running ? agentRun.cancel() : agentRun.dismiss() }
+            return true
+        }
         if agentAnswer != nil, intent == .back { agentAnswer = nil; return true }
         // A held plan step outranks everything: it is a question already on screen, and
         // the whole point of holding was that nothing else happens until it is answered.
@@ -600,6 +607,18 @@ final class AppModel {
         }
     }
 
+    /// A spoken task, dispatched. On Agents with a focused session it becomes a live
+    /// agentic run in that session's repo; elsewhere it stays the read-only answer path,
+    /// which cannot edit anything.
+    private func dispatchAgent(_ text: String) {
+        if section == .agents, !free.active, let s = current {
+            agentRun.start(prompt: text, cwd: s.cwd, sessionId: s.sessionId)
+            voice?.liveText = ""
+        } else {
+            askAgent(text)
+        }
+    }
+
     func handleTranscript(_ text: String, wasCommand: Bool) {
         // Dictation waits for Ⓐ — including in free mode, which used to insert
         // straight into the other app. That broke D10 in the one place it matters
@@ -627,8 +646,7 @@ final class AppModel {
                 // Neither the matcher nor the on-device router recognised it. In free
                 // mode that is the signal it was a compound instruction about the
                 // screen, which is exactly what the agent is for.
-                self.askAgent(text)
-                self.voice?.liveText = ""
+                self.dispatchAgent(text)
                 return
             }
             self.perform(action)
@@ -657,7 +675,7 @@ final class AppModel {
         // dictation: the text sat in the overlay and Ⓐ pasted it. The router's whole
         // job per D11 is deciding local action vs pass to the agent, so the pass has
         // to actually happen.
-        case .agentPrompt: askAgent(voice?.liveText ?? "")
+        case .agentPrompt: dispatchAgent(voice?.liveText ?? "")
         }
     }
 
@@ -966,7 +984,7 @@ final class AppModel {
     /// homebrew, Volta, nvm and asdf — so `/usr/bin/env node` fails even though it
     /// works in a terminal. Asking the login shell where the tool lives handles
     /// every version manager without hardcoding a path.
-    private static func loginShellPath(of tool: String) -> String? {
+    static func loginShellPath(of tool: String) -> String? {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/zsh")
         p.arguments = ["-lc", "command -v \(tool)"]

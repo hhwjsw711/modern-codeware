@@ -1,0 +1,121 @@
+import SwiftUI
+
+/// The couch view of a live agent run: the task at the top, its work streaming below,
+/// a status line at the bottom. Shown over everything while the agent is working or its
+/// result is up, because you are watching one thing and Ⓑ is the only way out.
+struct AgentRunView: View {
+    let run: AgentRun
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            header
+            Divider().overlay(.white.opacity(0.12)).padding(.vertical, 14)
+            transcript
+            footer
+        }
+        .padding(28)
+        .frame(maxWidth: 1000, maxHeight: .infinity)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(.black.opacity(0.92))
+        .transition(.opacity)
+    }
+
+    private var header: some View {
+        HStack(spacing: 12) {
+            if run.running {
+                ProgressView().controlSize(.small).tint(.purple)
+            } else {
+                Image(systemName: run.ok ? "checkmark.circle.fill" : "exclamationmark.triangle.fill")
+                    .optical(20).foregroundStyle(run.ok ? .green : .orange)
+            }
+            Text(run.running ? "Agent working" : run.title)
+                .optical(20, .bold)
+            Spacer()
+            Image(systemName: "sparkles").optical(18).foregroundStyle(.purple)
+        }
+    }
+
+    private var transcript: some View {
+        ScrollViewReader { proxy in
+            ScrollView {
+                VStack(alignment: .leading, spacing: 14) {
+                    // The task itself, so what the agent is doing stays legible against
+                    // what it was asked to do.
+                    if run.running {
+                        Text(run.title).optical(16, .medium).foregroundStyle(.secondary)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                    }
+                    ForEach(run.events) { event in
+                        row(event).id(event.id)
+                    }
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.bottom, 8)
+            }
+            .frame(maxHeight: .infinity)
+            .onChange(of: run.events.count) { _, _ in
+                // Follow the tail as work streams in.
+                if let last = run.events.last {
+                    withAnimation(.easeOut(duration: 0.2)) { proxy.scrollTo(last.id, anchor: .bottom) }
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func row(_ event: AgentEvent) -> some View {
+        switch event.kind {
+        case .text:
+            Text(event.body).optical(18).foregroundStyle(.white)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .textSelection(.enabled)
+        case .tool:
+            HStack(spacing: 10) {
+                Image(systemName: toolIcon(event.title)).optical(14).foregroundStyle(.tint)
+                    .frame(width: 20)
+                Text(event.title).optical(14, .semibold).foregroundStyle(.secondary)
+                Text(event.body).optical(14).foregroundStyle(.tertiary)
+                    .lineLimit(1).truncationMode(.middle)
+            }
+            .padding(.horizontal, 12).padding(.vertical, 8)
+            .background(.white.opacity(0.05), in: .rect(cornerRadius: 9))
+        case .denied:
+            label(event.body, "hand.raised.fill", .orange)
+        case .error:
+            label(event.body, "exclamationmark.triangle.fill", .red)
+        }
+    }
+
+    private func label(_ text: String, _ symbol: String, _ tint: Color) -> some View {
+        HStack(spacing: 10) {
+            Image(systemName: symbol).optical(14).foregroundStyle(tint)
+            Text(text).optical(15, .medium).foregroundStyle(tint)
+        }
+        .padding(.horizontal, 12).padding(.vertical, 8)
+        .background(tint.opacity(0.12), in: .rect(cornerRadius: 9))
+    }
+
+    private var footer: some View {
+        HStack(spacing: 8) {
+            Image(systemName: "b.circle.fill")
+                .symbolRenderingMode(.palette)
+                .foregroundStyle(.black.opacity(0.82), .red)
+                .optical(16)
+            Text(run.running ? "cancel" : "dismiss").optical(14).foregroundStyle(.secondary)
+            Spacer()
+        }
+        .padding(.top, 12)
+    }
+
+    private func toolIcon(_ name: String) -> String {
+        switch name {
+        case "Bash": "terminal"
+        case "Edit", "MultiEdit": "pencil"
+        case "Write": "square.and.pencil"
+        case "Read": "doc.text"
+        case "Grep", "Glob": "magnifyingglass"
+        case "TodoWrite": "checklist"
+        case "WebFetch", "WebSearch": "globe"
+        default: "gearshape"
+        }
+    }
+}

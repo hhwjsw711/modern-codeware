@@ -96,6 +96,7 @@ Global bindings live; face buttons and radials do not.
 | View ⧉ | hop out to the last app, or back to ours |
 | LT + d-pad ←/→ | tile the app in front to the left / right half |
 | LT + d-pad ↑ | fill the screen (not native fullscreen) |
+| LT + speak (Agents) | run the task through Claude Code in the focused session's repo, resuming it |
 | Right stick | drive the pointer directly, bypassing AX targeting |
 
 Not yet: Ⓧ, the radial, R3 magnify, the panic chord.

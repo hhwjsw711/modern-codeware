@@ -1,0 +1,166 @@
+import AppKit
+import Observation
+
+/// One line of a live agent run, as the couch sees it.
+struct AgentEvent: Identifiable {
+    enum Kind { case text, tool, denied, error }
+    let id = UUID()
+    let kind: Kind
+    let title: String     // tool name, or "" for prose
+    let body: String
+}
+
+/// Runs a spoken task through the user's own Claude Code and streams what it does.
+///
+/// The work happens in the `agent.mjs` sidecar, which drives the `claude` CLI; this side
+/// spawns it, feeds the task on stdin, and reads its one-JSON-per-line output *incrementally*
+/// — the difference from every other sidecar call, which buffers to completion. A run that
+/// takes a minute has to show its work as it happens, not in one dump at the end.
+@Observable
+@MainActor
+final class AgentRun {
+    private(set) var events: [AgentEvent] = []
+    private(set) var running = false
+    private(set) var finished = false
+    private(set) var ok = false
+    /// What the run is doing, for the header: the task, then a closing summary.
+    private(set) var title = ""
+
+    private var process: Process?
+    private var lineBuffer = Data()
+
+    static let claudePath: String? = AppModel.loginShellPath(of: "claude")
+
+    /// Start a task in `cwd`, optionally resuming `sessionId`. No-op if one is already
+    /// running — a single couch drives one agent at a time.
+    func start(prompt: String, cwd: String, sessionId: String?) {
+        guard !running else { return }
+        guard let node = AppModel.nodePath else {
+            fail("node not found on PATH"); return
+        }
+        guard let claude = Self.claudePath else {
+            fail("claude CLI not found — install it and run claude login"); return
+        }
+        guard let script = Bundle.main.resourceURL?.appending(path: "sidecar/agent.mjs") else {
+            fail("agent sidecar missing from bundle"); return
+        }
+
+        events = []
+        finished = false
+        ok = false
+        title = prompt
+        running = true
+        Diag.log("agent: start in \(cwd)\(sessionId.map { " resume \($0)" } ?? "")")
+
+        let payload: [String: Any] = [
+            "prompt": prompt, "cwd": cwd, "claudePath": claude,
+            "sessionId": sessionId as Any,
+        ].compactMapValues { $0 is NSNull ? nil : $0 }
+
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: node)
+        p.arguments = [script.path]
+        p.currentDirectoryURL = script.deletingLastPathComponent()
+        let out = Pipe(), inPipe = Pipe(), err = Pipe()
+        p.standardOutput = out
+        p.standardInput = inPipe
+        p.standardError = err
+
+        // Incremental reads: each chunk may hold several lines or a partial one, so buffer
+        // and only parse up to the last newline. Hops to the main actor because the model
+        // and its observers live there.
+        out.fileHandleForReading.readabilityHandler = { [weak self] handle in
+            let chunk = handle.availableData
+            guard !chunk.isEmpty else { return }
+            Task { @MainActor in self?.ingest(chunk) }
+        }
+        p.terminationHandler = { [weak self] proc in
+            let errText = String(decoding: err.fileHandleForReading.readDataToEndOfFile(), as: UTF8.self)
+            Task { @MainActor in self?.ended(status: proc.terminationStatus, err: errText) }
+        }
+
+        process = p
+        do {
+            try p.run()
+            if let data = try? JSONSerialization.data(withJSONObject: payload) {
+                inPipe.fileHandleForWriting.write(data)
+            }
+            inPipe.fileHandleForWriting.closeFile()
+        } catch {
+            fail(error.localizedDescription)
+        }
+    }
+
+    /// Ⓑ. Terminating the node process carries SIGTERM to the CLI, so the agent actually
+    /// stops rather than finishing its turn unseen.
+    func cancel() {
+        guard running else { return }
+        Diag.log("agent: cancelled")
+        process?.terminate()
+    }
+
+    /// Clear a finished run off the screen. Only when nothing is in flight.
+    func dismiss() {
+        guard !running else { return }
+        events = []
+        finished = false
+        title = ""
+    }
+
+    private func ingest(_ chunk: Data) {
+        lineBuffer.append(chunk)
+        while let nl = lineBuffer.firstIndex(of: 0x0A) {
+            let line = lineBuffer[lineBuffer.startIndex..<nl]
+            lineBuffer.removeSubrange(lineBuffer.startIndex...nl)
+            guard !line.isEmpty,
+                  let obj = try? JSONSerialization.jsonObject(with: line) as? [String: Any]
+            else { continue }
+            handle(obj)
+        }
+    }
+
+    private func handle(_ obj: [String: Any]) {
+        switch obj["type"] as? String {
+        case "text":
+            append(.text, "", (obj["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
+        case "tool":
+            append(.tool, obj["name"] as? String ?? "tool", obj["input"] as? String ?? "")
+        case "denied":
+            append(.denied, "blocked", obj["detail"] as? String ?? "")
+        case "done":
+            ok = obj["ok"] as? Bool ?? false
+        case "error":
+            append(.error, "error", obj["message"] as? String ?? "unknown error")
+            ok = false
+        default:
+            break
+        }
+    }
+
+    private func append(_ kind: AgentEvent.Kind, _ title: String, _ body: String) {
+        guard !(kind == .text && body.isEmpty) else { return }
+        events.append(AgentEvent(kind: kind, title: title, body: body))
+    }
+
+    private func ended(status: Int32, err: String) {
+        process = nil
+        running = false
+        finished = true
+        // A clean exit with a done event already set `ok`. A crash with nothing parsed
+        // still needs to say so rather than look like a silent success.
+        if !ok, !events.contains(where: { $0.kind == .error }), status != 0 {
+            let msg = err.split(separator: "\n").first.map(String.init) ?? "agent exited \(status)"
+            append(.error, "error", msg)
+        }
+        title = ok ? "Done" : (events.contains { $0.kind == .error } ? "Failed" : "Stopped")
+        Diag.log("agent: ended ok=\(ok) events=\(events.count)")
+    }
+
+    private func fail(_ message: String) {
+        append(.error, "error", message)
+        running = false
+        finished = true
+        ok = false
+        title = "Failed"
+    }
+}
