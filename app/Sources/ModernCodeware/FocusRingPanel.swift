@@ -157,6 +157,10 @@ private struct FreeModeOverlay: View {
         }
         .ignoresSafeArea()
         .animation(.cardArrival, value: switcher.count)
+        // Same arrival/exit as the app switcher: the thinking chip and the answer card scale
+        // and fade in and out on these transitions rather than snapping.
+        .animation(.cardArrival, value: agentRun?.running)
+        .animation(.cardArrival, value: agentRun?.finished)
     }
 
     // MARK: Focus ring
@@ -262,10 +266,25 @@ private struct FreeModeOverlay: View {
                 }
             }
 
-            // The live agent run, hoisted here so it floats at the top of the screen over
-            // whatever is in front — our own app included — instead of inside the app window.
-            if let run = agentRun, run.running || run.finished {
-                AgentRunView(run: run).transition(.card)
+            // While generating: a small chip, not the card — the answer is what is worth a
+            // card, and a big modal that says "working" is just noise on the screen. When it
+            // finishes, the answer card. Both float at the top over whatever is in front.
+            if let run = agentRun {
+                if run.running {
+                    HStack(spacing: 9) {
+                        ClaudeMark(size: 15)
+                        Text("thinking…").optical(14, .medium)
+                        ProgressView().controlSize(.small).tint(Color.claude)
+                    }
+                    .padding(.horizontal, 16).padding(.vertical, 10)
+                    .background(.black.opacity(0.85), in: .capsule)
+                    .overlay { Capsule().stroke(Color.claude.opacity(0.5), lineWidth: 1) }
+                    .foregroundStyle(.white)
+                    .fixedSize()
+                    .transition(.card)
+                } else if run.finished {
+                    AgentRunView(run: run).transition(.card)
+                }
             }
 
             if let agentNote {

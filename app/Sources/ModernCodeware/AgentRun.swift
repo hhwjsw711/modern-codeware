@@ -32,6 +32,14 @@ final class AgentRun {
     private(set) var lastSessionId: String?
     private(set) var lastCwd: String?
 
+    /// The agent's final message — the last thing it said, which is the answer worth showing.
+    /// The tool calls and intermediate chatter are not surfaced: what changed, in one place.
+    var responseText: String {
+        if let text = events.last(where: { $0.kind == .text })?.body, !text.isEmpty { return text }
+        if let err = events.last(where: { $0.kind == .error })?.body { return err }
+        return ok ? "Done." : "No response."
+    }
+
     private var process: Process?
     private var currentCwd = ""
     private var lineBuffer = Data()
