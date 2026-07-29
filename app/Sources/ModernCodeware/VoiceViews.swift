@@ -56,6 +56,10 @@ struct VoiceOverlay: View {
     let waveform: [Float]
     let transcript: String
     let transcribing: Bool
+    /// A command is being classified/dispatched. The transcript stays up so you can read
+    /// what was heard, but the Copy/Clear actions do not — a command is not a draft you
+    /// confirm, and flashing them for the ~200ms of routing then wiping read as a glitch.
+    let routing: Bool
     /// Supplied rather than derived: the model owns the mapping from what Ⓐ and Ⓑ do
     /// to what they are called, so the two cannot disagree.
     let confirmTitle: String
@@ -71,7 +75,7 @@ struct VoiceOverlay: View {
 
     /// Only the settled transcript is actionable.
     private var showsActions: Bool {
-        mode == .idle && !transcribing && !transcript.isEmpty
+        mode == .idle && !transcribing && !transcript.isEmpty && !routing
     }
 
     var body: some View {
@@ -184,6 +188,13 @@ struct VoiceOverlay: View {
                 // No partials from the hosted endpoint, so this is the honest
                 // state rather than an empty transcript that reads as stalled.
                 Text("Transcribing…").optical(19, .medium).foregroundStyle(.secondary)
+                Spacer(minLength: 12)
+                ProgressView().controlSize(.small)
+            } else if routing {
+                // Heard it, deciding what it is. Keeps the transcript readable and adds a
+                // spinner so the moment before it acts does not look like a freeze.
+                Text(transcript).optical(19, .medium)
+                    .lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
                 Spacer(minLength: 12)
                 ProgressView().controlSize(.small)
             } else {

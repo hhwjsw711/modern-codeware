@@ -66,6 +66,7 @@ struct ModernCodewareApp: App {
                                              waveform: voice.waveform,
                                              transcript: voice.liveText,
                                              transcribing: voice.asrState == .transcribing,
+                                             routing: model.routing,
                                              confirmTitle: model.confirmTitle,
                                              dismissTitle: model.dismissTitle),
                     agentNote: model.agentNote,

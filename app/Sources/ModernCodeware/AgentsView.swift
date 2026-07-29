@@ -50,6 +50,7 @@ struct RootView: View {
                          waveform: voice.waveform,
                          transcript: voice.liveText,
                          transcribing: voice.asrState == .transcribing,
+                         routing: model.routing,
                          confirmTitle: model.confirmTitle,
                          dismissTitle: model.dismissTitle,
                          scroll: model.readingScroll,

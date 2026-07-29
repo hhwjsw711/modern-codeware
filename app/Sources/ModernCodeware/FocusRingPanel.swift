@@ -103,6 +103,7 @@ struct VoiceOverlayState: Equatable {
     var waveform: [Float]
     var transcript: String
     var transcribing: Bool
+    var routing: Bool
     var confirmTitle: String
     var dismissTitle: String
 }
@@ -281,7 +282,7 @@ private struct FreeModeOverlay: View {
             if let voice {
                 VoiceOverlay(mode: voice.mode, pressure: voice.pressure,
                              waveform: voice.waveform, transcript: voice.transcript,
-                             transcribing: voice.transcribing,
+                             transcribing: voice.transcribing, routing: voice.routing,
                              confirmTitle: voice.confirmTitle,
                              dismissTitle: voice.dismissTitle,
                              scroll: 0, onExtent: { _ in })
