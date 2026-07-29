@@ -683,9 +683,14 @@ final class FreeMode {
     /// zoom/fullscreen: the couch wants a big window it can still tile out of, not a
     /// separate Space it has to escape.
     func tileFocusedWindow(_ tile: Tile) {
-        guard checkTrust(prompt: false),
-              let app = NSWorkspace.shared.frontmostApplication,
-              app.bundleIdentifier != Bundle.main.bundleIdentifier else { return }
+        guard let app = NSWorkspace.shared.frontmostApplication else { return }
+        // Our own window is tiled directly through NSWindow — AX-on-self is unreliable, and a
+        // direct setFrame is immediate and animates. This is what makes LT + d-pad work on
+        // Modern Codeware itself, not only on the apps free mode drives.
+        if app.bundleIdentifier == Bundle.main.bundleIdentifier {
+            tileOwnWindow(tile); return
+        }
+        guard checkTrust(prompt: false) else { return }
         let axApp = AXUIElementCreateApplication(app.processIdentifier)
 
         // Focused window first, main window as the fallback for apps that report no
@@ -717,6 +722,23 @@ final class FreeMode {
         setPoint(window, kAXPositionAttribute, target.origin)
         setSize(window, target.size)
         setPoint(window, kAXPositionAttribute, target.origin)
+    }
+
+    /// Tile our own window via NSWindow directly, in Cocoa (bottom-left) coordinates against
+    /// the screen it is on. No AX, no coordinate flip — the frame is native here.
+    private func tileOwnWindow(_ tile: Tile) {
+        guard let win = NSApp.keyWindow ?? NSApp.mainWindow
+                ?? NSApp.windows.first(where: { $0.isVisible }),
+              let screen = win.screen ?? NSScreen.main else { return }
+        let vf = screen.visibleFrame
+        let target: NSRect
+        switch tile {
+        case .left:  target = NSRect(x: vf.minX, y: vf.minY, width: vf.width / 2, height: vf.height)
+        case .right: target = NSRect(x: vf.midX, y: vf.minY, width: vf.width / 2, height: vf.height)
+        case .full:  target = vf
+        }
+        Diag.log("freemode: tile \(tile) (own window)")
+        win.setFrame(target, display: true, animate: true)
     }
 
     private func setPoint(_ el: AXUIElement, _ attr: String, _ p: CGPoint) {

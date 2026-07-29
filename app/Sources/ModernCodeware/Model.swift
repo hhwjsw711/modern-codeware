@@ -502,11 +502,11 @@ final class AppModel {
             default: break
             }
         }
-        guard free.active else { return false }
-        // LT held turns the D-pad into window tiling for the app in front: ← left half,
-        // → right half, ↑ fill. A chord, so the ring's own ←→↑↓ still work when LT is not
-        // held. The hold is marked used so its transcript is discarded rather than sent to
-        // the agent as an empty command on release.
+        // LT held turns the D-pad into window tiling for the frontmost window — ← left half,
+        // → right half, ↑ fill — and this runs BEFORE the free-mode guard, so it also tiles
+        // our own window when Modern Codeware itself is in front. A chord: the ring's own
+        // ←→↑↓ still work when LT is not held. The hold is marked used so its transcript is
+        // discarded rather than sent to the agent as an empty command on release.
         if voiceMode == .command {
             switch intent {
             case .left:  free.tileFocusedWindow(.left);  macroDuringHold = true; return true
@@ -518,6 +518,7 @@ final class AppModel {
             default: break
             }
         }
+        guard free.active else { return false }
         switch intent {
         case .menu:  exitFreeMode()
         case .left:  free.move(.left)

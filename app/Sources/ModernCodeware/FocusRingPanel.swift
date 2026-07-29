@@ -241,64 +241,21 @@ private struct FreeModeOverlay: View {
     @ViewBuilder private var hud: some View {
         let stage = activeScreen
         VStack(spacing: 10) {
-            // Free-mode chrome only when free mode is engaged. The panel is always up now, so
-            // this must be gated or "FREE MODE" would show over our own app at rest.
-            if active {
-                HStack(spacing: 10) {
-                    Image(systemName: "arrow.up.left.and.arrow.down.right")
-                        .optical(12, .semibold)
-                    Text("FREE MODE · \(appName.uppercased())")
-                        .optical(12, .bold).tracking(0.8)
-                    if trusted {
-                        Text("\(targetCount) targets").optical(12).foregroundStyle(.secondary)
-                    }
+            // The FREE MODE pill and the hint row are gone — the ring itself says where focus
+            // is, and the pad is learned, so a persistent legend was just clutter over the app.
+            // The permission notice stays: it is an actionable error, otherwise invisible
+            // (AX returns an empty tree with no warning), and only appears when untrusted.
+            if active && !trusted {
+                VStack(spacing: 4) {
+                    Text("Accessibility permission needed").optical(15, .semibold)
+                    Text("System Settings › Privacy & Security › Accessibility → enable Modern Codeware")
+                        .optical(12).foregroundStyle(.secondary)
                 }
-                .padding(.horizontal, 14).padding(.vertical, 8)
-                .background(.black.opacity(0.78), in: .capsule)
+                .padding(.horizontal, 18).padding(.vertical, 12)
+                .background(.black.opacity(0.85), in: .rect(cornerRadius: 14))
+                .overlay { RoundedRectangle(cornerRadius: 14).stroke(.orange, lineWidth: 1.5) }
                 .foregroundStyle(.white)
                 .fixedSize()
-
-                if !trusted {
-                    // Explicit, because the failure is otherwise invisible: AX just
-                    // returns an empty tree with no error.
-                    VStack(spacing: 4) {
-                        Text("Accessibility permission needed").optical(15, .semibold)
-                        Text("System Settings › Privacy & Security › Accessibility → enable Modern Codeware")
-                            .optical(12).foregroundStyle(.secondary)
-                    }
-                    .padding(.horizontal, 18).padding(.vertical, 12)
-                    .background(.black.opacity(0.85), in: .rect(cornerRadius: 14))
-                    .overlay { RoundedRectangle(cornerRadius: 14).stroke(.orange, lineWidth: 1.5) }
-                    .foregroundStyle(.white)
-                    .fixedSize()
-                } else {
-                    // Discoverability: out here there is no menu bar and nothing else
-                    // says what the pad does.
-                    HStack(spacing: 16) {
-                        hint("dpad", "move")
-                        // The bumpers hop between open apps out here — no menu bar or
-                        // Dock is reachable, so this is the only cue that they do.
-                        hint("lb.rectangle.roundedbottom", "app")
-                        hint("l.joystick", "scroll")
-                        hint("r.joystick", cursorMode ? "cursor ·" : "cursor")
-                        // LT was missing entirely, so the one trigger that makes the agent
-                        // do anything was undiscoverable and every instruction got spoken
-                        // into RT, which only ever places text.
-                        hint("lt.rectangle.roundedtop", "ask")
-                        hint("a.circle.fill", "click")
-                        // Ⓑ clears the ring first and only then reaches the app, so the
-                        // caption tracks which of the two it is about to do.
-                        hint("b.circle.fill", target == nil ? "esc" : "hide")
-                        hint("rt.rectangle.roundedtop", "dictate")
-                        hint("y.circle.fill", "paste")
-                        hint("rectangle.on.rectangle", "back")
-                        hint("line.3.horizontal", "home")
-                    }
-                    .padding(.horizontal, 14).padding(.vertical, 7)
-                    .background(.black.opacity(0.72), in: .capsule)
-                    .foregroundStyle(.white)
-                    .fixedSize()
-                }
             }
 
             if let agentNote {
