@@ -238,6 +238,7 @@ private struct FreeModeOverlay: View {
                     hint("b.circle.fill", target == nil ? "esc" : "hide")
                     hint("rt.rectangle.roundedtop", "dictate")
                     hint("y.circle.fill", "paste")
+                    hint("rectangle.on.rectangle", "back")
                     hint("line.3.horizontal", "home")
                 }
                 .padding(.horizontal, 14).padding(.vertical, 7)

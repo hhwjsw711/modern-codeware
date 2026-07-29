@@ -18,7 +18,7 @@ the screen says.
 | Input | Action |
 |---|---|
 | **Menu ☰** | Home. Returns to app, fullscreen, always. Never contextual. |
-| **View ⧉** | Screen radial — Console / Chat / Slack / PRs / Free |
+| **View ⧉** | Toggle between our app and the last one — the free-mode hop |
 | **LT** (hold) | Command speech → router. Auto-mutes active call while held. |
 | **RT** (hold) | Dictate → focused field. Auto-mutes active call while held. |
 | **LB / RB** | Previous / next section (TTS + scroll navigation) |
@@ -93,6 +93,8 @@ Global bindings live; face buttons and radials do not.
 | Ⓑ | discard a transcript; else hide the ring; else Escape to the app |
 | Ⓨ | paste the clipboard into the other app (free mode) |
 | LB / RB | in free mode: open the app switcher and move the highlight |
+| View ⧉ | hop out to the last app, or back to ours |
+| Right stick | drive the pointer directly, bypassing AX targeting |
 
 Not yet: Ⓧ, the radial, R3 magnify, the panic chord.
 

@@ -97,6 +97,7 @@ struct ModernCodewareApp: App {
                 // session in Claude, or a PR in the browser.
                 case .select: model.openSelection()
                 case .paste:  model.openDMInSlack()
+                case .freeMode: model.toggleFreeMode()
                 case .back:   model.dismissTranscript()
                 default: break
                 }

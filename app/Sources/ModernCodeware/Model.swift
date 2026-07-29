@@ -465,6 +465,7 @@ final class AppModel {
         case .select: free.cursorMode ? free.clickCursor() : free.press()
         case .back:  free.back()
         case .paste: free.pasteClipboard()
+        case .freeMode: exitFreeMode()
         // In free mode the bumpers switch apps rather than our sections — the ring
         // follows whatever comes forward, so this is ⌘-Tab for the couch.
         case .sectionPrev: free.cycleApp(-1)
@@ -758,6 +759,23 @@ final class AppModel {
             try? await Task.sleep(for: .milliseconds(1200))
             free.activate(bundleID: "com.anthropic.claudefordesktop")
         }
+    }
+
+    /// View (⧉). One button to leave and one to come back would be two things to
+    /// remember; this is the same press either way, which is what makes it usable without
+    /// looking at the pad.
+    func toggleFreeMode() {
+        if free.active {
+            exitFreeMode()
+            return
+        }
+        guard let bundle = free.lastAppBundleID else {
+            // Nothing to go back to yet. Silent, because there is nothing to say —
+            // free mode engages by itself the moment any other app comes forward.
+            Diag.log("freemode: no previous app to return to")
+            return
+        }
+        free.activate(bundleID: bundle)
     }
 
     func exitFreeMode() {

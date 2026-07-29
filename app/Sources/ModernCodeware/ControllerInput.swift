@@ -6,6 +6,8 @@ enum PadIntent {
     case left, right, up, down, select, back, menu, sectionPrev, sectionNext
     /// Ⓨ. Free mode only: push the clipboard into whatever holds keyboard focus.
     case paste
+    /// View (⧉), left of the Xbox button. Toggles between our app and the last one.
+    case freeMode
 }
 
 /// Analog triggers, tracked continuously. Verified `isAnalog == true` on both,
@@ -127,6 +129,9 @@ final class ControllerInput {
         onPress(pad.buttonB,        .back)
         onPress(pad.buttonY,        .paste)
         onPress(pad.buttonMenu,     .menu)
+        // `buttonOptions` is the View button. Verified present on this pad — the probe
+        // reported Button Share, Button Home and Button Options as distinct elements.
+        onPress(pad.buttonOptions,  .freeMode)
         onPress(pad.leftShoulder,   .sectionPrev)
         onPress(pad.rightShoulder,  .sectionNext)
 
