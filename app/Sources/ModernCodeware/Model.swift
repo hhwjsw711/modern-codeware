@@ -823,13 +823,17 @@ final class AppModel {
             exitFreeMode()
             return
         }
-        guard let bundle = free.lastAppBundleID else {
-            // Nothing to go back to yet. Silent, because there is nothing to say —
-            // free mode engages by itself the moment any other app comes forward.
-            Diag.log("freemode: no previous app to return to")
-            return
-        }
-        free.activate(bundleID: bundle)
+        // Hide, rather than activate a remembered app. Hiding hands the foreground to
+        // whatever macOS itself considers previous, which is both the right answer and
+        // free of bookkeeping.
+        //
+        // The first version looked up a bundle id recorded when an app came forward, which
+        // made the button useless in exactly the case it exists for: on a fresh launch
+        // nothing had come forward yet, so the button meant to get you *into* free mode
+        // had nowhere to go. Free mode then engages by itself, since it follows whatever is
+        // frontmost.
+        Diag.log("freemode: hiding to hand over the foreground")
+        NSApp.hide(nil)
     }
 
     func exitFreeMode() {

@@ -53,10 +53,6 @@ final class FreeMode {
     /// focus to the top of the new tree, while a mere refresh of the same app leaves
     /// focus where the pad put it.
     private var currentPID: pid_t?
-    /// The last app free mode was driving. Remembered so the View button can hop back to
-    /// it — `runningApplications` is not ordered by recency, so this is the only way to
-    /// know where "out there" was.
-    private(set) var lastAppBundleID: String?
 
     /// Free mode follows the frontmost application: it is on exactly when some app
     /// other than ours is in front. Switching apps — by pad, by ⌘-Tab, by clicking
@@ -104,7 +100,6 @@ final class FreeMode {
             dismissed = false
             currentPID = app.processIdentifier
         }
-        if let bundle = app.bundleIdentifier { lastAppBundleID = bundle }
         if !active { active = true }   // didSet starts polling
         refresh()
     }

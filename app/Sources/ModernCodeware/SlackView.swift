@@ -35,7 +35,7 @@ struct SlackPage: View {
 }
 
 /// The list mechanics both columns share: focus-centred offset, clamped at both ends, and
-/// a fade only where content is genuinely cut off.
+/// a constant fade at both edges with the content inset past it.
 private struct FocusColumn<Row: View>: View {
     let count: Int
     let index: Int
@@ -47,8 +47,14 @@ private struct FocusColumn<Row: View>: View {
             let total = CGFloat(count) * rowHeight
             let centred = geo.size.height / 2 - rowHeight / 2 - CGFloat(index) * rowHeight
             let offset = min(0, max(centred, min(0, geo.size.height - total)))
-            let cutAbove = offset < -1
-            let cutBelow = total + offset > geo.size.height + 1
+            // A constant fade, with the content starting below it.
+            //
+            // The previous version switched the gradient stops on whether the list was
+            // scrolled, so the fade snapped in and out on a single press — a hard flick,
+            // worse than either state held. Unconditional removes the pop, and the top
+            // inset keeps the first row clear of the band so nothing dims at rest.
+            let fade: CGFloat = 64
+            let band = fade / max(geo.size.height, 1)
             VStack(spacing: 10) { rows }
                 .frame(maxWidth: .infinity, alignment: .top)
                 // Room for the focused row to grow into. A scaled row is wider than its
