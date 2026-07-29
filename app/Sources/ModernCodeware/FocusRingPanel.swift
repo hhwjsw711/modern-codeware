@@ -37,8 +37,8 @@ final class FocusRingPanel {
     func hide() { panel?.orderOut(nil) }
 
     func update(active: Bool, target: FreeMode.Target?, appName: String, targetCount: Int,
-                trusted: Bool, voice: VoiceOverlayState?, agentNote: String?,
-                agentAnswer: String?, agentRun: AgentRun?, switcher: [FreeMode.SwitcherEntry],
+                trusted: Bool, voice: VoiceOverlayState?,
+                agentRun: AgentRun?, switcher: [FreeMode.SwitcherEntry],
                 switcherIndex: Int, scrolling: Bool, cursorMode: Bool) {
         let desktop = Self.desktop
         panel?.setFrame(desktop, display: false)
@@ -51,8 +51,6 @@ final class FocusRingPanel {
         state.targetCount = targetCount
         state.trusted = trusted
         state.voice = voice
-        state.agentNote = agentNote
-        state.agentAnswer = agentAnswer
         state.switcher = switcher
         state.switcherIndex = switcherIndex
         state.scrolling = scrolling
@@ -91,8 +89,6 @@ final class OverlayState {
     var targetCount = 0
     var trusted = false
     var voice: VoiceOverlayState?
-    var agentNote: String?
-    var agentAnswer: String?
     /// A live reference, not a snapshot: AgentRun is @Observable, so the card re-renders as
     /// events stream without pushing every one through OverlayState.
     var agentRun: AgentRun?
@@ -134,8 +130,6 @@ private struct FreeModeOverlay: View {
     private var desktop: CGRect { state.desktop }
     private var primaryMaxY: CGFloat { state.primaryMaxY }
     private var voice: VoiceOverlayState? { state.voice }
-    private var agentNote: String? { state.agentNote }
-    private var agentAnswer: String? { state.agentAnswer }
     private var switcher: [FreeMode.SwitcherEntry] { state.switcher }
     private var switcherIndex: Int { state.switcherIndex }
     private var scrolling: Bool { state.scrolling }
@@ -272,35 +266,6 @@ private struct FreeModeOverlay: View {
                 .overlay { RoundedRectangle(cornerRadius: 14).stroke(.orange, lineWidth: 1.5) }
                 .foregroundStyle(.white)
                 .fixedSize()
-            }
-
-            if let agentNote {
-                HStack(spacing: 9) {
-                    ClaudeMark(size: 15)
-                    Text(agentNote).optical(14, .medium)
-                }
-                .padding(.horizontal, 16).padding(.vertical, 10)
-                .background(.black.opacity(0.85), in: .capsule)
-                .foregroundStyle(.white)
-                .fixedSize()
-            }
-
-            if let agentAnswer {
-                HStack(alignment: .top, spacing: 12) {
-                    ClaudeMark(size: 21)
-                    Text(agentAnswer)
-                        .optical(19, .medium)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                    Image(systemName: "b.circle.fill")
-                        .symbolRenderingMode(.palette)
-                        .foregroundStyle(.black.opacity(0.82), .red)
-                        .optical(19)
-                }
-                .padding(.horizontal, 22).padding(.vertical, 16)
-                .frame(width: 660, alignment: .leading)
-                .fixedSize(horizontal: false, vertical: true)
-                .background(.black.opacity(0.88), in: .rect(cornerRadius: 22))
-                .foregroundStyle(.white)
             }
 
             // A finished Claude answer owns the voice card in `agentOverlay`, directly

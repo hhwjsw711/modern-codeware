@@ -1,31 +1,20 @@
 import Foundation
-import FoundationModels
 
-/// Classifies a spoken command into an action, on-device.
+/// Decides whether a spoken utterance is navigation, in code.
 ///
-/// Uses `DynamicGenerationSchema` rather than `@Generable`: the macro plugin ships
-/// with Xcode, not Command Line Tools, so the documented API is unavailable here.
-/// The runtime equivalent works identically — don't "clean this up" into the macro
-/// form without checking that Xcode is installed.
-///
-/// Measured: ~200ms per classification. Guided generation is not optional — asked
-/// for plain text the model treats "go to slack" as a request it cannot fulfil and
-/// apologises instead of classifying.
-///
-/// The context window is 4096 tokens, and a nested object schema with one String
-/// property consumed 4091 of them. So this classifies with a flat `anyOf` and takes
-/// the payload straight from the transcript rather than asking the model for it.
-actor Router {
+/// This used to be an on-device FoundationModels classifier. It was removed, not refactored:
+/// it mis-read real tasks as navigation ("scroll down") and silently swallowed them, and no
+/// amount of instruction tuning makes a language model reliably ignore surface form. The
+/// vocabulary here is small and closed, so matching it exactly is instant and cannot be
+/// talked out of itself by phrasing — a crisp phrase navigates, and everything else is the
+/// agent's problem.
+struct Router {
     enum Action: String, Sendable, CaseIterable {
         case goHome, goAgents, goSlack, goGithub, goBrowser
         case nextRepo, prevRepo, nextSession, prevSession
         case scrollDown, scrollUp
         case openSession
-        case agentPrompt
     }
-
-    private var schema: GenerationSchema?
-    private(set) var available = false
 
     /// Politeness and filler carry no intent, so they are stripped before matching.
     private static func normalise(_ text: String) -> [String] {
@@ -37,6 +26,9 @@ actor Router {
         return t.components(separatedBy: CharacterSet.alphanumerics.inverted)
                 .filter { !$0.isEmpty }
     }
+
+    /// The only entry point: a crisp navigation phrase, or nil for "not navigation".
+    func navMatch(_ transcript: String) -> Action? { Self.match(transcript) }
 
     private static func match(_ transcript: String) -> Action? {
         let words = normalise(transcript)
@@ -71,75 +63,5 @@ actor Router {
         if set.contains("open"), sessionish || words.count <= 2 { return .openSession }
 
         return nil
-    }
-
-    func prepare() {
-        guard case .available = SystemLanguageModel.default.availability else {
-            Diag.log("router: model unavailable")
-            return
-        }
-        let root = DynamicGenerationSchema(
-            name: "Action",
-            description: "the single action this utterance requests",
-            anyOf: Action.allCases.map(\.rawValue))
-        schema = try? GenerationSchema(root: root, dependencies: [])
-        available = schema != nil
-        Diag.log("router: \(available ? "ready" : "schema build failed")")
-    }
-
-    private static let instructions = """
-    Classify the utterance into one action.
-
-    agentPrompt means it asks a question about code or content, or describes work \
-    to do. Everything else is navigation.
-
-    Examples:
-    "what is failing on 6590" -> agentPrompt
-    "summarise dimi's thread" -> agentPrompt
-    "fix the retry logic" -> agentPrompt
-    "show me the failing test" -> agentPrompt
-    """
-
-    /// Deterministic first, model second.
-    ///
-    /// Navigation is a small closed vocabulary, so matching it in code is exact,
-    /// instant, and cannot be talked out of itself by phrasing. The model earned a
-    /// wrong answer on "Can you go to Slack?" — the politeness made a movement look
-    /// like a question, and no amount of instruction tuning makes a language model
-    /// reliably ignore surface form.
-    ///
-    /// This is not a fallback in the silent-degradation sense: the split is fixed.
-    /// Short utterances naming a destination always resolve here; everything else
-    /// always goes to the model.
-    /// The deterministic matcher alone — a crisp navigation phrase or nil. No model, so it
-    /// never guesses. Used where a wrong guess is worse than no guess: on the Agents shelf a
-    /// spoken task must reach the agent, not be read as "scroll down" by the flaky on-device
-    /// classifier, so that path navigates only on an exact match and treats everything else
-    /// as a task.
-    nonisolated func navMatch(_ transcript: String) -> Action? { Self.match(transcript) }
-
-    func classify(_ transcript: String) async -> Action? {
-        if let matched = Self.match(transcript) {
-            Diag.log("router: matched \(transcript.debugDescription) -> \(matched.rawValue)")
-            return matched
-        }
-        guard let schema else { return nil }
-        // A fresh session each time. Reusing one accumulates history against a
-        // 4096-token window, and classification needs no memory of prior commands.
-        let session = LanguageModelSession(instructions: Self.instructions)
-        let started = Date()
-        do {
-            let reply = try await session.respond(to: transcript, schema: schema,
-                                                  includeSchemaInPrompt: false)
-            // A bare anyOf root comes back as a quoted string.
-            let raw = String(describing: reply.content)
-                .trimmingCharacters(in: CharacterSet(charactersIn: "\"' \n"))
-            let ms = Int(Date().timeIntervalSince(started) * 1000)
-            Diag.log("router: \(ms)ms \(transcript.debugDescription) -> \(raw)")
-            return Action(rawValue: raw)
-        } catch {
-            Diag.log("router: FAILED \(error)")
-            return nil
-        }
     }
 }

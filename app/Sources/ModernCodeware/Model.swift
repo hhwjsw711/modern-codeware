@@ -449,35 +449,6 @@ final class AppModel {
         // rule a decision card follows. Without this, free mode swallowed Ⓐ/Ⓑ and
         // sent them to the AX target instead, so the Copy/Clear captions on screen
         // were describing something that could not happen.
-        // An answer on screen owns Ⓑ: it is the reply to something you asked, and the
-        // ring is behind it.
-        // A live agent run owns the screen: Ⓑ cancels it while working, or clears it once
-        // done. Nothing else happens underneath — you are watching one thing.
-        if agentRun.running || agentRun.finished {
-            if intent == .back { agentRun.running ? agentRun.cancel() : agentRun.dismiss() }
-            return true
-        }
-        if agentAnswer != nil, intent == .back { agentAnswer = nil; return true }
-        // A held plan step outranks everything: it is a question already on screen, and
-        // the whole point of holding was that nothing else happens until it is answered.
-        if let held = free.pendingPlan {
-            switch intent {
-            case .select:
-                Task {
-                    if let next = await free.confirmPendingStep() {
-                        agentNote = "\(held.plan.note) — Ⓐ to \(next.describe(against: free.planSnapshot))"
-                    } else {
-                        agentNote = nil
-                    }
-                }
-                return true
-            case .back:
-                free.cancelPlan()
-                agentNote = nil
-                return true
-            default: return true   // no wandering off mid-plan
-            }
-        }
         // The switcher owns Ⓐ/Ⓑ while it is up, for the same reason a decision card
         // does: it is a choice already on screen, and nothing else should happen until
         // it is answered or dismissed.
@@ -556,71 +527,6 @@ final class AppModel {
 
     /// What the agent is doing or waiting on, shown in free mode. A plan you cannot
     /// read is a plan you cannot meaningfully confirm.
-    var agentNote: String?
-    /// A spoken-style answer from the agent. Held until Ⓑ so it can be read at leisure
-    /// — it is the reply to a question, not a status line.
-    var agentAnswer: String?
-
-    private struct PlanRequest: Encodable {
-        struct Target: Encodable { let i: Int; let role: String; let label: String }
-        let app: String
-        let utterance: String
-        let targets: [Target]
-    }
-
-    /// Compound intent aimed at the screen: "clear this and say hi, then send".
-    ///
-    /// Only reached when the deterministic matcher and the on-device router both
-    /// declined, so the fast paths keep their latency and this pays the round trip
-    /// only when it is actually a compound instruction — the rule from the README.
-    func askAgent(_ utterance: String) {
-        guard !utterance.isEmpty else { return }
-        // A question needs no screen. Only freeze targets when there is a screen to act
-        // on, so "what did Alex say" works from the agents page too.
-        let snapshot = free.active ? free.beginPlanning() : []
-        agentAnswer = nil
-        agentNote = "Thinking…"
-
-        // Labelled targets only, and capped: the list is the bulk of the prompt, and an
-        // unlabelled element is one the model cannot refer to or reason about anyway.
-        let listed = snapshot.enumerated()
-            .filter { !$0.element.label.isEmpty }
-            .prefix(120)
-            .map { PlanRequest.Target(i: $0.offset, role: $0.element.role, label: $0.element.label) }
-
-        Task {
-            do {
-                let payload = try JSONEncoder().encode(
-                    PlanRequest(app: free.appName, utterance: utterance, targets: Array(listed)))
-                guard let script = Bundle.main.resourceURL?.appending(path: "sidecar/plan.mjs") else {
-                    agentNote = "plan sidecar missing from bundle"; free.cancelPlan(); return
-                }
-                let data = try await Self.run(script: script, stdin: payload)
-                let plan = try JSONDecoder().decode(AgentPlan.self, from: data)
-                if let answer = plan.answer, !answer.isEmpty {
-                    agentAnswer = answer
-                    agentNote = nil
-                    free.cancelPlan()
-                    return
-                }
-                guard let steps = plan.steps, !steps.isEmpty else {
-                    agentNote = plan.note ?? "nothing to do"
-                    free.cancelPlan()
-                    return
-                }
-                let note = plan.note ?? "plan"
-                if let held = await free.runPlan(plan) {
-                    agentNote = "\(note) — Ⓐ to \(held.describe(against: free.planSnapshot))"
-                } else {
-                    agentNote = note
-                }
-            } catch {
-                agentNote = error.localizedDescription
-                free.cancelPlan()
-            }
-        }
-    }
-
     /// A spoken task, dispatched. On Agents with a focused session it becomes a live
     /// agentic run in that session's repo; elsewhere it stays the read-only answer path,
     /// which cannot edit anything.
@@ -690,11 +596,6 @@ final class AppModel {
         case .scrollDown:  readingScroll = min(readingScroll + 120, readingExtent)
         case .scrollUp:    readingScroll = max(readingScroll - 120, 0)
         case .openSession: break     // no chat page to open yet
-        // Was `break`, which silently turned every recognised agent instruction into
-        // dictation: the text sat in the overlay and Ⓐ pasted it. The router's whole
-        // job per D11 is deciding local action vs pass to the agent, so the pass has
-        // to actually happen.
-        case .agentPrompt: dispatchAgent(voice?.liveText ?? "")
         }
     }
 

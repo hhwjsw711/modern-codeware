@@ -25,7 +25,7 @@ struct ModernCodewareApp: App {
                             model.handleTranscript(text, wasCommand: wasCommand)
                         }
                     }
-                    Task { await voice.prepare(); await model.router.prepare() }
+                    Task { await voice.prepare() }
                     // Self-test hook: MCW_AGENT_TEST=<cwd>[|<prompt>] triggers one agent run
                     // on launch, so the streaming path and its couch view can be verified
                     // without a controller or a voice. Env-gated, so it is inert in normal use.
@@ -60,7 +60,6 @@ struct ModernCodewareApp: App {
          String(describing: model.section),
          String(describing: model.voiceMode), String(describing: voice.asrState),
          voice.liveText, String(voice.level), String(model.triggerPressure),
-         model.agentNote ?? "", model.agentAnswer ?? "",
          String(model.free.switcher.count), String(model.free.switcherIndex),
          String(model.free.scrolling), String(model.free.cursorMode),
          // Free-mode engagement and agent-run state gate the panel's chrome and card, so a
@@ -90,8 +89,6 @@ struct ModernCodewareApp: App {
                                              routing: model.routing,
                                              confirmTitle: model.confirmTitle,
                                              dismissTitle: model.dismissTitle),
-                    agentNote: model.agentNote,
-                    agentAnswer: model.agentAnswer,
                     agentRun: model.agentRun,
                     switcher: model.free.switcher,
                     switcherIndex: model.free.switcherIndex,
