@@ -610,18 +610,18 @@ final class AppModel {
     /// A spoken task, dispatched. On Agents with a focused session it becomes a live
     /// agentic run in that session's repo; elsewhere it stays the read-only answer path,
     /// which cannot edit anything.
+    /// LT talks to one continuous agent, wherever you are. Once a run has reported a session
+    /// it resumes that, in the directory it ran in, so every command is the next turn of the
+    /// same chat. The first command has no thread yet, so it opens one in the focused
+    /// session's repo — or the most recent one — which is a real git repo the agent can work
+    /// in, never a bare home directory.
     private func dispatchAgent(_ text: String) {
-        if section == .agents, !free.active, let s = current {
-            // One continuous conversation: once a run has reported a session, resume that (in
-            // the directory it ran in) so each LT command is the next turn of the same chat.
-            // Only the first command seeds from the session you are looking at.
-            let resume = agentRun.lastSessionId ?? s.sessionId
-            let cwd = agentRun.lastSessionId != nil ? (agentRun.lastCwd ?? s.cwd) : s.cwd
-            agentRun.start(prompt: text, cwd: cwd, sessionId: resume)
-            voice?.liveText = ""
-        } else {
-            askAgent(text)
-        }
+        let cwd = agentRun.lastCwd
+            ?? current?.cwd
+            ?? groups.first?.sessions.first?.cwd
+            ?? NSHomeDirectory()
+        agentRun.start(prompt: text, cwd: cwd, sessionId: agentRun.lastSessionId)
+        voice?.liveText = ""
     }
 
     func handleTranscript(_ text: String, wasCommand: Bool) {
@@ -643,37 +643,22 @@ final class AppModel {
             voice?.liveText = ""
             return
         }
-        // On the Agents shelf a spoken command is almost always a task for the focused
-        // session, so decide deterministically rather than trusting the on-device model,
-        // which was mishearing tasks as "scroll down" and swallowing them. Only a crisp
-        // navigation phrase navigates; everything else runs the agent.
-        if section == .agents, !free.active, current != nil {
-            if let nav = router.navMatch(text) {
-                perform(nav)
-                voice?.liveText = ""
-            } else {
-                dispatchAgent(text)
-            }
+        // One rule everywhere, decided in code rather than by the flaky on-device model:
+        // a crisp navigation phrase navigates; everything else is the continuous agent.
+        //
+        // Navigation only applies at home — in free mode the D-pad drives the app in front,
+        // so LT there is always talk, never "scroll". The model classifier is gone from this
+        // path: it was mishearing tasks as "scroll down" and swallowing them, which is
+        // exactly the silent failure that made the agent look broken.
+        if !free.active, let nav = router.navMatch(text) {
+            perform(nav)
+            voice?.liveText = ""
             return
         }
-        routing = true
-        Task {
-            let action = await router.classify(text)
-            self.routing = false
-            guard let action else {
-                // Neither the matcher nor the on-device router recognised it. In free
-                // mode that is the signal it was a compound instruction about the
-                // screen, which is exactly what the agent is for.
-                self.dispatchAgent(text)
-                return
-            }
-            self.perform(action)
-            // Every LT command is consumed on the spot — it either navigated or was sent to
-            // the agent. Nothing here is a draft awaiting Ⓐ (those come from RT dictation,
-            // which never reaches this path), so the transcript always clears rather than
-            // lingering with Enter/Discard buttons that would do nothing.
-            self.voice?.liveText = ""
-        }
+        // Talking to the agent from free mode comes home first, so the streaming run is
+        // visible in our window instead of playing out behind the app you were driving.
+        if free.active { exitFreeMode() }
+        dispatchAgent(text)
     }
 
     private func perform(_ action: Router.Action) {

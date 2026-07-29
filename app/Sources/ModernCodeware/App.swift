@@ -35,6 +35,15 @@ struct ModernCodewareApp: App {
                         DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
                             model.agentRun.start(prompt: prompt, cwd: cwd, sessionId: nil)
                         }
+                    }
+                    // Self-test hook: MCW_TRANSCRIPT_TEST=<utterance> feeds one command through
+                    // the REAL routing path (handleTranscript), so the nav-vs-agent decision and
+                    // dispatch can be verified without a controller. Delayed so sessions have
+                    // loaded and a working directory resolves. Env-gated, inert in normal use.
+                    if let text = ProcessInfo.processInfo.environment["MCW_TRANSCRIPT_TEST"] {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
+                            model.handleTranscript(text, wasCommand: true)
+                        }
                     } }
         }
         .windowStyle(.hiddenTitleBar)
