@@ -173,13 +173,17 @@ private struct ThreadView: View {
             GeometryReader { geo in
                 StickScroll(offset: model.readingScroll, height: geo.size.height,
                             sizesToContent: false,
-                            extent: { model.readingExtent = $0 }) {
+                            extent: { model.reportReadingExtent($0) }) {
                     VStack(alignment: .leading, spacing: 16) {
                         ForEach(model.slack.thread) { message in
                             MessageRow(message: message, model: model)
                         }
                     }
                     .padding(.trailing, 8)
+                    // Clears the floating footer. Part of the content, not the container,
+                    // so scrolling to the end actually reaches past the bar rather than
+                    // stopping underneath it.
+                    .padding(.bottom, 96)
                 }
                 .mask(
                     // Fade at both edges so messages dissolve under the bars instead of

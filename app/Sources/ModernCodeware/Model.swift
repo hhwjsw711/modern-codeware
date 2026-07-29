@@ -164,6 +164,10 @@ final class AppModel {
     /// than by SwiftUI's own scrolling, which a controller cannot reach.
     var readingScroll: CGFloat = 0
     var readingExtent: CGFloat = 0     // content height minus viewport
+    /// A conversation opens at its newest message, and stays there as messages arrive —
+    /// until you scroll away, at which point holding position is the whole point of
+    /// having scrolled. Re-pins if you come back to the bottom.
+    var pinnedToBottom = true
     /// Measured, not fixed — the hero sizes to its message.
     var heroHeight: CGFloat = 200
     private var stickY: Float = 0
@@ -638,6 +642,10 @@ final class AppModel {
                     Diag.log("stick: raw=\(String(format: "%.2f", self.stickY)) speed=\(Int(speed)) scroll=\(Int(self.readingScroll))/\(Int(self.readingExtent))")
                 }
                 self.readingScroll = min(max(self.readingScroll + speed, 0), self.readingExtent)
+                // Scrolling away releases the pin; arriving back at the bottom restores
+                // it, so a conversation you have caught up on keeps following new
+                // messages without a second gesture.
+                self.pinnedToBottom = self.readingScroll >= self.readingExtent - 2
             }
         }
     }
@@ -708,7 +716,17 @@ final class AppModel {
     /// path yet — writing needs `chat:write`, which was deliberately not requested.
     func openCurrentDM() {
         guard slack.threadChannel == nil, let dm = currentDM else { return }
+        pinnedToBottom = true
+        readingScroll = 0
         Task { await slack.openThread(dm.id) }
+    }
+
+    /// Called from the reading surface as its content measures. Pinning has to happen here
+    /// rather than at open time: the extent is not known until after layout, so setting
+    /// the offset when the thread loads would set it against a stale zero.
+    func reportReadingExtent(_ extent: CGFloat) {
+        readingExtent = extent
+        if pinnedToBottom { readingScroll = extent }
     }
 
     /// Ⓨ on a DM. Our reader cannot reply — `chat:write` was deliberately not requested —
