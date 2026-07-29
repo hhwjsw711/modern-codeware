@@ -45,8 +45,9 @@ struct AgentRunView: View {
         // there is no fit-to-content collapse; a long answer simply makes a taller card.
         .frame(width: 680, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
+        // Plain glass, no coloured outline: nothing else in the UI has a tinted border, and
+        // the Claude mark already says whose words these are.
         .thickChrome(corner: 22)
-        .overlay { RoundedRectangle(cornerRadius: 22).stroke(Color.claude.opacity(0.45), lineWidth: 1) }
         .shadow(color: .black.opacity(0.5), radius: 24, y: 12)
     }
 }
