@@ -250,7 +250,7 @@ private struct FreeModeOverlay: View {
 
             if let agentNote {
                 HStack(spacing: 9) {
-                    Image(systemName: "sparkles").optical(13).foregroundStyle(Color.claude)
+                    ClaudeMark(size: 15)
                     Text(agentNote).optical(14, .medium)
                 }
                 .padding(.horizontal, 16).padding(.vertical, 10)
@@ -262,7 +262,7 @@ private struct FreeModeOverlay: View {
 
             if let agentAnswer {
                 HStack(alignment: .top, spacing: 12) {
-                    Image(systemName: "sparkles").optical(19).foregroundStyle(Color.claude)
+                    ClaudeMark(size: 21)
                     Text(agentAnswer)
                         .optical(19, .medium)
                         .frame(maxWidth: .infinity, alignment: .leading)

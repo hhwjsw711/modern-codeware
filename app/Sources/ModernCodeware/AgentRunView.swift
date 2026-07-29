@@ -1,4 +1,24 @@
 import SwiftUI
+import AppKit
+
+/// The Claude mark itself (icons/claude.svg), tinted coral — used wherever the agent is
+/// represented, so it reads as unmistakably Claude rather than a generic sparkle. Falls back
+/// to the SF sparkles symbol only if the asset is missing from the bundle.
+struct ClaudeMark: View {
+    var size: CGFloat = 20
+    var body: some View {
+        Group {
+            if let url = Bundle.main.resourceURL?.appending(path: "icons/claude.svg"),
+               let img = NSImage(contentsOf: url) {
+                Image(nsImage: img).renderingMode(.template).resizable().scaledToFit()
+            } else {
+                Image(systemName: "sparkles").resizable().scaledToFit()
+            }
+        }
+        .frame(width: size, height: size)
+        .foregroundStyle(Color.claude)
+    }
+}
 
 /// The couch view of a live agent run: the task at the top, its work streaming below,
 /// a status line at the bottom. Shown over everything while the agent is working or its
@@ -46,7 +66,7 @@ struct AgentRunView: View {
             Text(run.running ? "Agent working" : run.title)
                 .optical(20, .bold)
             Spacer()
-            Image(systemName: "sparkles").optical(18).foregroundStyle(Color.claude)
+            ClaudeMark(size: 22)
         }
     }
 
