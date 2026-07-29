@@ -25,6 +25,7 @@ final class ControllerInput {
     private let connection: (Bool) -> Void
     private let trigger: (PadTrigger, Float, Bool) -> Void
     private let stick: (Float) -> Void
+    private let rightStick: (Float, Float) -> Void
 
     /// Engage threshold. A single value in both directions would chatter around
     /// the boundary, so release sits lower than engage.
@@ -46,11 +47,13 @@ final class ControllerInput {
     init(onIntent: @escaping (PadIntent) -> Void,
          onConnection: @escaping (Bool) -> Void,
          onTrigger: @escaping (PadTrigger, Float, Bool) -> Void,
-         onLeftStickY: @escaping (Float) -> Void) {
+         onLeftStickY: @escaping (Float) -> Void,
+         onRightStick: @escaping (Float, Float) -> Void) {
         emit = onIntent
         connection = onConnection
         trigger = onTrigger
         stick = onLeftStickY
+        rightStick = onRightStick
 
         GCController.shouldMonitorBackgroundEvents = true
 
@@ -134,6 +137,13 @@ final class ControllerInput {
         // further events but should keep scrolling.
         pad.leftThumbstick.valueChangedHandler = { [weak self] _, _, y in
             self?.stick(y)
+        }
+        // Right stick drives the pointer directly — the escape hatch for anything the
+        // AX tree cannot see or labels uselessly. Both axes, raw, applied per frame by
+        // the driver for the same reason as the left stick: a stick held still emits no
+        // further events but should keep moving.
+        pad.rightThumbstick.valueChangedHandler = { [weak self] _, x, y in
+            self?.rightStick(x, y)
         }
 
         bindTrigger(pad.leftTrigger,  key: "LT", kind: .talk, controller: controller)

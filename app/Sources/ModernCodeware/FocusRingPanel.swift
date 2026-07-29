@@ -39,7 +39,7 @@ final class FocusRingPanel {
     func update(target: FreeMode.Target?, appName: String, targetCount: Int,
                 trusted: Bool, voice: VoiceOverlayState?, agentNote: String?,
                 agentAnswer: String?, switcher: [FreeMode.SwitcherEntry],
-                switcherIndex: Int, scrolling: Bool) {
+                switcherIndex: Int, scrolling: Bool, cursorMode: Bool) {
         let desktop = Self.desktop
         panel?.setFrame(desktop, display: false)
         state.desktop = desktop
@@ -54,6 +54,7 @@ final class FocusRingPanel {
         state.switcher = switcher
         state.switcherIndex = switcherIndex
         state.scrolling = scrolling
+        state.cursorMode = cursorMode
     }
 
     private func build() {
@@ -90,6 +91,7 @@ final class OverlayState {
     var switcher: [FreeMode.SwitcherEntry] = []
     var switcherIndex = 0
     var scrolling = false
+    var cursorMode = false
     var desktop: CGRect = .zero
     var primaryMaxY: CGFloat = 0
 }
@@ -120,6 +122,7 @@ private struct FreeModeOverlay: View {
     private var switcher: [FreeMode.SwitcherEntry] { state.switcher }
     private var switcherIndex: Int { state.switcherIndex }
     private var scrolling: Bool { state.scrolling }
+    private var cursorMode: Bool { state.cursorMode }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -152,7 +155,9 @@ private struct FreeModeOverlay: View {
             let r = toPanel(target.frame)
             // Out of the way while you are reading. The ring exists to say what Ⓐ will
             // hit; mid-scroll that is not the question, and a 3pt box over the text is.
-            let dim = scrolling ? 0.0 : 1.0
+            // Hidden outright in cursor mode: the ring would name a target that Ⓐ is
+            // no longer going to hit.
+            let dim = (scrolling || cursorMode) ? 0.0 : 1.0
             RoundedRectangle(cornerRadius: 7)
                 .stroke(.tint, lineWidth: 3)
                 .background { RoundedRectangle(cornerRadius: 7).fill(.tint.opacity(0.14)) }
@@ -161,7 +166,7 @@ private struct FreeModeOverlay: View {
                 .shadow(color: .black.opacity(0.5), radius: 10)
                 .opacity(dim)
                 .animation(.spring(duration: 0.22, bounce: 0), value: target.id)
-                .animation(.easeOut(duration: 0.18), value: scrolling)
+                .animation(.easeOut(duration: 0.18), value: dim)
 
             if !target.label.isEmpty {
                 Text(target.label)
@@ -173,7 +178,7 @@ private struct FreeModeOverlay: View {
                     .position(x: r.midX, y: max(14, r.minY - 14))
                     .opacity(dim)
                     .animation(.spring(duration: 0.22, bounce: 0), value: target.id)
-                    .animation(.easeOut(duration: 0.18), value: scrolling)
+                    .animation(.easeOut(duration: 0.18), value: dim)
             }
         }
     }
@@ -222,6 +227,7 @@ private struct FreeModeOverlay: View {
                     // Dock is reachable, so this is the only cue that they do.
                     hint("lb.rectangle.roundedbottom", "app")
                     hint("l.joystick", "scroll")
+                    hint("r.joystick", cursorMode ? "cursor ·" : "cursor")
                     // LT was missing entirely, so the one trigger that makes the agent
                     // do anything was undiscoverable and every instruction got spoken
                     // into RT, which only ever places text.

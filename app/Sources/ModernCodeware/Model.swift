@@ -168,6 +168,9 @@ final class AppModel {
     /// Measured, not fixed — the hero sizes to its message.
     var heroHeight: CGFloat = 200
     private var stickY: Float = 0
+    private var rightX: Float = 0
+    private var rightY: Float = 0
+    private var cursorDriver: Timer?
     private var scroller: Timer?
     private var stickRepeat: Timer?
     /// Parsed markdown, keyed by session. Built once per load so navigating never
@@ -327,6 +330,35 @@ final class AppModel {
     /// Routed while free mode is active: the pad drives the other app, not our
     /// shelves. Exiting is the one thing that must always work, so ☰ is handled
     /// before anything else.
+    /// Right stick → pointer. Deflection sets speed rather than position, so small
+    /// pushes are precise and full deflection crosses the screen; squared so the low end
+    /// stays fine-grained without making the top end sluggish.
+    func rightStick(_ x: Float, _ y: Float) {
+        rightX = x
+        rightY = y
+        let deadzone: Float = 0.16
+        let live = abs(x) > deadzone || abs(y) > deadzone
+        guard live else {
+            cursorDriver?.invalidate()
+            cursorDriver = nil
+            return
+        }
+        guard free.active, cursorDriver == nil else { return }
+        cursorDriver = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                let dx = self.rightX, dy = self.rightY
+                guard abs(dx) > deadzone || abs(dy) > deadzone else {
+                    self.cursorDriver?.invalidate(); self.cursorDriver = nil; return
+                }
+                let speed: CGFloat = 22
+                self.free.moveCursor(dx: CGFloat(dx * abs(dx)) * speed,
+                                     // Stick up is +1; screen y grows downward.
+                                     dy: CGFloat(-dy * abs(dy)) * speed)
+            }
+        }
+    }
+
     func padIntent(_ intent: PadIntent) -> Bool {
         // A settled transcript owns the face buttons wherever it appears — the same
         // rule a decision card follows. Without this, free mode swallowed Ⓐ/Ⓑ and
@@ -383,7 +415,9 @@ final class AppModel {
         case .right: free.move(.right)
         case .up:    free.move(.up)
         case .down:  free.move(.down)
-        case .select: free.press()
+        // Ⓐ acts on whatever is actually aiming: the pointer when it is being driven
+        // by hand, the ring otherwise.
+        case .select: free.cursorMode ? free.clickCursor() : free.press()
         case .back:  free.back()
         case .paste: free.pasteClipboard()
         // In free mode the bumpers switch apps rather than our sections — the ring

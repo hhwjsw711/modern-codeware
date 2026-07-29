@@ -122,6 +122,66 @@ final class FreeMode {
         targets.indices.contains(focus) ? targets[focus] : nil
     }
 
+    // MARK: Manual cursor
+
+    /// Pointer driven straight from the right stick, bypassing target enumeration.
+    ///
+    /// The escape hatch. AX targeting is better when it works, but it cannot see canvas,
+    /// custom-drawn controls, or anything an app declines to expose — and no amount of
+    /// filter widening fixes an element that is not in the tree. Rather than pretend
+    /// coverage is total, there is a way to just move the pointer.
+    ///
+    /// Latched rather than timed: it stays on until the D-pad asks for target navigation
+    /// again. A timeout would mean the pointer stops being the thing Ⓐ acts on partway
+    /// through aiming, which is the sort of mode ambiguity that makes a control untrusted.
+    private(set) var cursorMode = false
+    private var cursor: CGPoint = .zero
+
+    /// Top-left origin, matching AX and CGEvent. Cocoa reports the mouse bottom-left.
+    private static var pointerNow: CGPoint {
+        let cocoa = NSEvent.mouseLocation
+        let maxY = NSScreen.screens.first { $0.frame.origin == .zero }?.frame.maxY
+            ?? NSScreen.screens.map(\.frame.maxY).max() ?? 0
+        return CGPoint(x: cocoa.x, y: maxY - cocoa.y)
+    }
+
+    /// Desktop bounds in the same top-left space, so the pointer cannot be driven off
+    /// into coordinates no display occupies.
+    private static var pointerBounds: CGRect {
+        let maxY = NSScreen.screens.first { $0.frame.origin == .zero }?.frame.maxY
+            ?? NSScreen.screens.map(\.frame.maxY).max() ?? 0
+        return NSScreen.screens.reduce(CGRect.null) { union, screen in
+            union.union(CGRect(x: screen.frame.minX, y: maxY - screen.frame.maxY,
+                               width: screen.frame.width, height: screen.frame.height))
+        }
+    }
+
+    /// Called per frame while the right stick is deflected.
+    func moveCursor(dx: CGFloat, dy: CGFloat) {
+        if !cursorMode {
+            cursorMode = true
+            cursor = Self.pointerNow      // pick up wherever the pointer already is
+            Diag.log("freemode: manual cursor engaged")
+        }
+        let bounds = Self.pointerBounds
+        cursor.x = min(max(cursor.x + dx, bounds.minX), bounds.maxX - 1)
+        cursor.y = min(max(cursor.y + dy, bounds.minY), bounds.maxY - 1)
+        CGWarpMouseCursorPosition(cursor)
+    }
+
+    /// Ⓐ while the cursor is being driven by hand.
+    func clickCursor() {
+        Diag.log("freemode: click at cursor")
+        click(CGRect(x: cursor.x, y: cursor.y, width: 0, height: 0))
+    }
+
+    /// Any D-pad input means "go back to targets".
+    private func leaveCursorMode() {
+        guard cursorMode else { return }
+        cursorMode = false
+        Diag.log("freemode: manual cursor released")
+    }
+
     /// True while the stick is actively scrolling, so the ring can get out of the way
     /// of the thing you are reading. Cleared shortly after the stick stops rather than
     /// on release: the scroller fires in bursts and flickering the ring between them
@@ -311,6 +371,7 @@ final class FreeMode {
     /// Spatial, not index-based. Moving right should land on what is visually to the
     /// right, which reading order only approximates.
     func move(_ direction: Direction) {
+        leaveCursorMode()
         guard targets.count > 1 else { return }
         // The first nudge after Ⓑ re-acquires rather than moving, and comes back
         // where the ring was instead of at the top of the tree.
