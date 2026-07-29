@@ -64,13 +64,30 @@ private struct DMRow: View {
     let focused: Bool
 
     var body: some View {
-        HStack(alignment: .top, spacing: 16) {
-            // Unread is a dot, not a colour on the whole row: it has to be legible at ten
-            // feet without recolouring the text underneath it.
-            Circle()
-                .fill(dm.unread ? Color.orange : Color.secondary.opacity(0.28))
-                .frame(width: 10, height: 10)
-                .padding(.top, 7)
+        HStack(alignment: .center, spacing: 16) {
+            // Face first — recognising a person is faster than reading their name, which
+            // is the whole point at ten feet.
+            ZStack(alignment: .topTrailing) {
+                AsyncImage(url: dm.avatar) { phase in
+                    if case .success(let image) = phase {
+                        image.resizable().aspectRatio(contentMode: .fill)
+                    } else {
+                        // Loading or no image: a neutral tile, never a guessed initial.
+                        Rectangle().fill(.white.opacity(0.08))
+                    }
+                }
+                .frame(width: 44, height: 44)
+                .clipShape(RoundedRectangle(cornerRadius: 11))
+
+                // Unread rides on the avatar as a corner pip rather than a separate
+                // column, so the row has one focal point instead of two.
+                if dm.unread {
+                    Circle().fill(.orange)
+                        .frame(width: 13, height: 13)
+                        .overlay { Circle().stroke(.black.opacity(0.55), lineWidth: 2.5) }
+                        .offset(x: 4, y: -4)
+                }
+            }
 
             VStack(alignment: .leading, spacing: 5) {
                 HStack(spacing: 10) {
@@ -78,7 +95,10 @@ private struct DMRow: View {
                     Spacer(minLength: 12)
                     Text(dm.relative).optical(14).foregroundStyle(.tertiary)
                 }
-                Text(dm.lastText.isEmpty ? "No messages" : dm.lastText)
+                // Three states, not two: loaded-with-text, loaded-and-empty, and not yet
+                // asked. Collapsing the last two into "No messages" was the UI asserting
+                // something about Slack that we had not checked.
+                Text(dm.previewLoaded ? (dm.lastText.isEmpty ? "No messages" : dm.lastText) : "…")
                     .optical(16)
                     .foregroundStyle(dm.lastText.isEmpty ? .tertiary : .secondary)
                     .lineLimit(1)
@@ -92,6 +112,38 @@ private struct DMRow: View {
                 .stroke(focused ? Color.accentColor : .clear, lineWidth: 3)
         }
         .shadow(color: .black.opacity(focused ? 0.4 : 0), radius: 14, y: 6)
+    }
+}
+
+/// One message: face, name, prose. Avatars repeat per message rather than being grouped
+/// into runs — at ten feet the face is how you tell who is speaking, and collapsing runs
+/// removes exactly that cue from the messages after the first.
+private struct MessageRow: View {
+    let message: SlackMessage
+    let model: AppModel
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            AsyncImage(url: model.slack.avatar(for: message.userID)) { phase in
+                if case .success(let image) = phase {
+                    image.resizable().aspectRatio(contentMode: .fill)
+                } else {
+                    Rectangle().fill(.white.opacity(0.08))
+                }
+            }
+            .frame(width: 34, height: 34)
+            .clipShape(RoundedRectangle(cornerRadius: 9))
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text(message.mine ? "You" : model.slack.name(for: message.userID))
+                    .optical(14, .semibold)
+                    .foregroundStyle(message.mine ? .tertiary : .secondary)
+                Text(message.text)
+                    .optical(19)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .textSelection(.enabled)
+            }
+        }
     }
 }
 
@@ -109,24 +161,36 @@ private struct ThreadView: View {
                 Text("\(model.slack.thread.count) messages")
                     .optical(14).foregroundStyle(.tertiary)
             }
-            .padding(.bottom, 16)
+            HStack(spacing: 8) {
+                Image(systemName: "rt.rectangle.roundedtop").optical(15)
+                Text("hold to reply").optical(14)
+            }
+            .foregroundStyle(.tertiary)
+            .padding(.bottom, 14)
 
-            StickScroll(offset: model.readingScroll, height: 560, sizesToContent: false,
-                        extent: { model.readingExtent = $0 }) {
-                VStack(alignment: .leading, spacing: 18) {
-                    ForEach(model.slack.thread) { message in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(message.mine ? "You" : model.slack.name(for: message.userID))
-                                .optical(14, .semibold)
-                                .foregroundStyle(message.mine ? .tertiary : .secondary)
-                            Text(message.text)
-                                .optical(19)
-                                .frame(maxWidth: .infinity, alignment: .leading)
-                                .textSelection(.enabled)
+            // Fills whatever is left rather than a fixed 560pt, which left a third of the
+            // screen empty under a 176-message conversation.
+            GeometryReader { geo in
+                StickScroll(offset: model.readingScroll, height: geo.size.height,
+                            sizesToContent: false,
+                            extent: { model.readingExtent = $0 }) {
+                    VStack(alignment: .leading, spacing: 16) {
+                        ForEach(model.slack.thread) { message in
+                            MessageRow(message: message, model: model)
                         }
                     }
+                    .padding(.trailing, 8)
                 }
-                .padding(.trailing, 8)
+                .mask(
+                    // Fade at both edges so messages dissolve under the bars instead of
+                    // being sliced by them.
+                    LinearGradient(stops: [
+                        .init(color: .clear, location: 0),
+                        .init(color: .white, location: 0.05),
+                        .init(color: .white, location: 0.95),
+                        .init(color: .clear, location: 1),
+                    ], startPoint: .top, endPoint: .bottom)
+                )
             }
         }
         .padding(.horizontal, safeMargin)

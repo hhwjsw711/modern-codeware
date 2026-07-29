@@ -14,7 +14,8 @@
         "channels:history",
         "groups:read",
         "groups:history",
-        "search:read"
+        "search:read",
+        "chat:write"
       ]
     }
   },

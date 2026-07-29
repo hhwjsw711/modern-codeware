@@ -304,8 +304,19 @@ final class AppModel {
 
     /// Ⓐ/Ⓑ captions. Derived here so the label and the behaviour come from one place
     /// and cannot drift; the view holds no logic about it.
-    var confirmTitle: String { free.active ? "Enter" : "Copy" }
-    var dismissTitle: String { free.active ? "Discard" : "Clear" }
+    /// A Slack thread outranks free mode here: if a thread is open on our own page, the
+    /// only sensible destination for dictated text is that conversation.
+    var slackReplyTarget: String? {
+        section == .slack && !free.active ? slack.threadChannel : nil
+    }
+    var confirmTitle: String {
+        if slackReplyTarget != nil { return "Send" }
+        return free.active ? "Enter" : "Copy"
+    }
+    var dismissTitle: String {
+        if slackReplyTarget != nil { return "Cancel" }
+        return free.active ? "Discard" : "Clear"
+    }
 
     /// Footer captions. Ⓐ means "confirm the transcript" only while one is up;
     /// otherwise it opens the focused session. Ⓑ has nothing to dismiss until then, so
@@ -335,6 +346,14 @@ final class AppModel {
         //
         // The paste goes to *keyboard* focus, which is not necessarily the ring —
         // click into a field with Ⓐ first and the two agree.
+        // Sending reaches another person, so it happens only on this press and only with
+        // the text visible on screen — D10, in the case where it matters most.
+        if let channel = slackReplyTarget {
+            Task {
+                if await slack.send(text, to: channel) { voice?.liveText = "" }
+            }
+            return
+        }
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
         if free.active { free.pasteClipboard() }

@@ -9,12 +9,37 @@ struct DM: Identifiable, Hashable {
     var lastText: String
     var lastTS: Double
     var unread: Bool
+    var avatar: URL?
+    /// Distinguishes "we asked and there is nothing" from "we have not asked yet". Without
+    /// it, unfetched rows rendered as "No messages", which is a claim about Slack's data
+    /// made from our own laziness.
+    var previewLoaded = false
 
     var relative: String {
         guard lastTS > 0 else { return "" }
         let f = RelativeDateTimeFormatter()
         f.unitsStyle = .abbreviated
         return f.localizedString(for: Date(timeIntervalSince1970: lastTS), relativeTo: Date())
+    }
+}
+
+/// A mention of you, from anywhere. Found with `search.messages` rather than by walking
+/// channel history: measured, `<@U…>` returns 546 real mentions in one call, where
+/// per-channel history would be one call per channel at fal. `to:me` returns 9801 — every
+/// DM — and a bare handle 2091, catching any prose that happens to contain your name.
+struct Mention: Identifiable, Hashable {
+    let id: String            // permalink; unique and directly openable
+    let channelID: String
+    let channelName: String
+    let userID: String
+    let userName: String
+    let text: String
+    let ts: Double
+
+    var relative: String {
+        let f = RelativeDateTimeFormatter()
+        f.unitsStyle = .abbreviated
+        return f.localizedString(for: Date(timeIntervalSince1970: ts), relativeTo: Date())
     }
 }
 
@@ -49,6 +74,7 @@ final class SlackClient {
 
     private(set) var state: State = .idle
     private(set) var dms: [DM] = []
+    private(set) var mentions: [Mention] = []
     /// Messages for the open thread, oldest first.
     private(set) var thread: [SlackMessage] = []
     private(set) var threadChannel: String?
@@ -58,6 +84,7 @@ final class SlackClient {
     private var me = ""
     private(set) var teamID = ""
     private var names: [String: String] = [:]
+    private var avatars: [String: URL] = [:]
     private var socket: URLSessionWebSocketTask?
     private var reconnectAttempt = 0
     /// Guards against overlapping reconnect chains: both the receive failure path and a
@@ -65,10 +92,9 @@ final class SlackClient {
     /// backoff, so the delays interleaved and the attempt counter looked like it reset.
     private var reconnecting = false
 
-    /// How many DMs get a history fetch on load. Each is its own API call, and
-    /// `conversations.history` is only Tier 3 because this app is not distributed —
-    /// see FINDINGS. A shelf you can navigate does not need a hundred of them.
-    private static let previewCount = 18
+    /// How many DMs get a name and avatar before previews start. Only about this many fit
+    /// on screen, so the rest can resolve while you are already reading.
+    private static let firstScreen = 12
 
     private static func credential(_ name: String) -> String? {
         let url = FileManager.default.homeDirectoryForCurrentUser
@@ -106,8 +132,37 @@ final class SlackClient {
         // one users.info per person plus a history call each, all sequential — had to
         // finish before a single live message could arrive, so push was dead for the
         // first minute after launch. Backfill is what can wait; the socket is not.
+        await resolveNames(for: [me])
         connect()
+        // Mentions first: one search call, so the inbox has content in about a second,
+        // where the DM list needs a call per conversation.
+        await loadMentions()
         await loadDMs()
+    }
+
+    /// Newest first. `count` is deliberately small — this is a triage list you read from
+    /// the top, not an archive, and 546 matches exist.
+    func loadMentions() async {
+        guard !me.isEmpty else { return }
+        guard case .success(let json) = await call(
+            "search.messages", token: userToken,
+            query: ["query": "<@\(me)>", "count": "30", "sort": "timestamp"]) else { return }
+        let matches = ((json["messages"] as? [String: Any])?["matches"] as? [[String: Any]]) ?? []
+        var out: [Mention] = []
+        for m in matches {
+            guard let ts = m["ts"] as? String,
+                  let permalink = m["permalink"] as? String else { continue }
+            let channel = m["channel"] as? [String: Any] ?? [:]
+            out.append(Mention(
+                id: permalink,
+                channelID: channel["id"] as? String ?? "",
+                channelName: channel["name"] as? String ?? "?",
+                userID: m["user"] as? String ?? "",
+                userName: m["username"] as? String ?? "",
+                text: (m["text"] as? String ?? "").replacingOccurrences(of: "\n", with: " "),
+                ts: Double(ts) ?? 0))
+        }
+        mentions = out.sorted { $0.ts > $1.ts }
     }
 
     // MARK: Web API
@@ -160,15 +215,15 @@ final class SlackClient {
                 guard let id = channel["id"] as? String,
                       let userID = channel["user"] as? String else { continue }
                 loaded.append(DM(id: id, userID: userID, name: userID,
-                                 lastText: "", lastTS: 0, unread: false))
+                                 lastText: "", lastTS: 0, unread: false,
+                                 avatar: avatars[userID]))
             }
             dms = loaded
-            // Only the rows that get a preview get a name lookup up front. Resolving all
-            // forty before showing anything is a minute of latency to populate rows that
-            // are below the fold.
-            await resolveNames(for: loaded.prefix(Self.previewCount).map(\.userID))
-            await loadPreviews()
+            // Enough for the first screen, then everything. Each stage publishes as it
+            // lands, so the list fills in rather than waiting on the slowest lookup.
+            await resolveNames(for: loaded.prefix(Self.firstScreen).map(\.userID))
             await resolveNames(for: loaded.map(\.userID))
+            await loadPreviews()
         }
     }
 
@@ -181,22 +236,44 @@ final class SlackClient {
                let user = json["user"] as? [String: Any] {
                 names[id] = (user["real_name"] as? String)
                     ?? (user["name"] as? String) ?? id
+                // 72px: the row draws at 44pt, so 72 covers 2x without pulling 512px
+                // images for a list of forty people.
+                if let profile = user["profile"] as? [String: Any],
+                   let image = (profile["image_72"] as? String)
+                            ?? (profile["image_48"] as? String),
+                   let url = URL(string: image) {
+                    avatars[id] = url
+                }
             }
         }
-        for i in dms.indices { dms[i].name = names[dms[i].userID] ?? dms[i].userID }
+        for i in dms.indices {
+            dms[i].name = names[dms[i].userID] ?? dms[i].userID
+            dms[i].avatar = avatars[dms[i].userID]
+        }
     }
 
+    /// Every DM, not a prefix. One history call each is ~40 calls, which Tier 3 absorbs
+    /// comfortably, and the alternative was rows claiming to be empty because they were
+    /// never asked. Marked loaded either way so a genuinely empty DM reads as empty.
     private func loadPreviews() async {
-        for i in dms.indices.prefix(Self.previewCount) {
-            guard case .success(let json) = await call(
-                "conversations.history", token: userToken,
-                query: ["channel": dms[i].id, "limit": "1"]) else { continue }
-            guard let latest = (json["messages"] as? [[String: Any]])?.first else { continue }
-            dms[i].lastText = (latest["text"] as? String ?? "")
-                .replacingOccurrences(of: "\n", with: " ")
-            dms[i].lastTS = Double(latest["ts"] as? String ?? "") ?? 0
+        for i in dms.indices {
+            let channel = dms[i].id
+            let result = await call("conversations.history", token: userToken,
+                                    query: ["channel": channel, "limit": "1"])
+            // The list may have reordered while this was in flight, so find the row again
+            // by id rather than trusting the index we started with.
+            guard let row = dms.firstIndex(where: { $0.id == channel }) else { continue }
+            dms[row].previewLoaded = true
+            if case .success(let json) = result,
+               let latest = (json["messages"] as? [[String: Any]])?.first {
+                dms[row].lastText = (latest["text"] as? String ?? "")
+                    .replacingOccurrences(of: "\n", with: " ")
+                dms[row].lastTS = Double(latest["ts"] as? String ?? "") ?? 0
+            }
+            // Sorted as they arrive, so the newest conversations rise while it loads
+            // rather than the order snapping once at the end.
+            sortDMs()
         }
-        sortDMs()
     }
 
     private func sortDMs() {
@@ -209,7 +286,7 @@ final class SlackClient {
         thread = []
         guard case .success(let json) = await call(
             "conversations.history", token: userToken,
-            query: ["channel": channel, "limit": "40"]) else { return }
+            query: ["channel": channel, "limit": "200"]) else { return }
         let raw = json["messages"] as? [[String: Any]] ?? []
         var out: [SlackMessage] = []
         for m in raw {
@@ -231,6 +308,30 @@ final class SlackClient {
     }
 
     func name(for userID: String) -> String { names[userID] ?? userID }
+    func avatar(for userID: String) -> URL? { avatars[userID] }
+
+    /// Sending. Requires the `chat:write` user scope, added after the fact — the first
+    /// install deliberately had no write access at all, on the principle that a
+    /// voice-driven surface should not be able to post until asked for.
+    ///
+    /// Returns success rather than throwing: the caller is a button press, and what it
+    /// needs to know is whether to clear the draft.
+    func send(_ text: String, to channel: String) async -> Bool {
+        let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !trimmed.isEmpty else { return false }
+        switch await call("chat.postMessage", token: userToken,
+                          query: ["channel": channel, "text": trimmed], post: true) {
+        case .success:
+            Diag.log("slack: sent \(trimmed.count) chars to \(channel)")
+            // The socket echoes our own message back, which is what appends it to the
+            // thread — so nothing is inserted locally and there is no risk of a double.
+            return true
+        case .failure(let why):
+            Diag.log("slack: send failed — \(why)")
+            state = .failed(why)
+            return false
+        }
+    }
 
     // MARK: Socket Mode
 
