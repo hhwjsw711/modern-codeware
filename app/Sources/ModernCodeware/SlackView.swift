@@ -53,7 +53,13 @@ private struct FocusColumn<Row: View>: View {
             // scrolled, so the fade snapped in and out on a single press — a hard flick,
             // worse than either state held. Unconditional removes the pop, and the top
             // inset keeps the first row clear of the band so nothing dims at rest.
-            let fade: CGFloat = 64
+            // Short, so content dissolves over a few points rather than drifting through a
+            // long ramp — a wide gradient reads as the list being dim rather than as an edge.
+            let fade: CGFloat = 28
+            // Clearance is its own number, not fade + a nudge. It has to keep the first row
+            // fully past the band with room to spare, and tying it to the band meant
+            // shortening the fade also pulled the first row back into it.
+            let clearance: CGFloat = 92
             let band = fade / max(geo.size.height, 1)
             VStack(spacing: 10) { rows }
                 .frame(maxWidth: .infinity, alignment: .top)
@@ -62,16 +68,14 @@ private struct FocusColumn<Row: View>: View {
                 // left and right edges of the focus border were masked away and only the
                 // top and bottom strokes survived.
                 .padding(.horizontal, 16)
-                // Derived from the fade height, not guessed: the first row has to begin
-                // past the band or the constant gradient would dim it while at rest.
-                .padding(.top, fade + 14)
+                .padding(.top, clearance)
                 .offset(y: offset)
                 .animation(.focusMove, value: index)
                 .mask(
                     LinearGradient(stops: [
                         .init(color: .clear, location: 0),
                         .init(color: .black, location: band),
-                        .init(color: .black, location: 1 - band * 1.4),
+                        .init(color: .black, location: 1 - band * 1.6),
                         .init(color: .clear, location: 1),
                     ], startPoint: .top, endPoint: .bottom)
                 )
