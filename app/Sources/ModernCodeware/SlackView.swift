@@ -56,15 +56,17 @@ private struct FocusColumn<Row: View>: View {
                 // left and right edges of the focus border were masked away and only the
                 // top and bottom strokes survived.
                 .padding(.horizontal, 16)
-                .padding(.top, 28)
+                // Derived from the fade height, not guessed: the first row has to begin
+                // past the band or the constant gradient would dim it while at rest.
+                .padding(.top, fade + 14)
                 .offset(y: offset)
                 .animation(.focusMove, value: index)
                 .mask(
                     LinearGradient(stops: [
-                        .init(color: cutAbove ? .clear : .black, location: 0),
-                        .init(color: .black, location: cutAbove ? 0.07 : 0),
-                        .init(color: .black, location: cutBelow ? 0.90 : 1),
-                        .init(color: cutBelow ? .clear : .black, location: 1),
+                        .init(color: .clear, location: 0),
+                        .init(color: .black, location: band),
+                        .init(color: .black, location: 1 - band * 1.4),
+                        .init(color: .clear, location: 1),
                     ], startPoint: .top, endPoint: .bottom)
                 )
         }
