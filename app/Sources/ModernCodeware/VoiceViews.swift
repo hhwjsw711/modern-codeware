@@ -107,14 +107,14 @@ struct VoiceOverlay: View {
                 // Explicit, because `.animation(value:)` alone animates property
                 // changes but not the insertion and removal of the view itself —
                 // which is why Ⓐ and Ⓑ made the whole card vanish on the frame.
-                .transition(.opacity.combined(with: .scale(scale: 0.97)))
+                .transition(.card)
             }
         }
         // Sized to the card even while empty, so its arrival and departure do not
         // reflow the column around it.
         .frame(width: 620 + 48)
-        .animation(.spring(duration: 0.28, bounce: 0), value: visible)
-        .animation(.spring(duration: 0.28, bounce: 0), value: transcribing)
+        .animation(.cardArrival, value: visible)
+        .animation(.cardArrival, value: transcribing)
     }
 
     /// Symbol and text styled separately. Applying palette `foregroundStyle` to a

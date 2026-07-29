@@ -104,4 +104,17 @@ private struct GlassIfAvailable: ViewModifier {
 extension Animation {
     static let focusMove = Animation.spring(duration: 0.4, bounce: 0)
     static let focusScale = Animation.spring(duration: 0.32, bounce: 0)
+    /// Floating cards arriving and leaving: the voice overlay, the app picker.
+    /// Critically damped for the same reason as focus movement — a bumper or trigger
+    /// press carries no momentum to overshoot with.
+    static let cardArrival = Animation.spring(duration: 0.28, bounce: 0)
+}
+
+/// One arrival for every floating card, so they cannot drift apart. The scale is
+/// deliberately shallow: a card that grows from far away reads as a notification
+/// demanding attention, and these are answers to something you just did.
+extension AnyTransition {
+    /// @MainActor because AnyTransition is not Sendable; a static let would otherwise be
+    /// shared mutable state. Views are main-actor anyway, so this costs nothing.
+    @MainActor static let card = AnyTransition.opacity.combined(with: .scale(scale: 0.97))
 }

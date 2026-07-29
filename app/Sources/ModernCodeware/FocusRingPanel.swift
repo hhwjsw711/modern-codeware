@@ -134,12 +134,12 @@ private struct FreeModeOverlay: View {
                 // union's centre — which sits on the other display — and read as sliding
                 // in from the left rather than scaling up in place.
                 switcherStrip
-                    .transition(.opacity.combined(with: .scale(scale: 0.92)))
+                    .transition(.card)
                     .position(x: activeScreen.midX, y: activeScreen.midY)
             }
         }
         .ignoresSafeArea()
-        .animation(.spring(duration: 0.26, bounce: 0.12), value: switcher.count)
+        .animation(.cardArrival, value: switcher.count)
     }
 
     // MARK: Focus ring
