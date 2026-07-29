@@ -53,6 +53,17 @@ private struct DMList: View {
             .frame(maxWidth: .infinity, alignment: .top)
             .offset(y: offset)
             .animation(.focusMove, value: model.slackIndex)
+            // Rows dissolve under the top bar and footer instead of being sliced by them.
+            // Applied inside the GeometryReader so the gradient is measured against the
+            // list's own box rather than the padded outer frame.
+            .mask(
+                LinearGradient(stops: [
+                    .init(color: .clear, location: 0),
+                    .init(color: .black, location: 0.07),
+                    .init(color: .black, location: 0.90),
+                    .init(color: .clear, location: 1),
+                ], startPoint: .top, endPoint: .bottom)
+            )
         }
         .padding(.horizontal, safeMargin)
         .frame(maxHeight: .infinity)
