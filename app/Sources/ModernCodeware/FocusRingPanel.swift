@@ -37,7 +37,8 @@ final class FocusRingPanel {
 
     func update(target: FreeMode.Target?, appName: String, targetCount: Int,
                 trusted: Bool, voice: VoiceOverlayState?, agentNote: String?,
-                agentAnswer: String?) {
+                agentAnswer: String?, switcher: [FreeMode.SwitcherEntry],
+                switcherIndex: Int) {
         let desktop = Self.desktop
         panel?.setFrame(desktop, display: false)
         host.rootView = AnyView(
@@ -45,7 +46,8 @@ final class FocusRingPanel {
                             targetCount: targetCount, trusted: trusted,
                             desktop: desktop, primaryMaxY: Self.primaryMaxY,
                             voice: voice, agentNote: agentNote,
-                            agentAnswer: agentAnswer)
+                            agentAnswer: agentAnswer,
+                            switcher: switcher, switcherIndex: switcherIndex)
         )
     }
 
@@ -86,6 +88,8 @@ private struct FreeModeOverlay: View {
     /// What the agent is doing or holding on, if anything.
     let agentNote: String?
     let agentAnswer: String?
+    let switcher: [FreeMode.SwitcherEntry]
+    let switcherIndex: Int
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -184,6 +188,8 @@ private struct FreeModeOverlay: View {
                 .fixedSize()
             }
 
+            if !switcher.isEmpty { switcherStrip }
+
             if let agentNote {
                 HStack(spacing: 9) {
                     Image(systemName: "sparkles").optical(13).foregroundStyle(.purple)
@@ -226,6 +232,53 @@ private struct FreeModeOverlay: View {
         }
         .frame(width: stage.width, alignment: .top)
         .position(x: stage.midX, y: stage.minY + 70)
+    }
+
+    /// ⌘-Tab for the couch: a row of icons, one highlighted, committed with Ⓐ.
+    ///
+    /// Deliberately does not activate as the highlight moves. Beyond matching how every
+    /// switcher behaves, activating per press did not work at all — macOS ignores
+    /// activation requests from an app that is not frontmost, which ours never is out
+    /// here.
+    private var switcherStrip: some View {
+        VStack(spacing: 10) {
+            HStack(spacing: 10) {
+                ForEach(Array(switcher.enumerated()), id: \.element.id) { index, entry in
+                    let on = index == switcherIndex
+                    Group {
+                        if let icon = entry.icon {
+                            Image(nsImage: icon).resizable().frame(width: 46, height: 46)
+                        } else {
+                            Image(systemName: "app.dashed").optical(30)
+                        }
+                    }
+                    .padding(9)
+                    .background {
+                        RoundedRectangle(cornerRadius: 13)
+                            .fill(on ? Color.white.opacity(0.22) : .clear)
+                    }
+                    .overlay {
+                        RoundedRectangle(cornerRadius: 13)
+                            .stroke(on ? Color.white.opacity(0.85) : .clear, lineWidth: 2)
+                    }
+                }
+            }
+            // The name of the highlighted app only. Captions under every icon turned the
+            // strip into a wall of text at 10 feet.
+            Text(switcher.indices.contains(switcherIndex) ? switcher[switcherIndex].name : "")
+                .optical(16, .semibold)
+            HStack(spacing: 16) {
+                hint("lb.rectangle.roundedbottom", "prev")
+                hint("rb.rectangle.roundedbottom", "next")
+                hint("a.circle.fill", "switch")
+                hint("b.circle.fill", "cancel")
+            }
+        }
+        .padding(.horizontal, 22).padding(.vertical, 18)
+        .background(.black.opacity(0.9), in: .rect(cornerRadius: 24))
+        .overlay { RoundedRectangle(cornerRadius: 24).stroke(.white.opacity(0.18), lineWidth: 1) }
+        .foregroundStyle(.white)
+        .fixedSize()
     }
 
     private func hint(_ symbol: String, _ label: String) -> some View {

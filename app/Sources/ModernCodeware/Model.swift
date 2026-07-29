@@ -360,6 +360,20 @@ final class AppModel {
             default: return true   // no wandering off mid-plan
             }
         }
+        // The switcher owns Ⓐ/Ⓑ while it is up, for the same reason a decision card
+        // does: it is a choice already on screen, and nothing else should happen until
+        // it is answered or dismissed.
+        if free.switcherOpen {
+            switch intent {
+            case .select: free.commitSwitcher()
+            case .back:   free.closeSwitcher()
+            case .sectionPrev, .left:  free.cycleApp(-1)
+            case .sectionNext, .right: free.cycleApp(1)
+            case .menu:   free.closeSwitcher(); exitFreeMode()
+            default: break
+            }
+            return true
+        }
         if transcriptActionable {
             switch intent {
             case .select: confirmTranscript(); return true

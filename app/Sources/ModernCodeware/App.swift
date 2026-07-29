@@ -47,7 +47,9 @@ struct ModernCodewareApp: App {
          String(model.free.trusted), String(model.free.dismissed),
          String(describing: model.voiceMode), String(describing: voice.asrState),
          voice.liveText, String(voice.level), String(model.triggerPressure),
-         model.agentNote ?? "", model.agentAnswer ?? ""].joined(separator: "|")
+         model.agentNote ?? "", model.agentAnswer ?? "",
+         String(model.free.switcher.count), String(model.free.switcherIndex)]
+            .joined(separator: "|")
     }
 
     /// The overlay lives in a separate panel, so it has to be handed state
@@ -66,7 +68,9 @@ struct ModernCodewareApp: App {
                                              confirmTitle: model.confirmTitle,
                                              dismissTitle: model.dismissTitle),
                     agentNote: model.agentNote,
-                    agentAnswer: model.agentAnswer)
+                    agentAnswer: model.agentAnswer,
+                    switcher: model.free.switcher,
+                    switcherIndex: model.free.switcherIndex)
     }
 
     private func wirePad() {

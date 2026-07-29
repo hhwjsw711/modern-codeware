@@ -588,20 +588,71 @@ final class FreeMode {
     /// re-engages on whichever app comes forward, because it follows the frontmost
     /// app rather than a specific launch — so cycling and auto-entry are the same
     /// mechanism seen twice. Our own app is left out of the ring: ☰ is the way home.
+    // MARK: App switcher
+
+    struct SwitcherEntry: Identifiable, Equatable {
+        let id: pid_t
+        let name: String
+        let bundleID: String
+        let icon: NSImage?
+        static func == (a: Self, b: Self) -> Bool { a.id == b.id }
+    }
+
+    /// Empty when closed. ⌘-Tab's model: the bumpers move a highlight and nothing
+    /// happens until Ⓐ.
+    private(set) var switcher: [SwitcherEntry] = []
+    private(set) var switcherIndex = 0
+    var switcherOpen: Bool { !switcher.isEmpty }
+    var switcherSelection: SwitcherEntry? {
+        switcher.indices.contains(switcherIndex) ? switcher[switcherIndex] : nil
+    }
+
+    /// LB/RB. Opens the switcher on the first press, then moves the highlight.
+    ///
+    /// Previously this activated an app per press, which silently did nothing: in free
+    /// mode our app is by definition not frontmost, and macOS ignores
+    /// `NSRunningApplication.activate()` from a background app. Deferring to Ⓐ fixes
+    /// that as a side effect — one activation, and it happens on the press that also
+    /// brings us into the foreground path.
     func cycleApp(_ delta: Int) {
+        if switcher.isEmpty { buildSwitcher() }
+        guard !switcher.isEmpty else { return }
+        switcherIndex = (switcherIndex + delta + switcher.count) % switcher.count
+        Diag.log("freemode: switcher → \(switcherSelection?.name ?? "?")")
+    }
+
+    private func buildSwitcher() {
         let apps = NSWorkspace.shared.runningApplications
             .filter { $0.activationPolicy == .regular
-                && $0.bundleIdentifier != Bundle.main.bundleIdentifier }
+                && $0.bundleIdentifier != Bundle.main.bundleIdentifier
+                && $0.bundleIdentifier != nil }
             .sorted {
                 ($0.localizedName ?? "").localizedCaseInsensitiveCompare($1.localizedName ?? "")
                     == .orderedAscending
             }
-        guard !apps.isEmpty else { return }
+        switcher = apps.map {
+            SwitcherEntry(id: $0.processIdentifier, name: $0.localizedName ?? "?",
+                          bundleID: $0.bundleIdentifier ?? "", icon: $0.icon)
+        }
         let frontPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
-        let i = apps.firstIndex { $0.processIdentifier == frontPID } ?? 0
-        let next = apps[(i + delta + apps.count) % apps.count]
-        Diag.log("freemode: cycle app \(delta > 0 ? "→" : "←") \(next.localizedName ?? "?")")
-        next.activate()
+        switcherIndex = switcher.firstIndex { $0.id == frontPID } ?? 0
+    }
+
+    /// Ⓐ while the switcher is up.
+    func commitSwitcher() {
+        guard let entry = switcherSelection else { return }
+        switcher = []
+        Diag.log("freemode: switching to \(entry.name)")
+        // Same path as section handoff, which works from the background where
+        // NSRunningApplication.activate() does not.
+        activate(bundleID: entry.bundleID)
+    }
+
+    /// Ⓑ while the switcher is up.
+    func closeSwitcher() {
+        guard !switcher.isEmpty else { return }
+        switcher = []
+        Diag.log("freemode: switcher cancelled")
     }
 
     // MARK: AX helpers

@@ -92,8 +92,16 @@ Global bindings live; face buttons and radials do not.
 | Ⓐ | confirm a transcript — copies, and in free mode also pastes |
 | Ⓑ | discard a transcript; else hide the ring; else Escape to the app |
 | Ⓨ | paste the clipboard into the other app (free mode) |
+| LB / RB | in free mode: open the app switcher and move the highlight |
 
 Not yet: Ⓧ, the radial, R3 magnify, the panic chord.
+
+**The app switcher commits on Ⓐ, not on the bumper.** LB/RB open a ⌘-Tab-style strip
+and move a highlight; Ⓐ switches, Ⓑ cancels. Beyond matching how switchers behave, the
+first version activated an app per press and **silently did nothing** — macOS ignores
+`NSRunningApplication.activate()` from an app that is not frontmost, and in free mode ours
+never is. Committing on Ⓐ routes through `NSWorkspace.openApplication`, which works from
+the background. A UX choice and a correctness fix happened to be the same change.
 
 **Ⓐ does not predict whether the paste will land.** It copies — which cannot fail —
 and then attempts ⌘V. The earlier version inspected the target's AX role to decide
