@@ -75,7 +75,12 @@ struct VoiceOverlay: View {
     }
 
     var body: some View {
-        Group {
+        // ZStack, not Group. Group is a transparent passthrough with no layout of its
+        // own, so the `if` collapsed into whatever VStack contained the overlay and the
+        // `.animation` below had no stable container to animate a removal within — the
+        // card appeared instantly and vanished on the frame. A real container gives the
+        // transition something that persists across the identity change.
+        ZStack {
             if visible {
                 VStack(alignment: .leading, spacing: 14) {
                     HStack(spacing: 16) {
@@ -105,6 +110,9 @@ struct VoiceOverlay: View {
                 .transition(.opacity.combined(with: .scale(scale: 0.97)))
             }
         }
+        // Sized to the card even while empty, so its arrival and departure do not
+        // reflow the column around it.
+        .frame(width: 620 + 48)
         .animation(.spring(duration: 0.28, bounce: 0), value: visible)
         .animation(.spring(duration: 0.28, bounce: 0), value: transcribing)
     }

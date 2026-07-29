@@ -126,9 +126,13 @@ private struct FreeModeOverlay: View {
             // Centred on the active display rather than stacked under the hint row: it
             // is a modal choice, and modal things belong where the eye already is.
             if !switcher.isEmpty {
+                // Transition BEFORE position. Attached after it, the scale applied to a
+                // view whose frame is the whole desktop union, so it grew about the
+                // union's centre — which sits on the other display — and read as sliding
+                // in from the left rather than scaling up in place.
                 switcherStrip
-                    .position(x: activeScreen.midX, y: activeScreen.midY)
                     .transition(.opacity.combined(with: .scale(scale: 0.92)))
+                    .position(x: activeScreen.midX, y: activeScreen.midY)
             }
         }
         .ignoresSafeArea()
