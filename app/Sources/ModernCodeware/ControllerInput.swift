@@ -33,6 +33,16 @@ final class ControllerInput {
     private var engaged: Set<String> = []
     private var hapticEngines: [String: CHHapticEngine] = [:]
 
+    /// Held-direction repeat, keyboard style: fire once, pause, then stream.
+    ///
+    /// The pause is what makes a single nudge possible — without it, any press long
+    /// enough to register would move two or three items. Applies to the D-pad in every
+    /// mode, since "hold to keep moving" is the same expectation whether the ring is on
+    /// a shelf or on another app's button.
+    private var repeatTimers: [String: Timer] = [:]
+    private let repeatDelay: TimeInterval = 0.34
+    private let repeatInterval: TimeInterval = 0.085
+
     init(onIntent: @escaping (PadIntent) -> Void,
          onConnection: @escaping (Bool) -> Void,
          onTrigger: @escaping (PadTrigger, Float, Bool) -> Void,
@@ -58,6 +68,29 @@ final class ControllerInput {
         GCController.startWirelessControllerDiscovery {}
     }
 
+    /// Timers rather than polling the button: `pressedChangedHandler` fires on edges
+    /// only, so a held direction produces no further events to hang a repeat off.
+    private func beginRepeat(_ key: String, _ intent: PadIntent) {
+        endRepeat(key)
+        // Non-isolated to match the rest of this type: GameController delivers on the
+        // main thread and these timers are scheduled on its run loop, so hopping actors
+        // would only add latency to every direction press.
+        repeatTimers[key] = Timer.scheduledTimer(withTimeInterval: repeatDelay,
+                                                 repeats: false) { [weak self] _ in
+            guard let self else { return }
+            self.repeatTimers[key] = Timer.scheduledTimer(
+                withTimeInterval: self.repeatInterval, repeats: true
+            ) { [weak self] _ in
+                self?.emit(intent)
+            }
+        }
+    }
+
+    private func endRepeat(_ key: String) {
+        repeatTimers[key]?.invalidate()
+        repeatTimers[key] = nil
+    }
+
     private func attach(_ controller: GCController) {
         guard let pad = controller.extendedGamepad else { return }
         connection(true)
@@ -70,10 +103,23 @@ final class ControllerInput {
                 if pressed { self?.emit(intent) }
             }
         }
-        onPress(pad.dpad.left,      .left)
-        onPress(pad.dpad.right,     .right)
-        onPress(pad.dpad.up,        .up)
-        onPress(pad.dpad.down,      .down)
+        /// Held directions repeat. Same handler shape, plus a timer that starts after a
+        /// delay so one nudge stays one step.
+        func onHold(_ button: GCControllerButtonInput?, _ intent: PadIntent, _ key: String) {
+            button?.pressedChangedHandler = { [weak self] _, _, pressed in
+                guard let self else { return }
+                if pressed {
+                    self.emit(intent)
+                    self.beginRepeat(key, intent)
+                } else {
+                    self.endRepeat(key)
+                }
+            }
+        }
+        onHold(pad.dpad.left,       .left,  "dpad.left")
+        onHold(pad.dpad.right,      .right, "dpad.right")
+        onHold(pad.dpad.up,         .up,    "dpad.up")
+        onHold(pad.dpad.down,       .down,  "dpad.down")
         onPress(pad.buttonA,        .select)
         onPress(pad.buttonB,        .back)
         onPress(pad.buttonY,        .paste)

@@ -83,11 +83,11 @@ struct PRGroup: Identifiable, Hashable {
 }
 
 enum Section: String, CaseIterable, Identifiable {
-    case home, agents, slack, github, linear, browser
+    case agents, slack, github, linear, browser
     var id: String { rawValue }
     var label: String {
         switch self {
-        case .home: "Home"; case .agents: "Agents"; case .slack: "Slack"
+        case .agents: "Agents"; case .slack: "Slack"
         case .github: "GitHub"; case .linear: "Linear"; case .browser: "Browser"
         }
     }
@@ -96,7 +96,6 @@ enum Section: String, CaseIterable, Identifiable {
     /// so GitHub / Slack / Chrome / Claude need supplied assets.
     var symbol: String {
         switch self {
-        case .home: "house"
         case .agents: "sparkles"
         case .slack: "bubble.left.and.bubble.right"
         case .github: "arrow.triangle.branch"
@@ -109,24 +108,20 @@ enum Section: String, CaseIterable, Identifiable {
     /// nil means this section is meant to use the system symbol permanently.
     var brandAsset: String? {
         switch self {
-        case .home: nil
         case .agents: "claude.svg"
         // Extracted from the locally installed Slack.app rather than a mirror —
         // Slack had their mark pulled from Simple Icons, so this comes from
         // software already licensed on this machine. See icons/README.md.
         case .slack: "slack.png"
         case .github: "github.svg"
-        // The app icon as shipped, not an isolated mark like Slack's: Linear's is a
-        // monochrome glyph, so the saturation trick that lifted Slack's off its plate
-        // has nothing to separate on.
-        case .linear: "linear.png"
+        case .linear: "linear.svg"
         case .browser: "chrome.svg"
         }
     }
     /// Static placeholders only. GitHub's count is real and comes from the model
     /// (`badge(for:)`), so it is deliberately absent here.
     var badge: Int? {
-        switch self { case .home: 3; case .slack: 3; default: nil }
+        switch self { case .slack: 3; default: nil }
     }
 }
 
@@ -494,7 +489,9 @@ final class AppModel {
 
     private func perform(_ action: Router.Action) {
         switch action {
-        case .goHome:      select(.home)
+        // Agents *is* the landing page now. Home was in the bar without a page behind
+        // it, which made the one binding that must always work lead somewhere blank.
+        case .goHome:      select(.agents)
         case .goAgents:    select(.agents)
         case .goSlack:     select(.slack)
         case .goGithub:    select(.github)

@@ -88,7 +88,7 @@ struct ModernCodewareApp: App {
                 case .down:  model.moveGroup(1)
                 case .sectionPrev: model.cycleSection(-1)
                 case .sectionNext: model.cycleSection(1)
-                case .menu:  model.section = .home
+                case .menu:  model.section = .agents
                 // No transcript to confirm — padIntent already claimed Ⓐ if there
                 // were one — so on a shelf it means "open what's focused": a
                 // session in Claude, or a PR in the browser.

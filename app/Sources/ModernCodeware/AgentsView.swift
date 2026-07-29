@@ -229,10 +229,10 @@ private struct SectionTab: View {
                 Text("\(b)")
                     .optical(12, .bold)
                     .padding(.horizontal, 6).padding(.vertical, 3)
-                    .background(section == .home ? AnyShapeStyle(.orange)
+                    .background(section == .slack ? AnyShapeStyle(.orange)
                                                  : AnyShapeStyle(.quaternary),
                                 in: .capsule)
-                    .foregroundStyle(section == .home ? AnyShapeStyle(.black)
+                    .foregroundStyle(section == .slack ? AnyShapeStyle(.black)
                                                       : AnyShapeStyle(.secondary))
                     .fixedSize()
             }

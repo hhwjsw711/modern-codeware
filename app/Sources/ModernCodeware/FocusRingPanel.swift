@@ -12,7 +12,8 @@ import SwiftUI
 @MainActor
 final class FocusRingPanel {
     private var panel: NSPanel?
-    private let host = NSHostingView(rootView: AnyView(EmptyView()))
+    private let state = OverlayState()
+    private lazy var host = NSHostingView(rootView: FreeModeOverlay(state: state))
 
     /// Cocoa bounds spanning every display. AX reports one global coordinate space,
     /// so the overlay has to cover all of it — sizing to `NSScreen.main` puts the
@@ -41,14 +42,17 @@ final class FocusRingPanel {
                 switcherIndex: Int) {
         let desktop = Self.desktop
         panel?.setFrame(desktop, display: false)
-        host.rootView = AnyView(
-            FreeModeOverlay(target: target, appName: appName,
-                            targetCount: targetCount, trusted: trusted,
-                            desktop: desktop, primaryMaxY: Self.primaryMaxY,
-                            voice: voice, agentNote: agentNote,
-                            agentAnswer: agentAnswer,
-                            switcher: switcher, switcherIndex: switcherIndex)
-        )
+        state.desktop = desktop
+        state.primaryMaxY = Self.primaryMaxY
+        state.target = target
+        state.appName = appName
+        state.targetCount = targetCount
+        state.trusted = trusted
+        state.voice = voice
+        state.agentNote = agentNote
+        state.agentAnswer = agentAnswer
+        state.switcher = switcher
+        state.switcherIndex = switcherIndex
     }
 
     private func build() {
@@ -66,6 +70,28 @@ final class FocusRingPanel {
     }
 }
 
+/// Everything the overlay draws, as observable state.
+///
+/// The panel used to rebuild `host.rootView` on every push. That gave the root a new
+/// identity each time, which silently disabled every transition inside it — SwiftUI had
+/// nothing stable to animate *from*. Mutating fields on one long-lived object instead is
+/// what lets the app picker animate in and the transcript card fade out.
+@Observable
+@MainActor
+final class OverlayState {
+    var target: FreeMode.Target?
+    var appName = ""
+    var targetCount = 0
+    var trusted = false
+    var voice: VoiceOverlayState?
+    var agentNote: String?
+    var agentAnswer: String?
+    var switcher: [FreeMode.SwitcherEntry] = []
+    var switcherIndex = 0
+    var desktop: CGRect = .zero
+    var primaryMaxY: CGFloat = 0
+}
+
 /// Enough voice state for the overlay to render without reaching into the model.
 struct VoiceOverlayState: Equatable {
     var mode: VoiceMode
@@ -78,26 +104,35 @@ struct VoiceOverlayState: Equatable {
 }
 
 private struct FreeModeOverlay: View {
-    let target: FreeMode.Target?
-    let appName: String
-    let targetCount: Int
-    let trusted: Bool
-    let desktop: CGRect
-    let primaryMaxY: CGFloat
-    let voice: VoiceOverlayState?
-    /// What the agent is doing or holding on, if anything.
-    let agentNote: String?
-    let agentAnswer: String?
-    let switcher: [FreeMode.SwitcherEntry]
-    let switcherIndex: Int
+    let state: OverlayState
+
+    private var target: FreeMode.Target? { state.target }
+    private var appName: String { state.appName }
+    private var targetCount: Int { state.targetCount }
+    private var trusted: Bool { state.trusted }
+    private var desktop: CGRect { state.desktop }
+    private var primaryMaxY: CGFloat { state.primaryMaxY }
+    private var voice: VoiceOverlayState? { state.voice }
+    private var agentNote: String? { state.agentNote }
+    private var agentAnswer: String? { state.agentAnswer }
+    private var switcher: [FreeMode.SwitcherEntry] { state.switcher }
+    private var switcherIndex: Int { state.switcherIndex }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
             Color.clear
             ring
             hud
+            // Centred on the active display rather than stacked under the hint row: it
+            // is a modal choice, and modal things belong where the eye already is.
+            if !switcher.isEmpty {
+                switcherStrip
+                    .position(x: activeScreen.midX, y: activeScreen.midY)
+                    .transition(.opacity.combined(with: .scale(scale: 0.92)))
+            }
         }
         .ignoresSafeArea()
+        .animation(.spring(duration: 0.26, bounce: 0.12), value: switcher.count)
     }
 
     // MARK: Focus ring
@@ -188,8 +223,6 @@ private struct FreeModeOverlay: View {
                 .fixedSize()
             }
 
-            if !switcher.isEmpty { switcherStrip }
-
             if let agentNote {
                 HStack(spacing: 9) {
                     Image(systemName: "sparkles").optical(13).foregroundStyle(.purple)
@@ -274,10 +307,11 @@ private struct FreeModeOverlay: View {
                 hint("b.circle.fill", "cancel")
             }
         }
-        .padding(.horizontal, 22).padding(.vertical, 18)
-        .background(.black.opacity(0.9), in: .rect(cornerRadius: 24))
-        .overlay { RoundedRectangle(cornerRadius: 24).stroke(.white.opacity(0.18), lineWidth: 1) }
-        .foregroundStyle(.white)
+        .padding(.horizontal, 26).padding(.vertical, 20)
+        // The same surface the transcriber uses. Glass is legitimate here under the
+        // navigation-layer rule — this is a switcher, not content — and over another
+        // app it samples that app, which is what makes it read as floating above it.
+        .thickChrome(corner: 26)
         .fixedSize()
     }
 
