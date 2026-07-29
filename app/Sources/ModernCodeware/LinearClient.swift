@@ -88,12 +88,18 @@ final class LinearClient {
         token = key
         if case .live = state {} else { state = .loading }
 
-        // `assignedIssues` on the viewer, most-recent first. Status name and type both
-        // come back so grouping needs no second call.
+        // Filtered by assignee email rather than `viewer.assignedIssues`, on purpose.
+        //
+        // fal gates personal API keys behind workspace-admin, so the only obtainable key
+        // is an admin's — and a personal key is scoped to its creator, so `viewer` would
+        // be the admin, not Noah. Admins can see every issue, so filtering by Noah's email
+        // returns his board regardless of whose key it is. With Noah's own key some day it
+        // still returns the same set. The email is hard-coded because this is his app.
+        let me = "noah@fal.ai"
         let query = """
-        query { viewer { assignedIssues(first: 150, orderBy: updatedAt, \
-        includeArchived: false) { nodes { identifier title url updatedAt priority \
-        state { name type } team { key } } } } }
+        query { issues(first: 150, orderBy: updatedAt, includeArchived: false, \
+        filter: { assignee: { email: { eq: \"\(me)\" } } }) { nodes { identifier title \
+        url updatedAt priority state { name type } team { key } } } }
         """
         do {
             let nodes = try await run(query)
@@ -166,9 +172,8 @@ final class LinearClient {
         if let errors = json["errors"] as? [[String: Any]], let first = errors.first {
             throw err(first["message"] as? String ?? "GraphQL error")
         }
-        let viewer = (json["data"] as? [String: Any])?["viewer"] as? [String: Any]
-        let assigned = viewer?["assignedIssues"] as? [String: Any]
-        return assigned?["nodes"] as? [[String: Any]] ?? []
+        let issues = (json["data"] as? [String: Any])?["issues"] as? [String: Any]
+        return issues?["nodes"] as? [[String: Any]] ?? []
     }
 
     private func err(_ message: String) -> NSError {
