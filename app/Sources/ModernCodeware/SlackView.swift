@@ -38,8 +38,13 @@ private struct DMList: View {
         // use: a controller cannot drive a scroll view, so the content moves instead.
         GeometryReader { geo in
             let rowHeight: CGFloat = 92
-            let offset = -CGFloat(model.slackIndex) * rowHeight
-                + max(0, geo.size.height / 2 - rowHeight)
+            let total = CGFloat(model.slack.dms.count) * rowHeight
+            // Centre the focused row, then clamp both ends. Without the clamp the first
+            // row was centred with nothing above it — a screen-height hole — and the last
+            // row left the same gap below.
+            let centred = geo.size.height / 2 - rowHeight / 2
+                - CGFloat(model.slackIndex) * rowHeight
+            let offset = min(0, max(centred, min(0, geo.size.height - total)))
             VStack(spacing: 10) {
                 ForEach(Array(model.slack.dms.enumerated()), id: \.element.id) { index, dm in
                     DMRow(dm: dm, focused: index == model.slackIndex)

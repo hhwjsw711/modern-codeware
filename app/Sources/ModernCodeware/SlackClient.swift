@@ -56,6 +56,7 @@ final class SlackClient {
     private var userToken = ""
     private var appToken = ""
     private var me = ""
+    private(set) var teamID = ""
     private var names: [String: String] = [:]
     private var socket: URLSessionWebSocketTask?
     private var reconnectAttempt = 0
@@ -96,6 +97,7 @@ final class SlackClient {
         switch await call("auth.test", token: userToken) {
         case .success(let json):
             me = json["user_id"] as? String ?? ""
+            teamID = json["team_id"] as? String ?? ""
         case .failure(let why):
             state = .failed(why)
             return

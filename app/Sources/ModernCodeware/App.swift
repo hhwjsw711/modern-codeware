@@ -96,6 +96,7 @@ struct ModernCodewareApp: App {
                 // were one — so on a shelf it means "open what's focused": a
                 // session in Claude, or a PR in the browser.
                 case .select: model.openSelection()
+                case .paste:  model.openDMInSlack()
                 case .back:   model.dismissTranscript()
                 default: break
                 }

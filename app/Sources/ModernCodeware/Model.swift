@@ -680,6 +680,18 @@ final class AppModel {
         Task { await slack.openThread(dm.id) }
     }
 
+    /// Ⓨ on a DM. Our reader cannot reply — `chat:write` was deliberately not requested —
+    /// so handing the conversation to Slack proper is the honest way to act on one.
+    func openDMInSlack() {
+        guard section == .slack else { return }
+        let channel = slack.threadChannel ?? currentDM?.id
+        guard let channel, !slack.teamID.isEmpty,
+              let url = URL(string: "slack://channel?team=\(slack.teamID)&id=\(channel)")
+        else { return }
+        Diag.log("slack: handing \(channel) to Slack.app")
+        NSWorkspace.shared.open(url)
+    }
+
     /// Ⓐ on a PR card: open it in the browser. Chrome coming forward auto-engages
     /// free mode on it, so the pad keeps driving straight into the review.
     func openCurrentPR() {
