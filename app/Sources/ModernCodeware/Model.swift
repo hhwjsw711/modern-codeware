@@ -183,11 +183,14 @@ final class AppModel {
     let router = Router()
     var routing = false
     let free = FreeMode()
+    let slack = SlackClient()
+    /// Which DM the ring is on. Its own index for the same reason GitHub has one:
+    /// switching sections should not scramble where you were in the other.
+    var slackIndex = 0
 
     /// Apps a section hands off to. Slack and Browser have no page of our own, so
     /// the honest behaviour is to drive the real app rather than show an empty tab.
     private static let handoff: [Section: String] = [
-        .slack: "com.tinyspeck.slackmacgap",
         // Handoff-only on purpose, as a placeholder for a view of our own. Free mode
         // already makes a handoff usable rather than a dead end, so a section can earn
         // its place in the bar before it has a page behind it.
@@ -226,6 +229,13 @@ final class AppModel {
     /// Left/right within a shelf. Dispatches on the section so the same bumper
     /// works whether the shelves hold sessions or pull requests.
     func moveItem(_ delta: Int) {
+        // Slack is a flat list, so horizontal movement has nothing to traverse. Left and
+        // right close the thread rather than doing nothing, which is what a controller
+        // user tries next when a card opens something.
+        if section == .slack {
+            if slack.threadChannel != nil, delta < 0 { slack.closeThread() }
+            return
+        }
         if section == .github {
             guard let g = focusedPRGroup, !g.prs.isEmpty else { return }
             prItemIndex = min(max(prItemIndex + delta, 0), g.prs.count - 1)
@@ -399,6 +409,11 @@ final class AppModel {
             case .menu:   free.closeSwitcher(); exitFreeMode()
             default: break
             }
+            return true
+        }
+        // A thread owns Ⓑ before free mode does: it is the innermost thing open.
+        if section == .slack, slack.threadChannel != nil, intent == .back, !free.active {
+            slack.closeThread()
             return true
         }
         if transcriptActionable {
@@ -647,7 +662,22 @@ final class AppModel {
     /// Ⓐ, dispatched by section: a session opens in Claude, a PR opens in the
     /// browser. The one face button means "act on what's focused" everywhere.
     func openSelection() {
-        section == .github ? openCurrentPR() : openCurrentSession()
+        switch section {
+        case .github: openCurrentPR()
+        case .slack:  openCurrentDM()
+        default:      openCurrentSession()
+        }
+    }
+
+    var currentDM: DM? {
+        slack.dms.indices.contains(slackIndex) ? slack.dms[slackIndex] : nil
+    }
+
+    /// Ⓐ on a DM card opens the thread; Ⓐ again does nothing, since there is no send
+    /// path yet — writing needs `chat:write`, which was deliberately not requested.
+    func openCurrentDM() {
+        guard slack.threadChannel == nil, let dm = currentDM else { return }
+        Task { await slack.openThread(dm.id) }
     }
 
     /// Ⓐ on a PR card: open it in the browser. Chrome coming forward auto-engages

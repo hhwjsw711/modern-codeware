@@ -62,6 +62,7 @@ struct RootView: View {
         // Concurrent with the session load, so the GitHub badge and shelves are
         // ready the moment you tab over rather than fetching on first open.
         .task { await model.loadPRs() }
+        .task { await model.slack.start() }
     }
 }
 
@@ -425,6 +426,8 @@ private struct AgentsPage: View {
         VStack(spacing: 22) {
             if model.section == .github {
                 GitHubPage(model: model)
+            } else if model.section == .slack {
+                SlackPage(model: model)
             } else if let err = model.loadError, model.sessions.isEmpty {
                 ContentUnavailableView("No sessions",
                     systemImage: "square.stack.3d.up.slash", description: Text(err))
