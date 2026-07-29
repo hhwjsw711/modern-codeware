@@ -59,6 +59,9 @@ struct RootView: View {
         .ignoresSafeArea()
         .background(WindowConfigurator())
         .task { await model.load() }
+        // Concurrent with the session load, so the GitHub badge and shelves are
+        // ready the moment you tab over rather than fetching on first open.
+        .task { await model.loadPRs() }
     }
 }
 
@@ -147,6 +150,7 @@ private struct TopBar: View {
                     SectionTab(section: s,
                                active: s == model.section,
                                showLabel: showLabels,
+                               badge: model.badge(for: s),
                                namespace: selection)
                 }
             }
@@ -208,6 +212,7 @@ private struct SectionTab: View {
     let section: Section
     let active: Bool
     let showLabel: Bool
+    let badge: Int?
     let namespace: Namespace.ID
 
     var body: some View {
@@ -220,7 +225,7 @@ private struct SectionTab: View {
                     .lineLimit(1)
                     .fixedSize()
             }
-            if let b = section.badge {
+            if let b = badge {
                 Text("\(b)")
                     .optical(12, .bold)
                     .padding(.horizontal, 6).padding(.vertical, 3)
@@ -417,7 +422,9 @@ private struct AgentsPage: View {
     var body: some View {
         // Explicit gap: the hero and the first shelf header were colliding.
         VStack(spacing: 22) {
-            if let err = model.loadError, model.sessions.isEmpty {
+            if model.section == .github {
+                GitHubPage(model: model)
+            } else if let err = model.loadError, model.sessions.isEmpty {
                 ContentUnavailableView("No sessions",
                     systemImage: "square.stack.3d.up.slash", description: Text(err))
                     .frame(maxHeight: .infinity)
@@ -439,6 +446,25 @@ private struct AgentsPage: View {
         }
         .frame(maxHeight: .infinity)
         .padding(.top, 18)
+    }
+}
+
+/// GitHub section: your open PRs, one shelf per repo. Same spatial model as the
+/// agent shelves — up/down changes repo, left/right moves within it, Ⓐ opens the
+/// PR in the browser — so nothing new has to be learned to read it.
+private struct GitHubPage: View {
+    let model: AppModel
+
+    var body: some View {
+        if let err = model.prError, model.prGroups.isEmpty {
+            ContentUnavailableView("No open PRs",
+                systemImage: "arrow.triangle.pull", description: Text(err))
+                .frame(maxHeight: .infinity)
+        } else if model.prGroups.isEmpty {
+            ProgressView("Loading pull requests…").frame(maxHeight: .infinity)
+        } else {
+            PRShelves(model: model)
+        }
     }
 }
 
@@ -661,6 +687,148 @@ private struct SessionCard: View {
             Spacer(minLength: 0)
             Text(session.activity)
                 .optical(11).foregroundStyle(.tertiary)
+        }
+        .padding(16)
+        .frame(width: 248, height: 168, alignment: .topLeading)
+        .background(.background.secondary, in: .rect(cornerRadius: 18))
+        .overlay {
+            RoundedRectangle(cornerRadius: 18)
+                .stroke(focused ? AnyShapeStyle(.tint) : AnyShapeStyle(.separator),
+                        lineWidth: focused ? 2.5 : 1)
+        }
+        .shadow(color: .black.opacity(focused ? 0.55 : 0), radius: focused ? 16 : 0, y: 12)
+        .scaleEffect(focused && !reduceMotion ? 1.07 : 1.0)
+        .animation(reduceMotion ? .easeOut(duration: 0.12) : .focusScale, value: focused)
+    }
+}
+
+// MARK: - GitHub content layer
+
+/// One shelf per repo, mirroring `Shelves`. No hero above it — a PR's title and
+/// state fit on the card, so there is nothing to expand into a reading surface,
+/// and dropping the hero gives the shelves the full height.
+private struct PRShelves: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let model: AppModel
+
+    var body: some View {
+        ScrollViewReader { outer in
+            ScrollView(.vertical) {
+                VStack(alignment: .leading, spacing: 18) {
+                    ForEach(Array(model.prGroups.enumerated()), id: \.element.id) { gi, group in
+                        PRShelf(group: group,
+                                groupIndex: gi,
+                                activeGroup: model.prGroupIndex,
+                                activeItem: model.prItemIndex)
+                            .id(group.id)
+                    }
+                }
+                .padding(.top, 4)
+            }
+            .contentMargins(.top, 8, for: .scrollContent)
+            .contentMargins(.bottom, 132, for: .scrollContent)
+            .scrollIndicators(.never)
+            .mask(
+                LinearGradient(stops: [
+                    .init(color: .clear, location: 0),
+                    .init(color: .black.opacity(0.35), location: 0.02),
+                    .init(color: .black, location: 0.06),
+                    .init(color: .black, location: 1),
+                ], startPoint: .top, endPoint: .bottom)
+            )
+            .onChange(of: model.prGroupIndex) { _, gi in
+                guard model.prGroups.indices.contains(gi) else { return }
+                withAnimation(reduceMotion ? nil : .focusMove) {
+                    outer.scrollTo(model.prGroups[gi].id, anchor: .center)
+                }
+            }
+        }
+    }
+}
+
+private struct PRShelf: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let group: PRGroup
+    let groupIndex: Int
+    let activeGroup: Int
+    let activeItem: Int
+
+    private var isActive: Bool { groupIndex == activeGroup }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 8) {
+                Image(systemName: "folder")
+                    .optical(13, .semibold)
+                Text(group.repo)
+                    .optical(17, .semibold)
+                Text("\(group.prs.count)")
+                    .optical(13, .medium)
+                    .foregroundStyle(.tertiary)
+            }
+            .foregroundStyle(isActive ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+            .padding(.leading, safeMargin + 12)
+
+            ScrollViewReader { inner in
+                ScrollView(.horizontal) {
+                    HStack(spacing: 14) {
+                        ForEach(Array(group.prs.enumerated()), id: \.element.id) { i, pr in
+                            PRCard(pr: pr, focused: isActive && i == activeItem)
+                                .id(pr.id)
+                        }
+                    }
+                    .padding(.horizontal, safeMargin)
+                    .padding(.top, 14)
+                    .padding(.bottom, 20)
+                }
+                .scrollIndicators(.never)
+                .scrollClipDisabled()
+                .onChange(of: activeItem) { _, i in
+                    guard isActive, group.prs.indices.contains(i) else { return }
+                    withAnimation(reduceMotion ? nil : .focusMove) {
+                        inner.scrollTo(group.prs[i].id, anchor: .center)
+                    }
+                }
+            }
+        }
+        .opacity(isActive ? 1 : 0.62)
+    }
+}
+
+private struct PRCard: View {
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    let pr: PullRequest
+    let focused: Bool
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 7) {
+            HStack(spacing: 7) {
+                Image(systemName: pr.isDraft ? "circle.dotted" : "arrow.triangle.pull")
+                    .optical(11, .semibold)
+                    .foregroundStyle(pr.isDraft ? AnyShapeStyle(.tertiary) : AnyShapeStyle(.green))
+                Text("#\(pr.number)")
+                    .optical(11, .semibold).monospacedDigit()
+                    .foregroundStyle(.secondary)
+                Spacer()
+                Text(pr.relative)
+                    .optical(11, .medium)
+                    .foregroundStyle(.tertiary)
+            }
+            Text(pr.title)
+                .optical(15, .semibold)
+                .lineLimit(3).multilineTextAlignment(.leading)
+            Spacer(minLength: 0)
+            HStack(spacing: 6) {
+                if pr.isDraft {
+                    Text("DRAFT")
+                        .optical(10, .bold).tracking(0.8)
+                        .foregroundStyle(.tertiary)
+                }
+                Spacer()
+                Text(pr.repoShort)
+                    .optical(11).foregroundStyle(.tertiary)
+                    .lineLimit(1)
+            }
         }
         .padding(16)
         .frame(width: 248, height: 168, alignment: .topLeading)

@@ -46,6 +46,42 @@ struct ProjectGroup: Identifiable, Hashable {
     var id: String { project }
 }
 
+/// One open pull request of yours, as `gh search prs --json …` reports it. The
+/// gh CLI is the data source rather than a stored token: it is already
+/// authenticated on this machine, so Swift never handles a credential — the same
+/// reasoning that keeps the Agent SDK behind a sidecar.
+struct PullRequest: Identifiable, Decodable, Hashable {
+    struct Repo: Decodable, Hashable {
+        let name: String
+        let nameWithOwner: String
+    }
+    let number: Int
+    let title: String
+    let url: String
+    let updatedAt: String
+    let isDraft: Bool
+    let repository: Repo
+
+    var id: String { url }
+    var repo: String { repository.nameWithOwner }
+    var repoShort: String { repository.name }
+    var updated: Date { ISO8601DateFormatter().date(from: updatedAt) ?? .distantPast }
+
+    var relative: String {
+        let f = RelativeDateTimeFormatter()
+        f.unitsStyle = .abbreviated
+        return f.localizedString(for: updated, relativeTo: Date())
+    }
+}
+
+/// Pull requests grouped by repo — the GitHub section's answer to ProjectGroup, so
+/// it renders through the same shelf-of-cards layout.
+struct PRGroup: Identifiable, Hashable {
+    let repo: String
+    let prs: [PullRequest]
+    var id: String { repo }
+}
+
 enum Section: String, CaseIterable, Identifiable {
     case home, agents, slack, github, browser
     var id: String { rawValue }
@@ -82,8 +118,10 @@ enum Section: String, CaseIterable, Identifiable {
         case .browser: "chrome.svg"
         }
     }
+    /// Static placeholders only. GitHub's count is real and comes from the model
+    /// (`badge(for:)`), so it is deliberately absent here.
     var badge: Int? {
-        switch self { case .home: 3; case .slack: 3; case .github: 2; default: nil }
+        switch self { case .home: 3; case .slack: 3; default: nil }
     }
 }
 
@@ -107,6 +145,14 @@ final class AppModel {
     var section: Section = .agents
     var loadError: String?
     var padConnected = false
+
+    /// GitHub section. Its own selection indices rather than sharing the session
+    /// ones, so switching tabs does not scramble where the ring sits on the other.
+    var prGroups: [PRGroup] = []
+    var prError: String?
+    var prLoading = false
+    var prGroupIndex = 0
+    var prItemIndex = 0
 
     var voiceMode: VoiceMode = .idle
     /// Raw analog trigger travel, 0…1, for 1:1 indicator tracking.
@@ -152,16 +198,46 @@ final class AppModel {
         groups.indices.contains(groupIndex) ? groups[groupIndex] : nil
     }
 
-    /// Left/right within a repo shelf.
+    var focusedPRGroup: PRGroup? {
+        prGroups.indices.contains(prGroupIndex) ? prGroups[prGroupIndex] : nil
+    }
+    var currentPR: PullRequest? {
+        guard let g = focusedPRGroup else { return nil }
+        return g.prs.indices.contains(prItemIndex) ? g.prs[prItemIndex] : nil
+    }
+
+    /// Live badge counts. GitHub is the number of open PRs; the rest fall back to
+    /// the enum's placeholders until they have a real source.
+    func badge(for section: Section) -> Int? {
+        if section == .github {
+            let n = prGroups.reduce(0) { $0 + $1.prs.count }
+            return n > 0 ? n : nil
+        }
+        return section.badge
+    }
+
+    /// Left/right within a shelf. Dispatches on the section so the same bumper
+    /// works whether the shelves hold sessions or pull requests.
     func moveItem(_ delta: Int) {
+        if section == .github {
+            guard let g = focusedPRGroup, !g.prs.isEmpty else { return }
+            prItemIndex = min(max(prItemIndex + delta, 0), g.prs.count - 1)
+            return
+        }
         guard let g = focusedGroup, !g.sessions.isEmpty else { return }
         itemIndex = min(max(itemIndex + delta, 0), g.sessions.count - 1)
         resetReadingScroll()
     }
 
-    /// Up/down between repo shelves. Clamps the column so a short shelf does
-    /// not leave focus pointing past its end.
+    /// Up/down between shelves. Clamps the column so a short shelf does not leave
+    /// focus pointing past its end.
     func moveGroup(_ delta: Int) {
+        if section == .github {
+            guard !prGroups.isEmpty else { return }
+            prGroupIndex = min(max(prGroupIndex + delta, 0), prGroups.count - 1)
+            prItemIndex = min(prItemIndex, max(prGroups[prGroupIndex].prs.count - 1, 0))
+            return
+        }
         guard !groups.isEmpty else { return }
         groupIndex = min(max(groupIndex + delta, 0), groups.count - 1)
         itemIndex = min(itemIndex, max(groups[groupIndex].sessions.count - 1, 0))
@@ -509,6 +585,23 @@ final class AppModel {
         } else if free.active {
             exitFreeMode()
         }
+        // Landing on GitHub re-pulls, so the list is current each time you open it
+        // rather than frozen at launch.
+        if target == .github { Task { await loadPRs() } }
+    }
+
+    /// Ⓐ, dispatched by section: a session opens in Claude, a PR opens in the
+    /// browser. The one face button means "act on what's focused" everywhere.
+    func openSelection() {
+        section == .github ? openCurrentPR() : openCurrentSession()
+    }
+
+    /// Ⓐ on a PR card: open it in the browser. Chrome coming forward auto-engages
+    /// free mode on it, so the pad keeps driving straight into the review.
+    func openCurrentPR() {
+        guard let pr = currentPR, let url = URL(string: pr.url) else { return }
+        Diag.log("open PR: \(url.absoluteString)")
+        NSWorkspace.shared.open(url)
     }
 
     /// Ⓐ on a session card: open that session in the Claude desktop app.
@@ -565,16 +658,48 @@ final class AppModel {
         }
     }
 
-    /// Resolved once per launch.
+    /// Fetches your open pull requests via the gh CLI and groups them by repo.
+    ///
+    /// `gh search prs` is one cross-repo call — it finds every open PR you authored
+    /// without our having to know which repos to ask about. gh is run by absolute
+    /// path (resolved once, below) rather than through a login shell, so its JSON
+    /// reaches us unpolluted by any banner a `.zprofile` might print.
+    func loadPRs() async {
+        guard !prLoading else { return }
+        prLoading = true
+        defer { prLoading = false }
+        do {
+            let data = try await Self.runGH([
+                "search", "prs", "--author=@me", "--state=open", "--limit", "100",
+                "--json", "repository,number,title,url,updatedAt,isDraft",
+            ])
+            let prs = try JSONDecoder().decode([PullRequest].self, from: data)
+            prGroups = Dictionary(grouping: prs, by: \.repo)
+                .map { PRGroup(repo: $0.key, prs: $0.value.sorted { $0.updated > $1.updated }) }
+                // Repo with the most recently touched PR first, matching how the
+                // session shelves order by recency.
+                .sorted { ($0.prs.first?.updated ?? .distantPast) > ($1.prs.first?.updated ?? .distantPast) }
+            prGroupIndex = min(prGroupIndex, max(prGroups.count - 1, 0))
+            prItemIndex = 0
+            prError = prs.isEmpty ? "No open PRs" : nil
+            Diag.log("github: \(prs.count) open PRs across \(prGroups.count) repos"
+                     + (prGroups.isEmpty ? "" : " — " + prGroups.map { "\($0.repo)×\($0.prs.count)" }.joined(separator: " ")))
+        } catch {
+            prError = error.localizedDescription
+            Diag.log("github: load failed — \(error.localizedDescription)")
+        }
+    }
+
+    /// Resolves a tool's absolute path via the login shell, once.
     ///
     /// Apps launched by LaunchServices inherit a minimal PATH that excludes
-    /// homebrew, Volta, nvm and asdf — so `/usr/bin/env node` fails even though
-    /// it works in a terminal. Asking the login shell where node lives handles
+    /// homebrew, Volta, nvm and asdf — so `/usr/bin/env node` fails even though it
+    /// works in a terminal. Asking the login shell where the tool lives handles
     /// every version manager without hardcoding a path.
-    static let nodePath: String? = {
+    private static func loginShellPath(of tool: String) -> String? {
         let p = Process()
         p.executableURL = URL(fileURLWithPath: "/bin/zsh")
-        p.arguments = ["-lc", "command -v node"]
+        p.arguments = ["-lc", "command -v \(tool)"]
         let out = Pipe()
         p.standardOutput = out
         p.standardError = Pipe()
@@ -588,7 +713,39 @@ final class AppModel {
             .last { !$0.isEmpty }
         guard let line, FileManager.default.isExecutableFile(atPath: line) else { return nil }
         return line
-    }()
+    }
+
+    static let nodePath: String? = loginShellPath(of: "node")
+    static let ghPath: String? = loginShellPath(of: "gh")
+
+    /// Runs gh directly by absolute path (no shell) and returns its stdout.
+    private static func runGH(_ args: [String]) async throws -> Data {
+        guard let gh = ghPath else {
+            throw NSError(domain: "gh", code: 2, userInfo: [
+                NSLocalizedDescriptionKey:
+                    "GitHub CLI not found. Install it (brew install gh) and run gh auth login.",
+            ])
+        }
+        return try await withCheckedThrowingContinuation { cont in
+            let p = Process()
+            p.executableURL = URL(fileURLWithPath: gh)
+            p.arguments = args
+            let out = Pipe(), err = Pipe()
+            p.standardOutput = out; p.standardError = err
+            p.terminationHandler = { proc in
+                let d = out.fileHandleForReading.readDataToEndOfFile()
+                if proc.terminationStatus == 0 {
+                    cont.resume(returning: d)
+                } else {
+                    let e = String(decoding: err.fileHandleForReading.readDataToEndOfFile(),
+                                   as: UTF8.self)
+                    cont.resume(throwing: NSError(domain: "gh", code: 1,
+                        userInfo: [NSLocalizedDescriptionKey: e.isEmpty ? "gh failed" : e]))
+                }
+            }
+            do { try p.run() } catch { cont.resume(throwing: error) }
+        }
+    }
 
     private static func run(script: URL, stdin: Data? = nil) async throws -> Data {
         guard let node = nodePath else {
