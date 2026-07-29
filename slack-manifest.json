@@ -1,0 +1,34 @@
+{
+  "display_information": {
+    "name": "Modern Codeware",
+    "description": "Couch console for supervising agents"
+  },
+  "settings": {
+    "socket_mode_enabled": true,
+    "event_subscriptions": {
+      "user_events": [
+        "message.im",
+        "message.mpim"
+      ]
+    },
+    "org_deploy_enabled": false,
+    "token_rotation_enabled": false
+  },
+  "oauth_config": {
+    "scopes": {
+      "user": [
+        "im:read",
+        "im:history",
+        "mpim:read",
+        "mpim:history",
+        "users:read"
+      ]
+    }
+  },
+  "features": {
+    "bot_user": {
+      "display_name": "Modern Codeware",
+      "always_online": false
+    }
+  }
+}
