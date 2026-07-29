@@ -87,6 +87,17 @@ struct VoiceOverlay: View {
                         glyph
                         content
                     }
+                    // While LT is held the D-pad tiles the app in front. Said here, on the
+                    // card that only appears during the hold, because out in free mode
+                    // there is no menu bar to discover it from.
+                    if mode == .command {
+                        HStack(spacing: 16) {
+                            tileHint("arrow.left.to.line", "half")
+                            tileHint("arrow.right.to.line", "half")
+                            tileHint("arrow.up.to.line", "fill")
+                            Text("d-pad").optical(12).foregroundStyle(.tertiary)
+                        }
+                    }
                     if showsActions {
                         HStack(spacing: 14) {
                             Spacer()
@@ -120,6 +131,13 @@ struct VoiceOverlay: View {
     /// Symbol and text styled separately. Applying palette `foregroundStyle` to a
     /// whole `Label` also paints its text with the first colour — which is how the
     /// captions came out black on dark glass.
+    private func tileHint(_ symbol: String, _ label: String) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: symbol).optical(12, .semibold).foregroundStyle(.secondary)
+            Text(label).optical(12).foregroundStyle(.tertiary)
+        }
+    }
+
     private func action(_ symbol: String, _ tint: Color, _ title: String) -> some View {
         HStack(spacing: 7) {
             Image(systemName: symbol)

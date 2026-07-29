@@ -308,11 +308,17 @@ final class AppModel {
         resetReadingScroll()
     }
 
+    /// Set when an LT hold was spent on a window-tiling chord rather than speech, so the
+    /// transcript that arrives on release is discarded instead of fired at the agent as an
+    /// empty command. Reset at the start of each hold.
+    private var macroDuringHold = false
+
     func trigger(_ kind: PadTrigger, pressure: Float, engaged: Bool) {
         triggerPressure = pressure
         switch (kind, engaged) {
         case (.talk, true):
             if voiceMode != .command {
+                macroDuringHold = false
                 voiceMode = .command
                 voice?.beginDictation(isCommand: true)
             }
@@ -490,6 +496,21 @@ final class AppModel {
             }
         }
         guard free.active else { return false }
+        // LT held turns the D-pad into window tiling for the app in front: ← left half,
+        // → right half, ↑ fill. A chord, so the ring's own ←→↑↓ still work when LT is not
+        // held. The hold is marked used so its transcript is discarded rather than sent to
+        // the agent as an empty command on release.
+        if voiceMode == .command {
+            switch intent {
+            case .left:  free.tileFocusedWindow(.left);  macroDuringHold = true; return true
+            case .right: free.tileFocusedWindow(.right); macroDuringHold = true; return true
+            case .up:    free.tileFocusedWindow(.full);  macroDuringHold = true; return true
+            // Down is reserved — consumed so it does not move the ring mid-chord, but it
+            // tiles nothing until there is a fourth position worth binding.
+            case .down:  macroDuringHold = true; return true
+            default: break
+            }
+        }
         switch intent {
         case .menu:  exitFreeMode()
         case .left:  free.move(.left)
@@ -585,6 +606,19 @@ final class AppModel {
         // most, since the text lands in someone else's document, and it also meant
         // the transcript cleared itself before you could read it back.
         guard wasCommand else { return }
+        // A hold spent tiling windows produces no command — drop whatever audio it caught
+        // rather than firing an empty prompt at the agent.
+        if macroDuringHold {
+            macroDuringHold = false
+            voice?.liveText = ""
+            return
+        }
+        // Nothing said (or only noise): also not a command. Guards the agent against an
+        // empty prompt regardless of how the hold ended.
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
+            voice?.liveText = ""
+            return
+        }
         routing = true
         Task {
             let action = await router.classify(text)

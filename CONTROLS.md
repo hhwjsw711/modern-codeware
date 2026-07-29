@@ -94,6 +94,8 @@ Global bindings live; face buttons and radials do not.
 | Ⓨ | paste the clipboard into the other app (free mode) |
 | LB / RB | in free mode: open the app switcher and move the highlight |
 | View ⧉ | hop out to the last app, or back to ours |
+| LT + d-pad ←/→ | tile the app in front to the left / right half |
+| LT + d-pad ↑ | fill the screen (not native fullscreen) |
 | Right stick | drive the pointer directly, bypassing AX targeting |
 
 Not yet: Ⓧ, the radial, R3 magnify, the panic chord.

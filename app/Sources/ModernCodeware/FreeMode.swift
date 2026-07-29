@@ -672,6 +672,93 @@ final class FreeMode {
         }
     }
 
+    // MARK: Window tiling
+
+    /// Where LT + a D-pad direction snaps the focused window.
+    enum Tile { case left, right, full }
+
+    /// Move and resize the frontmost app's focused window through the Accessibility API —
+    /// left half, right half, or fill. `full` sets the window to the screen's *visible*
+    /// frame (below the menu bar, inside the Dock), deliberately NOT macOS's native
+    /// zoom/fullscreen: the couch wants a big window it can still tile out of, not a
+    /// separate Space it has to escape.
+    func tileFocusedWindow(_ tile: Tile) {
+        guard checkTrust(prompt: false),
+              let app = NSWorkspace.shared.frontmostApplication,
+              app.bundleIdentifier != Bundle.main.bundleIdentifier else { return }
+        let axApp = AXUIElementCreateApplication(app.processIdentifier)
+
+        // Focused window first, main window as the fallback for apps that report no
+        // focus (a just-activated single-window app).
+        var ref: CFTypeRef?
+        if AXUIElementCopyAttributeValue(axApp, kAXFocusedWindowAttribute as CFString, &ref) != .success {
+            AXUIElementCopyAttributeValue(axApp, kAXMainWindowAttribute as CFString, &ref)
+        }
+        guard let raw = ref, CFGetTypeID(raw) == AXUIElementGetTypeID() else {
+            Diag.log("freemode: no window to tile for \(app.localizedName ?? "?")")
+            return
+        }
+        let window = raw as! AXUIElement
+
+        let screen = screenForWindow(window) ?? NSScreen.main ?? NSScreen.screens.first
+        guard let screen else { return }
+        let vf = axRect(of: screen, visible: true)
+        let target: CGRect
+        switch tile {
+        case .left:  target = CGRect(x: vf.minX, y: vf.minY, width: vf.width / 2, height: vf.height)
+        case .right: target = CGRect(x: vf.midX, y: vf.minY, width: vf.width / 2, height: vf.height)
+        case .full:  target = vf
+        }
+        Diag.log("freemode: tile \(tile) \(app.localizedName ?? "?")")
+
+        // Position, then size, then position again. Setting size can make an app recentre
+        // or clamp against its old position, so the second position set lands it where it
+        // was asked to go regardless of that reflow.
+        setPoint(window, kAXPositionAttribute, target.origin)
+        setSize(window, target.size)
+        setPoint(window, kAXPositionAttribute, target.origin)
+    }
+
+    private func setPoint(_ el: AXUIElement, _ attr: String, _ p: CGPoint) {
+        var p = p
+        guard let v = AXValueCreate(.cgPoint, &p) else { return }
+        AXUIElementSetAttributeValue(el, attr as CFString, v)
+    }
+    private func setSize(_ el: AXUIElement, _ s: CGSize) {
+        var s = s
+        guard let v = AXValueCreate(.cgSize, &s) else { return }
+        AXUIElementSetAttributeValue(el, kAXSizeAttribute as CFString, v)
+    }
+
+    /// Current window rect in AX (top-left) coordinates, or nil if it will not report.
+    private func axFrame(of window: AXUIElement) -> CGRect? {
+        var posRef: CFTypeRef?, sizeRef: CFTypeRef?
+        guard AXUIElementCopyAttributeValue(window, kAXPositionAttribute as CFString, &posRef) == .success,
+              AXUIElementCopyAttributeValue(window, kAXSizeAttribute as CFString, &sizeRef) == .success,
+              let posRef, let sizeRef else { return nil }
+        var p = CGPoint.zero, s = CGSize.zero
+        AXValueGetValue(posRef as! AXValue, .cgPoint, &p)
+        AXValueGetValue(sizeRef as! AXValue, .cgSize, &s)
+        return CGRect(origin: p, size: s)
+    }
+
+    /// The screen the window mostly sits on, chosen by its centre. Falls back to nil so
+    /// the caller can decide the default rather than this guessing one.
+    private func screenForWindow(_ window: AXUIElement) -> NSScreen? {
+        guard let frame = axFrame(of: window) else { return nil }
+        let centre = CGPoint(x: frame.midX, y: frame.midY)
+        return NSScreen.screens.first { axRect(of: $0, visible: false).contains(centre) }
+    }
+
+    /// A screen's frame in AX space: y measured down from the primary display's top edge.
+    /// `visible` excludes the menu bar and Dock, which is what a tiled window should fill.
+    private func axRect(of screen: NSScreen, visible: Bool) -> CGRect {
+        let f = visible ? screen.visibleFrame : screen.frame
+        let primaryMaxY = NSScreen.screens.first { $0.frame.origin == .zero }?.frame.maxY
+            ?? NSScreen.screens.map(\.frame.maxY).max() ?? 0
+        return CGRect(x: f.minX, y: primaryMaxY - f.maxY, width: f.width, height: f.height)
+    }
+
     /// LB/RB in free mode: hop between running apps the way ⌘-Tab does. Free mode
     /// re-engages on whichever app comes forward, because it follows the frontmost
     /// app rather than a specific launch — so cycling and auto-entry are the same
