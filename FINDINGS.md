@@ -283,6 +283,36 @@ Rejected alternatives, each for a specific reason:
 tree returned full contents on one read and nothing on the next two, which is far too
 flaky to conclude from — the log is deterministic.
 
+## Slack — user token, measured
+
+App `A0BLAK8F0EP`, created through `apps.manifest.create` because the web UI's
+"Create an App" button silently did nothing. The API path is better anyway: it reports
+*why* something is rejected, where the modal only greys out its Next button.
+
+**`user_events` alongside Socket Mode is valid** — `apps.manifest.validate` returned
+`ok: true, errors: []`. This was the one point the research could not confirm from docs,
+and it is what makes push for your own DMs possible rather than polling.
+
+**The manifest error was a self-contradiction, not a policy block.** `features.bot_user`
+declared a bot user while granting zero bot scopes. A bot would have been useless here
+regardless: the bot-scoped `message.im` only fires for DMs with the bot itself.
+
+Verified with the user token (`xoxp-`):
+
+| Call | Result |
+|---|---|
+| `auth.test` | ok — `user: noah`, `team: fal` |
+| `users.conversations?types=im` | ok — `D…` ids |
+| `conversations.history` | ok — read a 755-char message |
+| `users.info` | ok — resolved a real name |
+
+**`types` is only trustworthy for a single `im`.** Measured: `types=im,mpim` returns
+`C…` channel ids rather than the union, and so does the URL-encoded `types=im%2Cmpim`.
+Even `types=mpim` alone came back with `C…` prefixes. Only `types=im` returns actual DM
+conversations. So query one type at a time and treat group DMs as unverified — a filter
+that silently returns the wrong *kind* of object is worse than one that errors, because
+the call still says `ok: true`.
+
 ## Claude Agent SDK — `probes/sdk-probe`
 
 `@anthropic-ai/claude-agent-sdk`, Node 22, no `ANTHROPIC_API_KEY`, no
