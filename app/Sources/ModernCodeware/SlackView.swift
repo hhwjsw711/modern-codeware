@@ -24,57 +24,156 @@ struct SlackPage: View {
             if model.slack.threadChannel != nil {
                 ThreadView(model: model)
             } else {
-                DMList(model: model)
+                HStack(alignment: .top, spacing: 18) {
+                    MentionColumn(model: model)
+                    DMColumn(model: model)
+                }
+                .padding(.horizontal, safeMargin)
             }
         }
     }
 }
 
-private struct DMList: View {
-    let model: AppModel
+/// The list mechanics both columns share: focus-centred offset, clamped at both ends, and
+/// a fade only where content is genuinely cut off.
+private struct FocusColumn<Row: View>: View {
+    let count: Int
+    let index: Int
+    let rowHeight: CGFloat
+    @ViewBuilder let rows: Row
 
     var body: some View {
-        // The whole list slides so the focused row stays put, the same trick the shelves
-        // use: a controller cannot drive a scroll view, so the content moves instead.
         GeometryReader { geo in
-            let rowHeight: CGFloat = 92
-            let total = CGFloat(model.slack.dms.count) * rowHeight
-            // Centre the focused row, then clamp both ends. Without the clamp the first
-            // row was centred with nothing above it — a screen-height hole — and the last
-            // row left the same gap below.
-            let centred = geo.size.height / 2 - rowHeight / 2
-                - CGFloat(model.slackIndex) * rowHeight
+            let total = CGFloat(count) * rowHeight
+            let centred = geo.size.height / 2 - rowHeight / 2 - CGFloat(index) * rowHeight
             let offset = min(0, max(centred, min(0, geo.size.height - total)))
-            // Fade only where content is actually cut off. Unconditionally fading meant
-            // the first row was ghosted while sitting at the top with nothing above it —
-            // which reads as a rendering fault rather than as depth.
             let cutAbove = offset < -1
             let cutBelow = total + offset > geo.size.height + 1
-            VStack(spacing: 10) {
-                ForEach(Array(model.slack.dms.enumerated()), id: \.element.id) { index, dm in
-                    DMRow(dm: dm, focused: index == model.slackIndex)
+            VStack(spacing: 10) { rows }
+                .frame(maxWidth: .infinity, alignment: .top)
+                .padding(.top, 28)
+                .offset(y: offset)
+                .animation(.focusMove, value: index)
+                .mask(
+                    LinearGradient(stops: [
+                        .init(color: cutAbove ? .clear : .black, location: 0),
+                        .init(color: .black, location: cutAbove ? 0.07 : 0),
+                        .init(color: .black, location: cutBelow ? 0.90 : 1),
+                        .init(color: cutBelow ? .clear : .black, location: 1),
+                    ], startPoint: .top, endPoint: .bottom)
+                )
+        }
+        .frame(maxHeight: .infinity)
+    }
+}
+
+private struct ColumnHeader: View {
+    let title: String
+    let count: Int
+    let active: Bool
+
+    var body: some View {
+        HStack(spacing: 9) {
+            Text(title.uppercased()).optical(13, .bold).tracking(0.9)
+            Text("\(count)").optical(13).foregroundStyle(.tertiary)
+            Spacer()
+            // Which column the pad is on, said once at the top rather than inferred from
+            // where the ring happens to be.
+            if active {
+                Image(systemName: "dpad.up.filled").optical(13).foregroundStyle(.tint)
+            }
+        }
+        .foregroundStyle(active ? AnyShapeStyle(.primary) : AnyShapeStyle(.tertiary))
+        .padding(.bottom, 4)
+    }
+}
+
+private struct MentionColumn: View {
+    let model: AppModel
+    private var active: Bool { model.slackColumn == .mentions }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ColumnHeader(title: "Mentions", count: model.slack.mentions.count, active: active)
+            if model.slack.mentions.isEmpty {
+                Text("Nothing mentioning you").optical(16)
+                    .foregroundStyle(.tertiary).frame(maxHeight: .infinity)
+            } else {
+                FocusColumn(count: model.slack.mentions.count, index: model.mentionIndex,
+                            rowHeight: 100) {
+                    ForEach(Array(model.slack.mentions.enumerated()), id: \.element.id) { i, m in
+                        MentionRow(mention: m, model: model,
+                                   focused: active && i == model.mentionIndex)
+                    }
                 }
             }
-            // Inside the content, so at rest the first row sits below the floating top bar
-            // rather than behind it, and scrolling still carries rows up past it.
-            .padding(.top, 12)
-            .frame(maxWidth: .infinity, alignment: .top)
-            .offset(y: offset)
-            .animation(.focusMove, value: model.slackIndex)
-            // Rows dissolve under the top bar and footer instead of being sliced by them.
-            // Applied inside the GeometryReader so the gradient is measured against the
-            // list's own box rather than the padded outer frame.
-            .mask(
-                LinearGradient(stops: [
-                    .init(color: cutAbove ? .clear : .black, location: 0),
-                    .init(color: .black, location: cutAbove ? 0.07 : 0),
-                    .init(color: .black, location: cutBelow ? 0.90 : 1),
-                    .init(color: cutBelow ? .clear : .black, location: 1),
-                ], startPoint: .top, endPoint: .bottom)
-            )
         }
-        .padding(.horizontal, safeMargin)
-        .frame(maxHeight: .infinity)
+        .opacity(active ? 1 : 0.62)
+        .animation(.focusScale, value: active)
+    }
+}
+
+private struct MentionRow: View {
+    let mention: Mention
+    let model: AppModel
+    let focused: Bool
+
+    var body: some View {
+        HStack(alignment: .top, spacing: 14) {
+            AsyncImage(url: model.slack.avatar(for: mention.userID)) { phase in
+                if case .success(let image) = phase {
+                    image.resizable().aspectRatio(contentMode: .fill)
+                } else {
+                    Rectangle().fill(.white.opacity(0.08))
+                }
+            }
+            .frame(width: 36, height: 36)
+            .clipShape(RoundedRectangle(cornerRadius: 9))
+
+            VStack(alignment: .leading, spacing: 4) {
+                HStack(spacing: 8) {
+                    // Channel before author: where it happened is what decides whether it
+                    // matters, and it is the thing a DM row cannot tell you.
+                    Text("#\(mention.channelName)").optical(16, .semibold)
+                    Text(mention.userName.isEmpty
+                         ? model.slack.name(for: mention.userID) : mention.userName)
+                        .optical(14).foregroundStyle(.secondary)
+                    Spacer(minLength: 8)
+                    Text(mention.relative).optical(13).foregroundStyle(.tertiary)
+                }
+                Text(mention.text).optical(15).foregroundStyle(.secondary).lineLimit(2)
+            }
+        }
+        .padding(.horizontal, 18).padding(.vertical, 14)
+        .frame(height: 90)
+        .background(RoundedRectangle(cornerRadius: 16).fill(.white.opacity(0.05)))
+        .overlay {
+            RoundedRectangle(cornerRadius: 16)
+                .stroke(focused ? Color.accentColor : .clear, lineWidth: 3)
+        }
+        .shadow(color: .black.opacity(focused ? 0.55 : 0), radius: focused ? 16 : 0, y: 12)
+        .scaleEffect(focused ? 1.03 : 1.0)
+        .opacity(focused ? 1 : 0.55)
+        .animation(.focusScale, value: focused)
+    }
+}
+
+private struct DMColumn: View {
+    let model: AppModel
+    private var active: Bool { model.slackColumn == .dms }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            ColumnHeader(title: "Direct messages", count: model.slack.dms.count, active: active)
+            FocusColumn(count: model.slack.dms.count, index: model.slackIndex,
+                        rowHeight: 92) {
+                ForEach(Array(model.slack.dms.enumerated()), id: \.element.id) { index, dm in
+                    DMRow(dm: dm, focused: active && index == model.slackIndex)
+                }
+            }
+        }
+        .opacity(active ? 1 : 0.62)
+        .animation(.focusScale, value: active)
     }
 }
 
@@ -130,7 +229,13 @@ private struct DMRow: View {
             RoundedRectangle(cornerRadius: 16)
                 .stroke(focused ? Color.accentColor : .clear, lineWidth: 3)
         }
-        .shadow(color: .black.opacity(focused ? 0.4 : 0), radius: 14, y: 6)
+        // Same falloff as a session card: the focused row grows and keeps full weight
+        // while the rest recede. 1.03 rather than the card's 1.07 — a full-width row
+        // travelling that far reads as lurching.
+        .shadow(color: .black.opacity(focused ? 0.55 : 0), radius: focused ? 16 : 0, y: 12)
+        .scaleEffect(focused ? 1.03 : 1.0)
+        .opacity(focused ? 1 : 0.55)
+        .animation(.focusScale, value: focused)
     }
 }
 

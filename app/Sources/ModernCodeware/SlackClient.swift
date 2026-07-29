@@ -35,6 +35,9 @@ struct Mention: Identifiable, Hashable {
     let userName: String
     let text: String
     let ts: Double
+    /// Slack's original `ts` string. Kept verbatim because the deep link needs it exactly
+    /// as given — reformatting a Double loses the microseconds that identify the message.
+    let tsRaw: String
 
     var relative: String {
         let f = RelativeDateTimeFormatter()
@@ -160,7 +163,7 @@ final class SlackClient {
                 userID: m["user"] as? String ?? "",
                 userName: m["username"] as? String ?? "",
                 text: (m["text"] as? String ?? "").replacingOccurrences(of: "\n", with: " "),
-                ts: Double(ts) ?? 0))
+                ts: Double(ts) ?? 0, tsRaw: ts))
         }
         mentions = out.sorted { $0.ts > $1.ts }
     }

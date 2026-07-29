@@ -127,6 +127,8 @@ enum Section: String, CaseIterable, Identifiable {
 /// Which push-to-talk surface is live. Command and dictate are deliberately
 /// different surfaces in different places — pressing the wrong trigger is the
 /// main failure mode, and position distinguishes them more reliably than colour.
+enum SlackColumn { case mentions, dms }
+
 enum VoiceMode: Equatable {
     case idle
     case command            // LT — acts on the app
@@ -190,6 +192,11 @@ final class AppModel {
     /// Which DM the ring is on. Its own index for the same reason GitHub has one:
     /// switching sections should not scramble where you were in the other.
     var slackIndex = 0
+    var mentionIndex = 0
+    /// Mentions and DMs are two columns, side by side rather than behind a toggle: the
+    /// point of an inbox is seeing at a glance whether anything wants you, and a hidden
+    /// list cannot do that.
+    var slackColumn: SlackColumn = .dms
 
     /// Apps a section hands off to. Slack and Browser have no page of our own, so
     /// the honest behaviour is to drive the real app rather than show an empty tab.
@@ -240,7 +247,13 @@ final class AppModel {
         // right close the thread rather than doing nothing, which is what a controller
         // user tries next when a card opens something.
         if section == .slack {
-            if slack.threadChannel != nil, delta < 0 { slack.closeThread() }
+            // Left closes an open thread; otherwise horizontal switches column, which is
+            // the same axis the shelves use for "move sideways between peers".
+            if slack.threadChannel != nil {
+                if delta < 0 { slack.closeThread() }
+                return
+            }
+            slackColumn = delta < 0 ? .mentions : .dms
             return
         }
         if section == .github {
@@ -257,10 +270,16 @@ final class AppModel {
     /// focus pointing past its end.
     func moveGroup(_ delta: Int) {
         if section == .slack {
-            guard !slack.dms.isEmpty else { return }
             // Inside a thread the vertical axis belongs to reading it, not to leaving it.
             guard slack.threadChannel == nil else { return }
-            slackIndex = min(max(slackIndex + delta, 0), slack.dms.count - 1)
+            switch slackColumn {
+            case .dms:
+                guard !slack.dms.isEmpty else { return }
+                slackIndex = min(max(slackIndex + delta, 0), slack.dms.count - 1)
+            case .mentions:
+                guard !slack.mentions.isEmpty else { return }
+                mentionIndex = min(max(mentionIndex + delta, 0), slack.mentions.count - 1)
+            }
             resetReadingScroll()
             return
         }
@@ -703,7 +722,7 @@ final class AppModel {
     func openSelection() {
         switch section {
         case .github: openCurrentPR()
-        case .slack:  openCurrentDM()
+        case .slack:  slackColumn == .dms ? openCurrentDM() : openCurrentMention()
         default:      openCurrentSession()
         }
     }
@@ -727,6 +746,23 @@ final class AppModel {
     func reportReadingExtent(_ extent: CGFloat) {
         readingExtent = extent
         if pinnedToBottom { readingScroll = extent }
+    }
+
+    var currentMention: Mention? {
+        slack.mentions.indices.contains(mentionIndex) ? slack.mentions[mentionIndex] : nil
+    }
+
+    /// Ⓐ on a mention. Handed to Slack rather than opened here: a mention lives in a
+    /// channel, and there is no channel reader — building one to display a single message
+    /// would be a page for a thing you are about to leave anyway.
+    func openCurrentMention() {
+        guard let mention = currentMention, !slack.teamID.isEmpty else { return }
+        // `message=<ts>` jumps to the message itself rather than the channel's bottom.
+        let link = "slack://channel?team=\(slack.teamID)&id=\(mention.channelID)"
+            + "&message=\(mention.tsRaw)"
+        guard let url = URL(string: link) else { return }
+        Diag.log("slack: opening mention in #\(mention.channelName)")
+        NSWorkspace.shared.open(url)
     }
 
     /// Ⓨ on a DM. Our reader cannot reply — `chat:write` was deliberately not requested —
