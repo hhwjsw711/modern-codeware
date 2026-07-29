@@ -45,10 +45,12 @@ final class VoiceInput {
     private var pump: Timer?
     private var capture: AVAudioFile?
 
-    var asrState: FalASR.State = .idle
+    var asrState: WhisperTranscriber.State = .idle
+    /// On-device now, so there is nothing to authenticate — kept only so callers that used to
+    /// gate on a fal key still compile; always true.
     var hasKey = true
 
-    private let asr = FalASR()
+    private let asr = WhisperTranscriber()
     private let queue = SampleQueue()
     /// Upload at 16kHz mono — a 14.7s clip goes from 1.4MB to 474KB, and the
     /// model resamples to this anyway.
@@ -80,10 +82,9 @@ final class VoiceInput {
     }
 
     func prepare() async {
-        hasKey = await asr.hasKey
-        if !hasKey {
-            engineNote = "no fal key — see ~/.config/modern-codeware/fal-key"
-        }
+        // Warm the model at startup so the first hold is not blocked on a cold load; the
+        // one-time download (base.en, ~145 MB) also happens here rather than mid-utterance.
+        await asr.prepare()
     }
 
     // MARK: Dictation
@@ -113,11 +114,9 @@ final class VoiceInput {
         }
         asrState = .transcribing
         Task {
-            guard let wav = Self.writeWAV(samples, rate: uploadRate) else {
-                self.asrState = .failed("could not write audio")
-                return
-            }
-            switch await asr.transcribe(wav: wav) {
+            // Samples straight to WhisperKit — no WAV, no upload. They are already the 16kHz
+            // mono float it wants.
+            switch await asr.transcribe(samples) {
             case .text(let text):
                 self.liveText = text
                 self.asrState = .idle
@@ -126,31 +125,7 @@ final class VoiceInput {
                 self.asrState = .failed(why)
                 self.engineNote = why
             }
-            try? FileManager.default.removeItem(at: wav)
         }
-    }
-
-    /// 16kHz mono 16-bit — smallest thing the endpoint accepts without quality loss.
-    nonisolated private static func writeWAV(_ samples: [Float], rate: Double) -> URL? {
-        let url = FileManager.default.temporaryDirectory
-            .appending(path: "utterance-\(UUID().uuidString).wav")
-        let settings: [String: Any] = [
-            AVFormatIDKey: kAudioFormatLinearPCM,
-            AVSampleRateKey: rate,
-            AVNumberOfChannelsKey: 1,
-            AVLinearPCMBitDepthKey: 16,
-            AVLinearPCMIsFloatKey: false,
-        ]
-        guard let file = try? AVAudioFile(forWriting: url, settings: settings),
-              let buffer = AVAudioPCMBuffer(pcmFormat: file.processingFormat,
-                                            frameCapacity: AVAudioFrameCount(samples.count))
-        else { return nil }
-        buffer.frameLength = AVAudioFrameCount(samples.count)
-        samples.withUnsafeBufferPointer { src in
-            buffer.floatChannelData?[0].update(from: src.baseAddress!, count: samples.count)
-        }
-        guard (try? file.write(from: buffer)) != nil else { return nil }
-        return url
     }
 
     // MARK: Metering + capture

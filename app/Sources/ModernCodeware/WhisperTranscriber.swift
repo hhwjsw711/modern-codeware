@@ -1,0 +1,77 @@
+import Foundation
+import WhisperKit
+
+/// On-device speech-to-text via WhisperKit (CoreML on the Apple Neural Engine).
+///
+/// Replaces the fal hosted ASR. It takes the 16kHz mono float samples VoiceInput already
+/// captures and hands them straight to WhisperKit — no WAV, no upload, no API key, and no
+/// network after the one-time model download. Measured against fal on this machine: markedly
+/// better transcripts at ~0.2–0.8s, which is why the hosted path is gone.
+///
+/// The surface deliberately mirrors the old FalASR — `State`, `Outcome`, `prepare()` — so
+/// swapping the engine touched only this file and a few lines of VoiceInput.
+///
+/// A class, not an actor: WhisperKit's `transcribe` is nonisolated, and under Swift 6 strict
+/// concurrency an actor cannot hand its isolated pipeline to it without a data-race error
+/// (parrot sidesteps this only by building at the 5.9 language mode). `@unchecked Sendable`
+/// is honest here because VoiceInput is the sole caller and drives it serially — one hold,
+/// one transcription, never concurrent.
+final class WhisperTranscriber: @unchecked Sendable {
+    enum State: Equatable, Sendable {
+        case idle, transcribing
+        case failed(String)
+    }
+
+    enum Outcome: Sendable {
+        case text(String)
+        case failed(String)
+    }
+
+    /// WhisperKit's identifier for Whisper Base (English) — the model parrot proved out.
+    /// Small (145 MB), English-only, and the fastest of the set.
+    private let modelID = "openai_whisper-base.en"
+    private var pipeline: WhisperKit?
+
+    /// Load (downloading first if needed) once at startup, so the first hold is not blocked
+    /// on a cold model load. Safe to call more than once — a loaded pipeline is kept.
+    func prepare() async {
+        do { try await load() }
+        catch { Diag.log("whisper: prepare failed — \(error.localizedDescription)") }
+    }
+
+    private func load() async throws {
+        if pipeline != nil { return }
+        Diag.log("whisper: loading \(modelID)…")
+        let config = WhisperKitConfig(model: modelID, verbose: false, prewarm: true, load: true)
+        pipeline = try await WhisperKit(config)
+        Diag.log("whisper: \(modelID) ready")
+    }
+
+    /// Transcribe 16kHz mono samples. Loads the model on first use if `prepare()` has not
+    /// finished yet, so a very early hold still works — just a little slower that once.
+    func transcribe(_ samples: [Float]) async -> Outcome {
+        do {
+            if pipeline == nil { try await load() }
+            guard let pipeline else { return .failed("model not loaded") }
+            let results = try await pipeline.transcribe(audioArray: samples)
+            let raw = results.map(\.text).joined(separator: " ")
+            return .text(Self.sanitize(raw))
+        } catch {
+            Diag.log("whisper: transcribe failed — \(error.localizedDescription)")
+            return .failed(error.localizedDescription)
+        }
+    }
+
+    /// Strip Whisper's non-speech bracket tokens — [BLANK_AUDIO], (silence), <|nospeech|>,
+    /// *noise* — which it emits literally on silence, and collapse whitespace. Without this a
+    /// stray press would "transcribe" to "[BLANK_AUDIO]" and fire that at the router.
+    static func sanitize(_ text: String) -> String {
+        let patterns = [#"\[[^\]]*\]"#, #"\([^)]*\)"#, #"<\|[^|]*\|>"#, #"\*[^*]*\*"#]
+        var out = text
+        for p in patterns {
+            out = out.replacingOccurrences(of: p, with: " ", options: .regularExpression)
+        }
+        out = out.replacingOccurrences(of: #"\s+"#, with: " ", options: .regularExpression)
+        return out.trimmingCharacters(in: .whitespacesAndNewlines)
+    }
+}
