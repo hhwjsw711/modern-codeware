@@ -14,7 +14,7 @@ struct ModernCodewareApp: App {
                 // One digest rather than ten .onChange modifiers: the chain of them
                 // exceeded the type checker's budget for a single expression.
                 .onChange(of: ringKey) { _, _ in pushRing() }
-                .onAppear { model.voice = voice; wirePad(); goFullScreen(); voice.requestMicAccess()
+                .onAppear { model.voice = voice; wirePad(); voice.requestMicAccess()
                     // The overlay panel is always up: it is the one global surface for the
                     // ring, the voice overlays, and the agent run, so they float over whatever
                     // is in front rather than living in the app window. Transparent when there
@@ -49,17 +49,6 @@ struct ModernCodewareApp: App {
                     } }
         }
         .windowStyle(.hiddenTitleBar)
-    }
-
-    /// This is a 10-foot app; windowed is the dev case, not the real one.
-    /// Native fullscreen keeps ⌃⌘F working to get back out.
-    private func goFullScreen() {
-        DispatchQueue.main.asyncAfter(deadline: .now() + 0.25) {
-            guard let w = NSApp.windows.first(where: { $0.isVisible }),
-                  !w.styleMask.contains(.fullScreen) else { return }
-            w.collectionBehavior.insert(.fullScreenPrimary)
-            w.toggleFullScreen(nil)
-        }
     }
 
     /// Everything the overlay renders, flattened. The panel holds a pushed snapshot

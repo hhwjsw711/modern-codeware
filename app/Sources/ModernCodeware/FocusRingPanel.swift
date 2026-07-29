@@ -308,8 +308,13 @@ private struct FreeModeOverlay: View {
                              scroll: 0, onExtent: { _ in })
             }
         }
-        .frame(width: stage.width, alignment: .top)
-        .position(x: stage.midX, y: stage.minY + 70)
+        // Top-anchored, NOT centred. `.position` puts a view's CENTRE at the point, so a
+        // tall stack — which the agent card makes it — had its centre pinned near the top
+        // and its whole upper half ran off the screen. Pin the top instead and let it grow
+        // down, the same offset-into-a-stage-sized-box the switcher uses.
+        .padding(.top, 70)
+        .frame(width: stage.width, height: stage.height, alignment: .top)
+        .offset(x: stage.minX, y: stage.minY)
     }
 
     /// ⌘-Tab for the couch: a row of icons, one highlighted, committed with Ⓐ.
@@ -369,14 +374,16 @@ private struct FreeModeOverlay: View {
 
     // MARK: Coordinates
 
-    /// Panel-local rect of the display holding the ring, falling back to the main
-    /// display before there is a target.
+    /// Panel-local rect of the display holding the ring; with no target (the global voice
+    /// and agent overlays) it falls back to the PRIMARY display — the one at origin (0,0)
+    /// with the menu bar, where attention is — rather than `NSScreen.main`, which follows
+    /// keyboard focus and on a multi-display setup put the card on the wrong screen, clipped.
     private var activeScreen: CGRect {
         let point = target.map { CGPoint(x: $0.frame.midX, y: $0.frame.midY) }
         let screen = NSScreen.screens.first { candidate in
             guard let point else { return false }
             return axRect(of: candidate).contains(point)
-        } ?? NSScreen.main ?? NSScreen.screens[0]
+        } ?? NSScreen.screens.first { $0.frame.origin == .zero } ?? NSScreen.main ?? NSScreen.screens[0]
         return toPanel(axRect(of: screen))
     }
 
