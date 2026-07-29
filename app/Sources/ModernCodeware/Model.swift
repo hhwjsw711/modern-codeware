@@ -83,12 +83,12 @@ struct PRGroup: Identifiable, Hashable {
 }
 
 enum Section: String, CaseIterable, Identifiable {
-    case home, agents, slack, github, browser
+    case home, agents, slack, github, linear, browser
     var id: String { rawValue }
     var label: String {
         switch self {
         case .home: "Home"; case .agents: "Agents"; case .slack: "Slack"
-        case .github: "GitHub"; case .browser: "Browser"
+        case .github: "GitHub"; case .linear: "Linear"; case .browser: "Browser"
         }
     }
     /// SF Symbol shown until a real brand mark is dropped into `icons/`.
@@ -100,6 +100,7 @@ enum Section: String, CaseIterable, Identifiable {
         case .agents: "sparkles"
         case .slack: "bubble.left.and.bubble.right"
         case .github: "arrow.triangle.branch"
+        case .linear: "list.bullet.rectangle"
         case .browser: "globe"
         }
     }
@@ -115,6 +116,10 @@ enum Section: String, CaseIterable, Identifiable {
         // software already licensed on this machine. See icons/README.md.
         case .slack: "slack.png"
         case .github: "github.svg"
+        // The app icon as shipped, not an isolated mark like Slack's: Linear's is a
+        // monochrome glyph, so the saturation trick that lifted Slack's off its plate
+        // has nothing to separate on.
+        case .linear: "linear.png"
         case .browser: "chrome.svg"
         }
     }
@@ -185,6 +190,10 @@ final class AppModel {
     /// the honest behaviour is to drive the real app rather than show an empty tab.
     private static let handoff: [Section: String] = [
         .slack: "com.tinyspeck.slackmacgap",
+        // Handoff-only on purpose, as a placeholder for a view of our own. Free mode
+        // already makes a handoff usable rather than a dead end, so a section can earn
+        // its place in the bar before it has a page behind it.
+        .linear: "com.linear",
         .browser: "com.google.Chrome",
     ]
 
