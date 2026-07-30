@@ -83,11 +83,11 @@ struct PRGroup: Identifiable, Hashable {
 }
 
 enum Section: String, CaseIterable, Identifiable {
-    case agents, slack, github, linear, browser
+    case agents, chat, slack, github, linear, browser
     var id: String { rawValue }
     var label: String {
         switch self {
-        case .agents: "Agents"; case .slack: "Slack"
+        case .agents: "Agents"; case .chat: "Chat"; case .slack: "Slack"
         case .github: "GitHub"; case .linear: "Linear"; case .browser: "Browser"
         }
     }
@@ -97,6 +97,7 @@ enum Section: String, CaseIterable, Identifiable {
     var symbol: String {
         switch self {
         case .agents: "sparkles"
+        case .chat: "text.bubble"
         case .slack: "bubble.left.and.bubble.right"
         case .github: "arrow.triangle.branch"
         case .linear: "list.bullet.rectangle"
@@ -109,6 +110,7 @@ enum Section: String, CaseIterable, Identifiable {
     var brandAsset: String? {
         switch self {
         case .agents: "claude.svg"
+        case .chat: nil
         // Extracted from the locally installed Slack.app rather than a mirror —
         // Slack had their mark pulled from Simple Icons, so this comes from
         // software already licensed on this machine. See icons/README.md.
@@ -191,6 +193,7 @@ final class AppModel {
     let slack = SlackClient()
     let linear = LinearClient()
     let agentRun = AgentRun()
+    let chat = ChatClient()
     /// The agent's hands. Constructed eagerly but not *listening* until the first spoken task
     /// calls `start()` — see `dispatchAgent`. `@ObservationIgnored` because `lazy` and the
     /// `@Observable` macro cannot coexist, and nothing observes this anyway.
@@ -615,6 +618,18 @@ final class AppModel {
         }
     }
 
+    /// Phrases that start a fresh conversation.
+    ///
+    /// Checked before dispatch, so the utterance that asks for a new session is not itself sent
+    /// into the old one. Matched in code rather than by the model for the usual reason: getting
+    /// this wrong either strands the thread or silently continues one you meant to leave.
+    static func asksForNewSession(_ text: String) -> Bool {
+        let t = text.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        return ["new session", "start a new session", "start new session", "new chat",
+                "start a new chat", "fresh session", "fresh chat",
+                "clear the session", "reset the session"].contains { t.contains($0) }
+    }
+
     /// Phrases that mean "stage it, do not commit it". Substring matching on purpose: these
     /// arrive mid-sentence — "…and tell him hi but wait till I confirm".
     static func asksForConfirmation(_ text: String) -> Bool {
@@ -642,6 +657,15 @@ final class AppModel {
         // empty prompt regardless of how the hold ended.
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             voice?.liveText = ""
+            return
+        }
+        // Rolling the conversation over is handled before dispatch, so the sentence asking for
+        // a new session does not become the first turn of the old one.
+        if Self.asksForNewSession(text) {
+            agentRun.startNewSession()
+            voice?.liveText = ""
+            section = .chat
+            Task { await chat.load(sessionId: nil) }
             return
         }
         // One rule everywhere, decided in code rather than by the flaky on-device model:
@@ -784,6 +808,7 @@ final class AppModel {
         // Landing on GitHub re-pulls, so the list is current each time you open it
         // rather than frozen at launch.
         if target == .github { Task { await loadPRs() } }
+        if target == .chat { Task { await chat.load(sessionId: agentRun.lastSessionId) } }
         if target == .linear { Task { await linear.load() } }
     }
 
@@ -1046,7 +1071,10 @@ final class AppModel {
         }
     }
 
-    private static func run(script: URL, stdin: Data? = nil) async throws -> Data {
+    /// Internal rather than private: ChatClient spawns the transcript sidecar through the same
+    /// path, and duplicating the node discovery and pipe handling would be two things to keep in
+    /// step for no reason.
+    static func run(script: URL, stdin: Data? = nil) async throws -> Data {
         guard let node = nodePath else {
             throw NSError(domain: "sidecar", code: 2, userInfo: [
                 NSLocalizedDescriptionKey:

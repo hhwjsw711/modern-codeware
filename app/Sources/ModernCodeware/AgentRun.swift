@@ -29,8 +29,26 @@ final class AgentRun {
     /// The session the CLI reported for the last run, and the directory it ran in. Threaded
     /// into the next command so LT is one continuous conversation, not a fresh session each
     /// time — deliberately NOT cleared between runs, only when a new chat is started.
-    private(set) var lastSessionId: String?
-    private(set) var lastCwd: String?
+    /// Persisted, not just held in memory.
+    ///
+    /// "One session we always append to" cannot survive a relaunch otherwise — and the app is
+    /// relaunched constantly during development. Without this, quitting silently started a fresh
+    /// thread while the Chat section showed nothing, even though the conversation was sitting in
+    /// Claude Code's store the whole time.
+    private(set) var lastSessionId: String? {
+        didSet { UserDefaults.standard.set(lastSessionId, forKey: "agent.lastSessionId") }
+    }
+    private(set) var lastCwd: String? {
+        didSet { UserDefaults.standard.set(lastCwd, forKey: "agent.lastCwd") }
+    }
+
+    init() {
+        lastSessionId = UserDefaults.standard.string(forKey: "agent.lastSessionId")
+        lastCwd = UserDefaults.standard.string(forKey: "agent.lastCwd")
+        if let id = lastSessionId {
+            Diag.log("agent: resuming thread \(id.prefix(8)) from a previous launch")
+        }
+    }
 
     /// Whether this run's reply is worth reading, or just worth acknowledging.
     ///
@@ -191,6 +209,21 @@ final class AgentRun {
     }
 
     /// Clear a finished run off the screen. Only when nothing is in flight.
+    /// Forget the thread, so the next command opens a fresh conversation.
+    ///
+    /// Only the pointers are dropped — the old transcript stays in Claude Code's store and stays
+    /// readable, which is the point of the Chat section. `lastSessionId` had no reset path at all
+    /// before this, despite a comment claiming it was cleared "when a new chat is started"; there
+    /// was no such path to clear it.
+    func startNewSession() {
+        Diag.log("agent: new session (was \(lastSessionId?.prefix(8) ?? "none"))")
+        lastSessionId = nil
+        lastCwd = nil
+        events = []
+        finished = false
+        title = ""
+    }
+
     /// Clear the card. Deliberately does NOT require the run to be stopped: Ⓑ cancels first,
     /// and terminate is asynchronous, so requiring `!running` meant the very press that killed
     /// a run could not also clear its card.

@@ -419,7 +419,9 @@ private struct AgentsPage: View {
     var body: some View {
         // Explicit gap: the hero and the first shelf header were colliding.
         VStack(spacing: 22) {
-            if model.section == .github {
+            if model.section == .chat {
+                ChatPage(model: model)
+            } else if model.section == .github {
                 GitHubPage(model: model)
             } else if model.section == .slack {
                 SlackPage(model: model)
