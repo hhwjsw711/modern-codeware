@@ -110,10 +110,21 @@ You were asked to CONFIRM BEFORE SENDING. Stage everything, then STOP: do not pr
 and do not click Send. End your turn stating exactly what is staged and waiting.` : ""}
 ` : "";
 
+// Sonnet by default. Measured: a screen task spends five to seven seconds of model time per
+// step, and after trimming the payload and removing the wasted activate turns that per-turn
+// cost is what remains — so the tier is the last lever on latency.
+//
+// One session handles both the mechanics and the writing, and --model is per-invocation, so
+// this cannot be split: picking a faster tier for clicking also picks it for composing. That is
+// the trade being made deliberately. MCW_AGENT_MODEL overrides it, so a heavier tier is one
+// env var away without a rebuild.
+const model = process.env.MCW_AGENT_MODEL ?? "sonnet";
+
 const args = [
   "-p", input.prompt,
   "--output-format", "stream-json",
   "--verbose",
+  "--model", model,
   "--permission-mode", "bypassPermissions",
   "--settings", settings,
 ];
