@@ -70,7 +70,16 @@ struct ModernCodewareApp: App {
                         let names = spec.split(separator: ",").map {
                             $0.trimmingCharacters(in: .whitespaces)
                         }
-                        for (n, name) in names.enumerated() {
+                        // A running clock rather than n * 0.7, so `wait:` can stretch the gap
+                        // between two presses. A recording needs real duration to be worth
+                        // checking, and 700ms of movie proves almost nothing.
+                        var t = 4.0
+                        for name in names {
+                            defer { t += 0.7 }
+                            if name.hasPrefix("wait:") {
+                                t += Double(name.dropFirst(5)) ?? 1
+                                continue
+                            }
                             // `at:800x400` moves the pointer instead of firing an intent.
                             // Composing a region takes the cursor in two places, and the stick is
                             // the one input a script cannot supply. Separated by `x` rather than a
@@ -82,8 +91,7 @@ struct ModernCodewareApp: App {
                                 guard xy.count == 2 else {
                                     Diag.log("pad-test: bad point '\(name)'"); continue
                                 }
-                                DispatchQueue.main.asyncAfter(
-                                    deadline: .now() + 4.0 + Double(n) * 0.7) {
+                                DispatchQueue.main.asyncAfter(deadline: .now() + t) {
                                     model.free.placeCursor(CGPoint(x: xy[0], y: xy[1]))
                                     Diag.log("pad-test: cursor at \(xy[0]),\(xy[1])")
                                 }
@@ -92,7 +100,7 @@ struct ModernCodewareApp: App {
                             guard let intent = PadIntent(testName: name) else {
                                 Diag.log("pad-test: unknown intent '\(name)'"); continue
                             }
-                            DispatchQueue.main.asyncAfter(deadline: .now() + 4.0 + Double(n) * 0.7) {
+                            DispatchQueue.main.asyncAfter(deadline: .now() + t) {
                                 let before = String(describing: model.section)
                                 let claimed = model.padIntent(intent)
                                 if !claimed {
@@ -143,6 +151,7 @@ struct ModernCodewareApp: App {
             String(model.free.active),
             // The thumbnail appears and leaves on its own timer, not on a press.
             String(describing: model.free.shot?.id),
+            String(describing: model.free.recording?.started),
         ]
         let voiceKey: [String] = [
             String(describing: model.section),
@@ -186,6 +195,7 @@ struct ModernCodewareApp: App {
                     captureCorner: model.free.captureCorner,
                     cursorPoint: model.free.cursor,
                     shot: model.free.shot,
+                    recording: model.free.recording,
                     scrolling: model.free.scrolling,
                     cursorMode: model.free.cursorMode,
                     agentScroll: model.readingScroll,

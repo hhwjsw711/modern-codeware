@@ -41,6 +41,7 @@ final class FocusRingPanel {
                 agentRun: AgentRun?, switcher: [FreeMode.SwitcherEntry],
                 switcherIndex: Int, switcherShowsAll: Bool, switcherPerRow: Int,
                 captureCorner: CGPoint?, cursorPoint: CGPoint, shot: FreeMode.Shot?,
+                recording: FreeMode.Recording?,
                 scrolling: Bool, cursorMode: Bool,
                 agentScroll: CGFloat, onAgentExtent: ((CGFloat) -> Void)?) {
         let desktop = Self.desktop
@@ -61,6 +62,8 @@ final class FocusRingPanel {
         state.captureCorner = captureCorner
         state.cursorPoint = cursorPoint
         state.shot = shot
+        state.recordingRect = recording?.rect
+        state.recordingSince = recording?.started
         state.scrolling = scrolling
         state.cursorMode = cursorMode
         state.agentScroll = agentScroll
@@ -113,6 +116,10 @@ final class OverlayState {
     var cursorPoint: CGPoint = .zero
     /// The last capture, while it is still worth showing.
     var shot: FreeMode.Shot?
+    /// A recording in flight: the region, and when it started. Both are needed — the outline says
+    /// WHAT is being recorded, the clock says it still is.
+    var recordingRect: CGRect?
+    var recordingSince: Date?
     var scrolling = false
     var cursorMode = false
     /// Left-stick offset for the agent card, and a callback so the card can report how tall
@@ -166,6 +173,8 @@ private struct FreeModeOverlay: View {
     private var captureCorner: CGPoint? { state.captureCorner }
     private var cursorPoint: CGPoint { state.cursorPoint }
     private var shot: FreeMode.Shot? { state.shot }
+    private var recordingRect: CGRect? { state.recordingRect }
+    private var recordingSince: Date? { state.recordingSince }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -187,12 +196,14 @@ private struct FreeModeOverlay: View {
                     .offset(x: activeScreen.minX, y: activeScreen.minY)
             }
             captureBand
+            recordBand
             shotPreview
             agentOverlay
         }
         .ignoresSafeArea()
         .animation(.cardArrival, value: switcher.count)
         .animation(.cardArrival, value: shot?.id)
+        .animation(.cardArrival, value: recordingSince)
         // Same arrival/exit as the app switcher: the thinking chip and the answer card scale
         // and fade in and out on these transitions rather than snapping.
         .animation(.cardArrival, value: agentRun?.running)
@@ -227,6 +238,37 @@ private struct FreeModeOverlay: View {
                 .foregroundStyle(.white)
                 .fixedSize()
                 .position(x: r.midX, y: max(r.minY - 16, 12))
+        }
+    }
+
+    /// The region being recorded, for as long as it is.
+    ///
+    /// Kept on screen for the same reason the compose band exists: once the band is gone the
+    /// rectangle is invisible, and a recording of an area whose edges you cannot see is a
+    /// recording you have to guess at. Red and labelled because "this is still running" is the
+    /// part that costs something if it is missed.
+    @ViewBuilder private var recordBand: some View {
+        if let rect = recordingRect, let since = recordingSince {
+            let r = toPanel(rect)
+            Rectangle()
+                .stroke(.red.opacity(0.9), style: StrokeStyle(lineWidth: 2, dash: [8, 5]))
+                .frame(width: max(r.width, 1), height: max(r.height, 1))
+                .position(x: r.midX, y: r.midY)
+            // TimelineView rather than a pushed clock: the panel holds a snapshot, and nothing
+            // else about a running recording changes, so without its own tick the counter would
+            // freeze at 0:00 for the whole take.
+            TimelineView(.periodic(from: .now, by: 1)) { context in
+                let elapsed = Int(context.date.timeIntervalSince(since).rounded())
+                HStack(spacing: 6) {
+                    Circle().fill(.red).frame(width: 9, height: 9)
+                    Text("REC \(elapsed / 60):\(String(format: "%02d", elapsed % 60))")
+                        .optical(13, .semibold).monospacedDigit().foregroundStyle(.white)
+                }
+                .padding(.horizontal, 10).padding(.vertical, 5)
+                .background(.black.opacity(0.8), in: .capsule)
+                .fixedSize()
+            }
+            .position(x: r.midX, y: max(r.minY - 16, 12))
         }
     }
 
@@ -603,7 +645,20 @@ private struct ShotCard: View {
             .clipShape(.rect(cornerRadius: 10))
             // A hairline edge so a capture of something white is still a distinct object against
             // whatever it is floating over, and a shadow to lift it off that background.
-            .overlay { RoundedRectangle(cornerRadius: 10).stroke(.white.opacity(0.45), lineWidth: 1) }
+            .overlay {
+                RoundedRectangle(cornerRadius: 10).stroke(.white.opacity(0.45), lineWidth: 1)
+            }
+            // A clip and a still arrive in the same corner looking the same, so the one that
+            // moves says so.
+            .overlay {
+                if shot.motion {
+                    Image(systemName: "play.fill")
+                        .optical(17)
+                        .foregroundStyle(.white)
+                        .padding(11)
+                        .background(.black.opacity(0.55), in: .circle)
+                }
+            }
             .shadow(color: .black.opacity(0.45), radius: 14, y: 6)
 
             // Size and outcome on one line: the dimensions confirm the framing the band promised,

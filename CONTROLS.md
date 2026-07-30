@@ -23,9 +23,10 @@ the screen says.
 | **RT** (hold) | Dictate → focused field. Auto-mutes active call while held. |
 | **LB / RB** | Previous / next section (TTS + scroll navigation) |
 | **Left stick** | Scroll the reading surface — hero message, or the voice transcript when it is up |
-| **L3** | Right-click at the cursor |
+| **L3** | Right-click at the cursor — or start/stop a recording when a region is armed |
 | **Right stick** | Move the cursor by hand. Ⓐ clicks it, and the ring adopts what is nearest |
 | **R3** | Region capture: once to fix a corner, again to take it. A band shows the region while you compose it, and a thumbnail in the corner shows the result. |
+| **R3 then L3** | Record that region instead. L3 again stops, copies the clip, and previews it. |
 | **Share** | Magnify last block (free binding — only exists on direct connection) |
 | **D-pad ↑↓** | Move selection between messages |
 | **D-pad ←→** | Previous / next agent session |

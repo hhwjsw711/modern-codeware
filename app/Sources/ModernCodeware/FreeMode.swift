@@ -1,3 +1,4 @@
+import AVFoundation
 import AppKit
 import ApplicationServices
 import Observation
@@ -609,12 +610,30 @@ final class FreeMode {
     /// unlike `insert`, which borrows the clipboard and puts it back. Text copied on
     /// our side has no other way into the other app, since there is no keyboard.
     func pasteClipboard() {
-        guard let text = NSPasteboard.general.string(forType: .string), !text.isEmpty else {
+        // Anything on the board, not just text.
+        //
+        // This used to require `string(forType: .string)` and return early without it, which made
+        // Ⓨ a paste that silently refused every clipboard it could not read as characters — most
+        // visibly an image from a region capture, where ⌘V by hand worked and Ⓨ did nothing. The
+        // keystroke is generic; the gate in front of it was not, so the gate is what was wrong.
+        let board = NSPasteboard.general
+        guard let items = board.pasteboardItems, !items.isEmpty else {
             Diag.log("freemode: paste skipped — clipboard empty")
             return
         }
         postPaste()
-        Diag.log("freemode: pasted \(text.count) clipboard chars into \(appName)")
+        Diag.log("freemode: pasted \(Self.describe(board)) into \(appName)")
+    }
+
+    /// What is on the clipboard, in a word. Named by kind rather than counted in characters
+    /// because the previous log line could only describe text, which is the same blind spot that
+    /// produced the bug above.
+    nonisolated private static func describe(_ board: NSPasteboard) -> String {
+        let types = Set(board.pasteboardItems?.flatMap { $0.types } ?? [])
+        if types.contains(.fileURL) { return "a file" }
+        if types.contains(.png) || types.contains(.tiff) { return "an image" }
+        if let text = board.string(forType: .string) { return "\(text.count) chars" }
+        return "\(types.count) unknown flavour\(types.count == 1 ? "" : "s")"
     }
 
     /// ⌘V to whatever holds keyboard focus. Deliberately not aimed at `focused` —
@@ -802,6 +821,18 @@ final class FreeMode {
     /// On L3 rather than an LT chord: it is a click VARIANT, so it belongs on a stick press next to
     /// the other one, and the LT family is already spoken for. A context menu is most of what makes
     /// a browser usable — copy link, open image, back — and there was no way to raise one.
+    /// L3, which means one of three things depending on what is already going on.
+    ///
+    /// A stick press is a scarce binding, and these three never overlap: you cannot be composing
+    /// a region and wanting a context menu at the same instant, and while a recording runs the
+    /// only thing worth pressing is stop. Layering them keeps the gesture short — R3 to fix a
+    /// corner, aim, L3 to roll — instead of spending another button on it.
+    func pressStick() {
+        if recording != nil { stopRecording(); return }
+        if let corner = captureCorner { startRecording(from: corner); return }
+        rightClick()
+    }
+
     func rightClick() {
         let point: CGPoint
         if cursorMode {
@@ -984,9 +1015,24 @@ final class FreeMode {
         /// One short line under the thumbnail. A slot rather than a fixed string, so an action
         /// can be offered here later without reshaping any of this.
         let note: String
+        /// A clip rather than a still. The card gets a play glyph, because both land in the same
+        /// corner and "did I take a picture or start recording" has to be answerable at a glance.
+        var motion = false
     }
 
     private(set) var shot: Shot?
+
+    /// A recording in flight. The rect is kept so the HUD can keep showing what is being
+    /// recorded — the region is invisible once the band is gone, and recording a part of the
+    /// screen you can no longer see the edges of is the same faith problem the band solved.
+    struct Recording {
+        let rect: CGRect
+        let started: Date
+        let file: URL
+        let process: Process
+    }
+
+    private(set) var recording: Recording?
 
     /// Put a shot on screen and let it go again after about as long as the system holds its own.
     /// Keyed on the id so a second capture inside the window replaces the first rather than
@@ -1037,6 +1083,88 @@ final class FreeMode {
         guard captureCorner != nil else { return }
         captureCorner = nil
         Diag.log("freemode: capture cancelled")
+    }
+
+    private func startRecording(from corner: CGPoint) {
+        captureCorner = nil
+        let rect = CGRect(x: min(corner.x, cursor.x), y: min(corner.y, cursor.y),
+                          width: abs(cursor.x - corner.x), height: abs(cursor.y - corner.y))
+        guard rect.width > 8, rect.height > 8 else {
+            Diag.log("freemode: record region too small — cancelled")
+            return
+        }
+        let file = FileManager.default.temporaryDirectory
+            .appending(path: "mcw-clip-\(Int(Date().timeIntervalSince1970)).mov")
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        // -v records until the process is told to stop. No -g: audio would be the room's
+        // microphone, which is never what someone framing a rectangle on screen is asking for.
+        p.arguments = ["-v", "-R", "\(Int(rect.minX)),\(Int(rect.minY)),"
+                       + "\(Int(rect.width)),\(Int(rect.height))", file.path]
+        do {
+            try p.run()
+            recording = Recording(rect: rect, started: Date(), file: file, process: p)
+            Diag.log("freemode: recording \(Int(rect.width))x\(Int(rect.height)) at "
+                     + "\(Int(rect.minX)),\(Int(rect.minY)) — L3 again to stop")
+        } catch {
+            Diag.log("freemode: recording failed to start — \(error.localizedDescription)")
+            show(Shot(image: nil, rect: rect, note: "recording failed", motion: true))
+        }
+    }
+
+    /// Stop, then wait for the file OFF the main actor.
+    ///
+    /// SIGINT rather than terminate(): screencapture finalises the movie on an interrupt and
+    /// writes nothing at all on a kill, so the difference between the two signals is the
+    /// difference between having the clip and losing it.
+    private func stopRecording() {
+        guard let r = recording else { return }
+        recording = nil
+        let elapsed = Date().timeIntervalSince(r.started)
+        kill(r.process.processIdentifier, SIGINT)
+        Diag.log("freemode: stopping recording after \(String(format: "%.1f", elapsed))s")
+        Task.detached(priority: .userInitiated) {
+            r.process.waitUntilExit()
+            let poster = await Self.poster(of: r.file)
+            await MainActor.run { self.finishRecording(r, poster: poster, elapsed: elapsed) }
+        }
+    }
+
+    private func finishRecording(_ r: Recording, poster: NSImage?, elapsed: TimeInterval) {
+        let ok = FileManager.default.fileExists(atPath: r.file.path) && poster != nil
+        if ok {
+            // The FILE goes on the clipboard, not pixels: a movie has no image flavour, and a
+            // file reference is what Slack and Messages turn into an attachment on paste.
+            let board = NSPasteboard.general
+            board.clearContents()
+            board.writeObjects([r.file as NSURL])
+        }
+        let seconds = Int(elapsed.rounded())
+        Diag.log("freemode: recorded \(seconds)s clip — "
+                 + (ok ? "on the clipboard, and \(r.file.path)"
+                       : "FAILED — no movie written (Screen Recording permission?)"))
+        show(Shot(image: poster, rect: r.rect,
+                  note: ok ? "\(seconds / 60):\(String(format: "%02d", seconds % 60)) · copied"
+                      : "recording failed",
+                  motion: true))
+    }
+
+    /// A frame from the clip, for the preview. Taken a moment in rather than at zero, because
+    /// the first frame of a screen recording is often still mid-fade and reads as a blank card.
+    nonisolated private static func poster(of file: URL) async -> NSImage? {
+        let asset = AVURLAsset(url: file)
+        let gen = AVAssetImageGenerator(asset: asset)
+        gen.appliesPreferredTrackTransform = true
+        do {
+            let duration = try await asset.load(.duration)
+            let at = CMTime(seconds: min(0.4, duration.seconds / 2), preferredTimescale: 600)
+            let (cg, _) = try await gen.image(at: at)
+            return NSImage(cgImage: cg, size: .zero)
+        } catch {
+            Diag.log("freemode: could not read a frame from the clip — "
+                     + error.localizedDescription)
+            return nil
+        }
     }
 
     private func captureRegion(_ rect: CGRect) {

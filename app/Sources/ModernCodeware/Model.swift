@@ -588,7 +588,7 @@ final class AppModel {
         // field you are dictating into is exactly what Ⓧ should do.
         case .remove: free.sendBackspace()
         case .markCorner: free.markCaptureCorner()
-        case .rightClick: free.rightClick()
+        case .rightClick: free.pressStick()
         // In free mode the bumpers switch apps rather than our sections — the ring
         // follows whatever comes forward, so this is ⌘-Tab for the couch.
         case .sectionPrev: free.cycleApp(-1)
