@@ -579,6 +579,37 @@ final class AppModel {
         voice?.liveText = ""
     }
 
+    /// Main-thread stall detector. A 60Hz timer that reports when its OWN interval overruns.
+    ///
+    /// The right instrument for this bug. Walk duration stopped being the useful number once the
+    /// walk moved off the main actor — a 500ms walk that blocks nothing is fine, and a 50ms one
+    /// that blocks input is not. What the cursor and the D-pad actually care about is whether the
+    /// main thread was available, which is exactly what a timer's own lateness measures.
+    ///
+    /// Env-gated because it logs, and logging in a stall detector would otherwise be its own
+    /// small contribution to stalling.
+    private var stallWatchdog: Timer?
+
+    func startStallWatchdog() {
+        guard ProcessInfo.processInfo.environment["MCW_STALL_TEST"] != nil else { return }
+        var last = Date()
+        var worst = 0
+        var count = 0
+        stallWatchdog = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { _ in
+            MainActor.assumeIsolated {
+                let now = Date()
+                let ms = Int(now.timeIntervalSince(last) * 1000)
+                last = now
+                // 120ms ≈ 7 dropped frames: past the point where a moving cursor visibly hitches.
+                if ms > 120 {
+                    count += 1
+                    worst = max(worst, ms)
+                    Diag.log("stall: main thread unavailable \(ms)ms (worst \(worst)ms, \(count) so far)")
+                }
+            }
+        }
+    }
+
     /// Phrases that mean "stage it, do not commit it". Substring matching on purpose: these
     /// arrive mid-sentence — "…and tell him hi but wait till I confirm".
     static func asksForConfirmation(_ text: String) -> Bool {

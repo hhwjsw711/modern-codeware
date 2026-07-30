@@ -27,6 +27,7 @@ struct ModernCodewareApp: App {
                     // without ever calling the API. Starting here means the port is live long
                     // before anything can be spoken.
                     model.uiControl.start()
+                    model.startStallWatchdog()
                     voice.onTranscript = { text, wasCommand in
                         MainActor.assumeIsolated {
                             model.handleTranscript(text, wasCommand: wasCommand)

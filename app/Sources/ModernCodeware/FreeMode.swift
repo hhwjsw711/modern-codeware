@@ -16,7 +16,10 @@ import Observation
 @Observable
 @MainActor
 final class FreeMode {
-    struct Target: Identifiable {
+    /// @unchecked Sendable because AXUIElement is a thread-safe CoreFoundation type and every
+    /// other field is a value. This is what lets a finished target list cross back from the
+    /// background scan to the main actor.
+    struct Target: Identifiable, @unchecked Sendable {
         let id = UUID()
         let element: AXUIElement
         let frame: CGRect          // screen coordinates, AX (top-left) origin
@@ -136,6 +139,9 @@ final class FreeMode {
     /// through aiming, which is the sort of mode ambiguity that makes a control untrusted.
     private(set) var cursorMode = false
     private var cursor: CGPoint = .zero
+    /// When the pointer last actually moved. Distinct from `cursorMode`, which latches — this is
+    /// what "mid-gesture" really means, and it clears itself when the stick is let go.
+    private var lastCursorMove = Date.distantPast
 
     /// Top-left origin, matching AX and CGEvent. Cocoa reports the mouse bottom-left.
     private static var pointerNow: CGPoint {
@@ -163,6 +169,7 @@ final class FreeMode {
             cursor = Self.pointerNow      // pick up wherever the pointer already is
             Diag.log("freemode: manual cursor engaged")
         }
+        lastCursorMove = Date()
         let bounds = Self.pointerBounds
         cursor.x = min(max(cursor.x + dx, bounds.minX), bounds.maxX - 1)
         cursor.y = min(max(cursor.y + dy, bounds.minY), bounds.maxY - 1)
@@ -203,19 +210,29 @@ final class FreeMode {
     private func startPolling() {
         stopPolling()
         poll = Timer.scheduledTimer(withTimeInterval: 1.5, repeats: true) { [weak self] _ in
-            MainActor.assumeIsolated { self?.refresh() }
+            MainActor.assumeIsolated {
+                guard let self else { return }
+                // Not DURING a movement — but keyed on recent motion, not on cursorMode.
+                //
+                // cursorMode is latched: it stays on until the D-pad asks for targets again. So
+                // gating on it stopped polling for as long as the pointer stayed engaged, which
+                // the log showed as a ten-second gap with no walks at all and a tree going
+                // quietly stale. Recent motion self-clears.
+                guard Date().timeIntervalSince(self.lastCursorMove) > 0.4 else { return }
+                self.refresh()
+            }
         }
     }
     private func stopPolling() { poll?.invalidate(); poll = nil }
 
     // MARK: Enumeration
 
-    private static let targetCap = 900
+    nonisolated private static let targetCap = 900
 
     /// Roles that can receive dictated text.
-    static let textual: Set<String> = ["AXTextField", "AXTextArea", "AXComboBox"]
+    nonisolated static let textual: Set<String> = ["AXTextField", "AXTextArea", "AXComboBox"]
 
-    private static let actionable: Set<String> = [
+    nonisolated private static let actionable: Set<String> = [
         "AXButton", "AXTextField", "AXTextArea", "AXLink", "AXCheckBox",
         "AXRadioButton", "AXPopUpButton", "AXRow", "AXCell", "AXComboBox",
         "AXSlider", "AXDisclosureTriangle", "AXTabGroup",
@@ -238,6 +255,21 @@ final class FreeMode {
         return trusted
     }
 
+    /// A scan is in flight. Without this, a slow tree would queue scans behind one another as
+    /// the 1.5s timer keeps firing.
+    private var scanning = false
+
+    /// Kick off a scan. Returns immediately.
+    ///
+    /// The walk runs OFF the main actor, which is the entire point. Measured on this machine:
+    /// Slack 102ms median, Chrome 202ms, Claude 332ms with a 522ms worst case — and it ran on
+    /// the main actor every 1.5s, so that was precisely how long the cursor and the D-pad froze
+    /// for. Target count does not predict the cost: Claude has the fewest targets and is three
+    /// times slower than Slack, because its tree is Electron's.
+    ///
+    /// AXUIElement calls are thread-safe synchronous IPC, so the walk is safe to move; what must
+    /// not move is anything touching `@MainActor` state — hence a static scan that takes a pid
+    /// and hands back a plain array.
     func refresh() {
         guard checkTrust(prompt: false) else {
             targets = []
@@ -246,11 +278,30 @@ final class FreeMode {
         guard let app = NSWorkspace.shared.frontmostApplication,
               app.bundleIdentifier != Bundle.main.bundleIdentifier else { return }
         appName = app.localizedName ?? ""
+        guard !scanning else { return }
+        scanning = true
+        let pid = app.processIdentifier
+        Task.detached(priority: .userInitiated) {
+            let started = Date()
+            let found = Self.scan(pid: pid)
+            let ms = Int(Date().timeIntervalSince(started) * 1000)
+            await MainActor.run { self.adopt(found, walkMs: ms) }
+        }
+    }
 
-        let root = AXUIElementCreateApplication(app.processIdentifier)
+    /// The walk, with no actor affinity. Everything it calls is `nonisolated`.
+    nonisolated private static func scan(pid: pid_t) -> [Target] {
+        let root = AXUIElementCreateApplication(pid)
         var found: [Target] = []
         walk(root, depth: 0, into: &found)
         addFocusedElement(of: root, to: &found)
+        return found
+    }
+
+    /// Take a finished scan. Ordering, focus re-anchoring and logging stay here because they
+    /// touch published state — but they are cheap next to the walk.
+    private func adopt(_ found: [Target], walkMs: Int) {
+        scanning = false
 
         // Reading order: top to bottom, then left to right. Gives D-pad a sane
         // default even before the spatial search runs.
@@ -277,7 +328,11 @@ final class FreeMode {
             .sorted { $0.value.count > $1.value.count }
             .map { "\($0.key.replacingOccurrences(of: "AX", with: ""))×\($0.value.count)" }
             .joined(separator: " ")
-        Diag.log("freemode: \(appName) — \(targets.count) targets, focus \(focus) — \(histogram)")
+        // walkMs is the number that matters: this runs on the main actor every 1.5s, so it is
+        // also the length of time input is frozen. Measured here rather than trusted from the
+        // old out-of-process probe, which saw a different tree than the signed app does.
+        Diag.log("freemode: \(appName) — \(targets.count) targets, focus \(focus), "
+                 + "walk \(walkMs)ms — \(histogram)")
         // Which text input, and where. A count cannot distinguish Slack's composer
         // from its search box, and an unreachable target and a mislocated one look
         // identical from the outside.
@@ -299,7 +354,7 @@ final class FreeMode {
     ///
     /// Focus is the right thing to trust here: it is by definition the element that
     /// receives typing, which is exactly what makes a target worth having.
-    private func addFocusedElement(of root: AXUIElement, to out: inout [Target]) {
+    nonisolated private static func addFocusedElement(of root: AXUIElement, to out: inout [Target]) {
         var value: CFTypeRef?
         guard AXUIElementCopyAttributeValue(root, kAXFocusedUIElementAttribute as CFString,
                                             &value) == .success,
@@ -330,7 +385,7 @@ final class FreeMode {
         out.append(target)
     }
 
-    private func walk(_ element: AXUIElement, depth: Int, inWeb: Bool = false,
+    nonisolated private static func walk(_ element: AXUIElement, depth: Int, inWeb: Bool = false,
                       into out: inout [Target]) {
         // Raised with the filter: admitting interactive roles outright finds far more
         // than the AXPress gate did, and Chrome measured 498 pressable nodes alone.
@@ -1036,32 +1091,32 @@ final class FreeMode {
 
     // MARK: AX helpers
 
-    private static func copy(_ element: AXUIElement, _ attribute: String) -> CFTypeRef? {
+    nonisolated private static func copy(_ element: AXUIElement, _ attribute: String) -> CFTypeRef? {
         var value: CFTypeRef?
         return AXUIElementCopyAttributeValue(element, attribute as CFString, &value) == .success
             ? value : nil
     }
-    private static func string(_ element: AXUIElement, _ attribute: String) -> String? {
+    nonisolated private static func string(_ element: AXUIElement, _ attribute: String) -> String? {
         guard let value = copy(element, attribute), let s = value as? String, !s.isEmpty
         else { return nil }
         return s
     }
-    private static func children(_ element: AXUIElement) -> [AXUIElement] {
+    nonisolated private static func children(_ element: AXUIElement) -> [AXUIElement] {
         (copy(element, kAXChildrenAttribute as String) as? [AXUIElement]) ?? []
     }
-    private static func label(_ element: AXUIElement) -> String {
+    nonisolated private static func label(_ element: AXUIElement) -> String {
         string(element, kAXTitleAttribute as String)
             ?? string(element, kAXDescriptionAttribute as String)
             ?? string(element, kAXValueAttribute as String)
             ?? ""
     }
-    private static func canPress(_ element: AXUIElement) -> Bool {
+    nonisolated private static func canPress(_ element: AXUIElement) -> Bool {
         var names: CFArray?
         guard AXUIElementCopyActionNames(element, &names) == .success,
               let list = names as? [String] else { return false }
         return list.contains(kAXPressAction as String)
     }
-    private static func frame(_ element: AXUIElement) -> CGRect? {
+    nonisolated private static func frame(_ element: AXUIElement) -> CGRect? {
         guard let p = copy(element, kAXPositionAttribute as String),
               let s = copy(element, kAXSizeAttribute as String) else { return nil }
         var origin = CGPoint.zero, size = CGSize.zero
