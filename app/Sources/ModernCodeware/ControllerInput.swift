@@ -144,6 +144,19 @@ final class ControllerInput {
         guard let pad = controller.extendedGamepad else { return }
         connection(true)
 
+        // Drop every engine from a previous connection before rebuilding.
+        //
+        // prepareHaptics skips a key it already holds, so on a RECONNECT — the pad sleeps, or
+        // Bluetooth drops for a moment — the old engines stayed in this dictionary while being
+        // bound to a connection that no longer exists. They then accept patterns and start()
+        // without error and drive nothing, so haptics went permanently silent until the app was
+        // relaunched, with no sign of why. An engine belongs to the connection that made it.
+        if !hapticEngines.isEmpty {
+            Diag.log("haptic: controller (re)connected — rebuilding \(hapticEngines.count) engine(s)")
+            hapticEngines.values.forEach { $0.stop(completionHandler: nil) }
+            hapticEngines.removeAll()
+        }
+
         // Env-gated: dump every button the framework actually exposes by name, so a new binding
         // is designed against what is addressable rather than what a raw element count implies.
         // The count says 26 buttons exist; it does not say which have a GCExtendedGamepad property
@@ -245,9 +258,13 @@ final class ControllerInput {
 
         bindTrigger(pad.leftTrigger,  key: "LT", kind: .talk, controller: controller)
         bindTrigger(pad.rightTrigger, key: "RT", kind: .dictate, controller: controller)
-        // The handle engines carry notifications, prepared once here since no button owns them.
-        prepareHaptics(for: "rightHandle", locality: .rightHandle, on: controller)
-        prepareHaptics(for: "leftHandle",  locality: .leftHandle,  on: controller)
+        // NO separate handle engines. Adding two (left/right handle) alongside these two is what
+        // coincided with every haptic on the pad going dead, trigger detents included — and the
+        // detents had worked for months before. The likely mechanism is that a controller supports
+        // one live engine at a time, so each createEngine invalidated the one before, leaving only
+        // the last created alive and every earlier key holding a corpse. Two engines was the known
+        // good state, so this is back to exactly that; notifications reuse RT rather than add a
+        // third.
     }
 
     private func bindTrigger(_ input: GCControllerButtonInput, key: String,
@@ -327,16 +344,26 @@ final class ControllerInput {
     /// failure) — the same split the screen makes between the card that auto-dismisses and the one
     /// that waits. Right handle because that is where "the agent" lives in the haptic vocabulary;
     /// the left is reserved for messages.
+    /// A run-ended notification, played on the RT trigger engine.
+    ///
+    /// RT rather than a handle motor because reusing an existing engine cannot contend with the
+    /// detents, and a dead detent costs more than a missed notification. The honest limitation:
+    /// trigger haptics are felt by the finger resting on the trigger, so this is a cue for a
+    /// controller in your hands, not one across the room. If it needs to carry further, that is an
+    /// earcon's job, not this one's — a quieter buzz nobody feels would just be a lie.
+    ///
+    /// `.done` is a single soft bump, `.attention` a firm double: the same split the screen makes
+    /// between the card that clears itself and the one that waits.
     func notify(_ notice: AgentNotice) {
-        // Logged because the motor is the one effect a test cannot observe. play() logs its own
-        // failure, so silence here plus no failure line means the pattern really was submitted.
+        // The motor is the one effect a test cannot observe, so this line plus the absence of a
+        // play() failure is as close to proof as the log gets.
         Diag.log("haptic: notify \(notice)"
-                 + (hapticEngines["rightHandle"] == nil ? " — no rightHandle engine (controller?)" : ""))
+                 + (hapticEngines["RT"] == nil ? " — no RT engine (controller connected?)" : ""))
         switch notice {
         case .done:
-            play([transient(0, 0.5, 0.4)], on: "rightHandle")
+            play([transient(0, 0.5, 0.4)], on: "RT")
         case .attention:
-            play([transient(0, 0.95, 0.7), transient(0.14, 0.95, 0.7)], on: "rightHandle")
+            play([transient(0, 0.95, 0.7), transient(0.14, 0.95, 0.7)], on: "RT")
         }
     }
 }

@@ -75,24 +75,30 @@ Re-run last prompt · Magnify last block · Open in Chrome
 
 ## Haptics
 
-**Nothing here is currently felt on this hardware.** The controller *reports* per-handle
-and per-trigger localities as supported, engines start, and patterns submit with no error —
-but no rumble reaches the motors, and the LT/RT trigger detent that once worked no longer
-does either. Reported-supported is not the same as works, and this table records intent, not
-observed behaviour. Do not mark any row live again without someone feeling it.
+**Two suspected causes found and fixed; awaiting a thumb to confirm.** Both are recorded
+because either alone would explain "it used to buzz and now it doesn't".
+
+1. **Engine contention.** Four `CHHapticEngine`s existed on one controller (LT, RT, and two
+   handle motors added for notifications) where two had worked for months. A controller
+   appears to support one live engine at a time, so each `createEngine` likely invalidated
+   the previous — leaving only the last created alive and every earlier key holding a corpse
+   that accepts patterns and drives nothing. Back to exactly two; notifications reuse RT.
+2. **Stale engines across a reconnect.** `prepareHaptics` skips a key it already holds, so
+   when the pad slept or Bluetooth blipped, `attach` kept engines bound to a dead connection.
+   They start and play without error and move no motor — silent until app relaunch, with no
+   sign of why. Engines are now torn down and rebuilt on every (re)connect.
 
 | Event | Feedback | State |
 |---|---|---|
-| Agent finished, waiting on you | right handle, firm double | wired, not felt |
-| Agent finished, self-cleared | right handle, soft single | wired, not felt |
-| PTT engaged | trigger detent on LT/RT | wired, regressed — see below |
-| Slack DM | left handle, short | not built |
+| PTT engaged | trigger detent on LT/RT | fixed? needs confirming |
+| Agent finished, waiting on you | RT trigger, firm double | fixed? needs confirming |
+| Agent finished, self-cleared | RT trigger, soft single | fixed? needs confirming |
+| Slack DM | left handle | not built — and blocked on the above |
 
-The trigger detent is the load-bearing clue: it is the one haptic that used to work. It
-predates the notification engines, so the likely cause is contention — four `CHHapticEngine`s
-(LT, RT, left handle, right handle) now exist on one controller, and creating the later ones
-may invalidate the earlier. Reverting the two handle engines is the first thing to try, and
-would confirm or kill that theory outright.
+Notifications play on the RT trigger, not a handle motor: reusing a live engine cannot contend
+with the detents, and a dead detent costs more than a missed notification. The honest limit is
+that a trigger is felt by the finger resting on it — this is a cue for a pad in your hands, not
+one across the room. Carrying further is an earcon's job.
 
 Haptics don't compete with TTS for the audio channel, which is why they were chosen. If the
 motors turn out to be unreachable on Xbox pads over this API, an **earcon** is the fallback
