@@ -133,6 +133,7 @@ final class UIControlServer {
             case "/key":        return try key(json)
             case "/scroll":     return try scroll(json)
             case "/activate":   return activate(json)
+            case "/text":       return text()
             case "/screenshot": return screenshot()
             default:            return Self.reply(404, ["error": "no such route"])
             }
@@ -267,6 +268,27 @@ final class UIControlServer {
         }
         return Self.reply(200, ["activated": app,
                                 "note": "give it a moment, then GET /targets"])
+    }
+
+    /// What the screen SAYS, as opposed to what can be clicked on it. /targets cannot answer
+    /// this — it only carries interactive elements — which is why reading a DM thread came back
+    /// empty while the conversation was plainly open.
+    private func text() -> Data {
+        let app = NSWorkspace.shared.frontmostApplication
+        if app?.bundleIdentifier == Bundle.main.bundleIdentifier {
+            return Self.reply(409, [
+                "error": "Modern Codeware is frontmost — activate the app you want to read",
+                "hint": "POST /activate {\"app\":\"Slack\"}",
+            ])
+        }
+        let lines = free.readableText()
+        return Self.reply(200, [
+            "app": free.appName,
+            "count": lines.count,
+            // Flat strings in reading order: the agent wants to read a conversation, and a
+            // structure with a role per line is noise for that.
+            "lines": lines.map { $0.text },
+        ])
     }
 
     private func screenshot() -> Data {

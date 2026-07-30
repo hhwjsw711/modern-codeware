@@ -734,6 +734,62 @@ final class FreeMode {
         return false
     }
 
+    /// Everything readable on screen, in reading order.
+    ///
+    /// A separate walk from `refresh()` on purpose. That one answers "what can Ⓐ click", so it
+    /// admits only interactive roles — which means message bubbles, article text and chat
+    /// history are invisible to it. Measured on X/Twitter DMs: the agent could open the
+    /// conversation and scroll it but not read a single message, because the bodies are
+    /// `AXStaticText` and nothing static was ever collected. Pointing and reading are
+    /// different questions and need different filters.
+    ///
+    /// This is reading another app's UI, which is exactly what D2 assigns to AX — the rule it
+    /// draws is against screen-scraping *our own* content, where we have a real data path.
+    func readableText(limit: Int = 500) -> [(text: String, role: String, y: Int)] {
+        guard checkTrust(prompt: false),
+              let app = NSWorkspace.shared.frontmostApplication,
+              app.bundleIdentifier != Bundle.main.bundleIdentifier else { return [] }
+        let root = AXUIElementCreateApplication(app.processIdentifier)
+        var out: [(text: String, role: String, y: Int)] = []
+        var seen = Set<String>()
+        collectText(root, depth: 0, limit: limit, seen: &seen, into: &out)
+        // Reading order. Same 8pt row tolerance the target walk uses, so wrapped lines that
+        // sit on one visual row stay together.
+        return out.sorted {
+            abs($0.y - $1.y) <= 8 ? false : $0.y < $1.y
+        }
+    }
+
+    /// Roles whose value or title IS content rather than a control's name.
+    private static let textual2: Set<String> = [
+        "AXStaticText", "AXTextArea", "AXTextField", "AXHeading", "AXParagraph", "AXCell",
+    ]
+
+    private func collectText(_ element: AXUIElement, depth: Int, limit: Int,
+                             seen: inout Set<String>,
+                             into out: inout [(text: String, role: String, y: Int)]) {
+        if out.count >= limit || depth > 60 { return }
+        let role = Self.string(element, kAXRoleAttribute) ?? ""
+        if Self.textual2.contains(role) {
+            // Value first: for static text the value is the sentence, while the title is
+            // usually empty or a duplicate.
+            let raw = Self.string(element, kAXValueAttribute)
+                ?? Self.string(element, kAXTitleAttribute)
+                ?? Self.string(element, kAXDescriptionAttribute) ?? ""
+            let text = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+            // Deduped because AX frequently exposes the same string on a wrapper and its
+            // child, which doubles every message in a thread.
+            if text.count > 1, !seen.contains(text) {
+                seen.insert(text)
+                let y = Int(Self.frame(element)?.midY ?? 0)
+                out.append((text: text, role: role, y: y))
+            }
+        }
+        for child in Self.children(element) {
+            collectText(child, depth: depth + 1, limit: limit, seen: &seen, into: &out)
+        }
+    }
+
     /// A PNG of the whole desktop, for the cases AX genuinely cannot describe — canvas,
     /// images, custom-drawn controls. Returns nil when Screen Recording is not granted,
     /// which is a real state and is logged rather than guessed at.

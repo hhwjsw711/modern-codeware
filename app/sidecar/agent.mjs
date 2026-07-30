@@ -46,12 +46,17 @@ driving an app; for code, use your normal tools.
 
   curl -s ${A} ${B}/state
   curl -s ${A} -X POST -d '{"app":"Slack"}' ${B}/activate
-  curl -s ${A} ${B}/targets
+  curl -s ${A} ${B}/targets     # what can be CLICKED (interactive only)
+  curl -s ${A} ${B}/text        # what the screen SAYS — message bodies, article text
   curl -s ${A} -X POST -d '{"i":12,"generation":3}' ${B}/click
   curl -s ${A} -X POST -d '{"label":"Alex","generation":3}' ${B}/click
   curl -s ${A} -X POST -d '{"text":"hi","expectApp":"Slack"}' ${B}/type
   curl -s ${A} -X POST -d '{"name":"enter","expectApp":"Slack"}' ${B}/key
   curl -s ${A} -X POST -d '{"dy":-400}' ${B}/scroll
+
+To READ a conversation, thread or page, use /text — not /targets. /targets carries only
+interactive elements, so message bodies and article text are simply absent from it. If /text
+comes back thin, scroll and call it again rather than concluding the content is unavailable.
 
 These rules are enforced by the API, not advice — it will refuse you:
 - GET /targets before clicking and pass its "generation". Anything that changes the screen
