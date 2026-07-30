@@ -755,6 +755,42 @@ final class FreeMode {
     /// Ⓧ means "delete what is in front of you" everywhere; only the object changes. On our own
     /// shelf that object is a session, and out here it is the character before the caret — the
     /// one correction a dictated sentence always needs, with no keyboard to reach for.
+    /// Is the thing we are pointing at a text field the app is actually typing into?
+    ///
+    /// Both halves matter. A textual ROLE alone is not enough — Slack's composer reports no text
+    /// role at all and is reachable only as the keyboard-focus element — and keyboard focus alone
+    /// is not enough either, since some apps report a container as focused. Either signal
+    /// qualifies, because between them they cover the cases that actually occur.
+    var editingText: Bool {
+        guard let t = anchor else { return false }
+        return t.isKeyboardFocus || Self.textual.contains(t.role)
+    }
+
+    /// D-pad inside a field: move the caret, not the ring.
+    ///
+    /// Overriding target navigation here is the point. Once there is a caret, up/down/left/right
+    /// obviously mean "move within this text" — walking the accessibility tree instead is the
+    /// surprising reading. The right-stick cursor and Ⓑ are both still ways out, so this cannot
+    /// trap you in a field.
+    func moveCaret(_ direction: Direction) {
+        let code: CGKeyCode
+        switch direction {
+        case .left: code = 123
+        case .right: code = 124
+        case .down: code = 125
+        case .up: code = 126
+        }
+        postKey(code)
+    }
+
+    /// Return. Enter in a composer is Send in most chat apps, which is why it is bound to a chord
+    /// rather than to a bare face button — the same reasoning the deleted plan executor used when
+    /// it treated `key: enter` as a committing step.
+    func sendReturn() {
+        Diag.log("freemode: return")
+        postKey(36)
+    }
+
     func sendBackspace() {
         postKey(51)
     }
@@ -898,6 +934,68 @@ final class FreeMode {
         }
         for child in Self.children(element) {
             collectText(child, depth: depth + 1, limit: limit, seen: &seen, into: &out)
+        }
+    }
+
+    /// First corner of a region capture, if one is pending.
+    private(set) var captureCorner: CGPoint?
+
+    /// R3: mark a corner, then capture.
+    ///
+    /// Two presses of the same button rather than a modifier: you are already aiming with the
+    /// right stick, so the stick pressing in is the shortest path from "there" to "that". The
+    /// corners may be given in any order — a rect is normalised from them, so top-left-then-
+    /// bottom-right and bottom-right-then-top-left are the same gesture.
+    ///
+    /// The image goes to the clipboard, not just to a file, because the point of grabbing a region
+    /// from a couch is pasting it somewhere — into a Slack reply, or into the agent.
+    func markCaptureCorner() {
+        guard let first = captureCorner else {
+            captureCorner = cursor
+            Diag.log("freemode: capture corner at \(Int(cursor.x)),\(Int(cursor.y)) — R3 again for the other")
+            return
+        }
+        captureCorner = nil
+        let rect = CGRect(x: min(first.x, cursor.x), y: min(first.y, cursor.y),
+                          width: abs(cursor.x - first.x), height: abs(cursor.y - first.y))
+        guard rect.width > 8, rect.height > 8 else {
+            Diag.log("freemode: capture region too small — cancelled")
+            return
+        }
+        captureRegion(rect)
+    }
+
+    /// Cancel a half-made region, so a stray R3 does not leave one armed forever.
+    func cancelCapture() {
+        guard captureCorner != nil else { return }
+        captureCorner = nil
+        Diag.log("freemode: capture cancelled")
+    }
+
+    private func captureRegion(_ rect: CGRect) {
+        // screencapture rather than CGWindowListCreateImage: -c puts it straight on the clipboard,
+        // and -R takes the region, so the whole job is one call with no bitmap handling here.
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        let region = "\(Int(rect.minX)),\(Int(rect.minY)),\(Int(rect.width)),\(Int(rect.height))"
+        let file = FileManager.default.temporaryDirectory
+            .appending(path: "mcw-region.png").path
+        // Both: clipboard for pasting, file so the agent can Read it when asked about the shot.
+        p.arguments = ["-x", "-R", region, "-c"]
+        let copy = Process()
+        copy.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        copy.arguments = ["-x", "-R", region, file]
+        do {
+            try p.run(); p.waitUntilExit()
+            try copy.run(); copy.waitUntilExit()
+            let ok = p.terminationStatus == 0
+            Diag.log("freemode: captured \(Int(rect.width))x\(Int(rect.height)) at "
+                     + "\(Int(rect.minX)),\(Int(rect.minY)) — "
+                     + (ok ? "on the clipboard, and \(file)"
+                           : "FAILED (screencapture exit \(p.terminationStatus)) — "
+                             + "Screen Recording permission?"))
+        } catch {
+            Diag.log("freemode: capture failed — \(error.localizedDescription)")
         }
     }
 

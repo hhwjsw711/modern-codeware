@@ -365,11 +365,19 @@ private struct FreeModeOverlay: View {
                             }
                         }
                     }
-                    .padding(.vertical, 2)
+                    // The favourite badge is offset OUTSIDE its tile, so without room here the
+                    // scroll view clipped the top of every star in the first row.
+                    .padding(.top, 8)
+                    .padding(.horizontal, 6)
+                    .padding(.bottom, 2)
                 }
                 .scrollIndicators(.never)
-                // Five rows of icons is already a lot to scan at ten feet; past that it scrolls.
-                .frame(maxHeight: 5 * 74)
+                // Sized to the rows that actually exist, capped at five.
+                //
+                // `maxHeight: 5 * 74` reserved all five rows unconditionally, so a switcher with
+                // four running apps drew a tall empty box with one row of icons at the top. A
+                // container should be as big as its contents need and no bigger.
+                .frame(height: CGFloat(min(rows.count, 5)) * 74)
                 .onChange(of: switcherIndex) { _, i in
                     withAnimation(.focusMove) { proxy.scrollTo(i, anchor: .center) }
                 }

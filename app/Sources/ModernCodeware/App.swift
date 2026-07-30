@@ -188,6 +188,8 @@ struct ModernCodewareApp: App {
                 case .paste:  model.openDMInSlack()
                 case .freeMode: model.toggleFreeMode()
                 case .remove:   model.deleteFocused()
+                // Region capture only means something over another app, where the cursor lives.
+                case .markCorner: break
                 case .back:   model.dismissTranscript()
                 default: break
                 }

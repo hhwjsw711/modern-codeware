@@ -535,6 +535,12 @@ final class AppModel {
             // backspacing it character by character is not a reasonable ask.
             case .remove:
                 if free.active { free.clearField(); macroDuringHold = true; return true }
+            // LT + Ⓨ is Return. A chord rather than a face button because Return in a composer is
+            // Send, and a bare button would put "message a colleague" one twitch from "move the
+            // ring". Ⓐ was the obvious candidate and is worse: Ⓐ means "activate what the ring is
+            // on" everywhere, and making it contextual is how a half-dictated sentence gets sent.
+            case .paste:
+                if free.active { free.sendReturn(); macroDuringHold = true; return true }
             default: break
             }
         }
@@ -550,6 +556,17 @@ final class AppModel {
             }
         }
         guard free.active else { return false }
+        // In a text field the D-pad moves the caret instead of the ring. Ⓑ and the right-stick
+        // cursor are both still exits, so this is a mode you can leave.
+        if free.editingText {
+            switch intent {
+            case .left:  free.moveCaret(.left);  return true
+            case .right: free.moveCaret(.right); return true
+            case .up:    free.moveCaret(.up);    return true
+            case .down:  free.moveCaret(.down);  return true
+            default: break
+            }
+        }
         switch intent {
         case .menu:  exitFreeMode()
         case .left:  free.move(.left)
@@ -566,6 +583,7 @@ final class AppModel {
         // session. Deleting someone else's DM or PR is still not a thing, but a backspace in a
         // field you are dictating into is exactly what Ⓧ should do.
         case .remove: free.sendBackspace()
+        case .markCorner: free.markCaptureCorner()
         // In free mode the bumpers switch apps rather than our sections — the ring
         // follows whatever comes forward, so this is ⌘-Tab for the couch.
         case .sectionPrev: free.cycleApp(-1)
