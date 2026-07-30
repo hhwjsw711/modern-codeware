@@ -258,13 +258,15 @@ final class ControllerInput {
 
         bindTrigger(pad.leftTrigger,  key: "LT", kind: .talk, controller: controller)
         bindTrigger(pad.rightTrigger, key: "RT", kind: .dictate, controller: controller)
-        // NO separate handle engines. Adding two (left/right handle) alongside these two is what
-        // coincided with every haptic on the pad going dead, trigger detents included — and the
-        // detents had worked for months before. The likely mechanism is that a controller supports
-        // one live engine at a time, so each createEngine invalidated the one before, leaving only
-        // the last created alive and every earlier key holding a corpse. Two engines was the known
-        // good state, so this is back to exactly that; notifications reuse RT rather than add a
-        // third.
+        // The handle engines carry notifications: the main rumble motors, felt across the whole
+        // grip rather than only under a finger resting on a trigger.
+        //
+        // I once removed these, suspecting that four engines on one controller made each
+        // createEngine invalidate the last. That was wrong — the real cause was the transport.
+        // Haptics are silent on this pad over Bluetooth LE and work over USB-C, verified by
+        // playing every locality standalone. Four engines create, start, and play fine.
+        prepareHaptics(for: "rightHandle", locality: .rightHandle, on: controller)
+        prepareHaptics(for: "leftHandle",  locality: .leftHandle,  on: controller)
     }
 
     private func bindTrigger(_ input: GCControllerButtonInput, key: String,
@@ -344,9 +346,35 @@ final class ControllerInput {
     /// failure) — the same split the screen makes between the card that auto-dismisses and the one
     /// that waits. Right handle because that is where "the agent" lives in the haptic vocabulary;
     /// the left is reserved for messages.
-    // No notify() here any more. A run-ended rumble was tried and removed: this pad reports every
-    // haptic locality as supported, starts engines and accepts patterns with no error, and moves
-    // no motor — twelve locality/waveform combinations, verified standalone, none felt. The cue
-    // lives in Earcon now. The trigger detent above is kept because it costs nothing and would
-    // work on hardware that does drive haptics, but it should be assumed silent here too.
+    /// A run-ended notification on the right handle — the main rumble motor, felt across the grip
+    /// whether or not a finger is on a trigger.
+    ///
+    /// `.done` is a single soft bump, `.attention` a firm double: the same split the screen makes
+    /// between the card that clears itself and the one that waits. Continuous rather than transient
+    /// — both were felt over USB, so this is a choice about feel, not capability: a rumble motor is
+    /// an eccentric mass, and a short sustain gives it something to spin up against, which reads as
+    /// a deliberate buzz where a tick reads as a click.
+    ///
+    /// Silent over Bluetooth; needs USB-C. That is the pad, not this code — see CONTROLS.
+    func notify(_ notice: AgentNotice) {
+        Diag.log("haptic: notify \(notice)"
+                 + (hapticEngines["rightHandle"] == nil ? " — no engine (controller connected?)" : ""))
+        switch notice {
+        case .done:
+            play([continuous(0, 0.55, 0.4, 0.12)], on: "rightHandle")
+        case .attention:
+            play([continuous(0, 1.0, 0.6, 0.16),
+                  continuous(0.28, 1.0, 0.6, 0.16)], on: "rightHandle")
+        }
+    }
+
+    /// A sustained buzz. Transients suit a Taptic Engine's sharp tap; a rumble motor has mass, so a
+    /// short duration gives it something to spin up against.
+    private func continuous(_ time: TimeInterval, _ intensity: Float,
+                            _ sharpness: Float, _ duration: TimeInterval) -> CHHapticEvent {
+        CHHapticEvent(eventType: .hapticContinuous, parameters: [
+            CHHapticEventParameter(parameterID: .hapticIntensity, value: intensity),
+            CHHapticEventParameter(parameterID: .hapticSharpness, value: sharpness),
+        ], relativeTime: time, duration: duration)
+    }
 }

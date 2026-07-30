@@ -318,9 +318,9 @@ struct ModernCodewareApp: App {
                 MainActor.assumeIsolated { model.rightStick(x, y) }
             }
         )
-        // A finished run announces itself with a sound, not a rumble. The rumble was the better
-        // idea and does not work: see Earcon for what was measured. AgentRun stays unaware of
-        // either mechanism — it reports the outcome and this decides how it is delivered.
-        model.agentRun.onNotify = { notice in Earcon.play(notice) }
+        // The controller is the thing that can reach you when you are not looking, so a finished
+        // run rumbles it. Wired here because this is the one place holding both the run and the
+        // pad; AgentRun stays unaware a controller exists at all.
+        model.agentRun.onNotify = { [pad] notice in pad?.notify(notice) }
     }
 }

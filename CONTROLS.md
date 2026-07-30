@@ -75,33 +75,33 @@ Re-run last prompt · Magnify last block · Open in Chrome
 
 ## Haptics
 
-**Haptics do not work on this hardware. The cue is a sound instead.**
+**Haptics need USB-C. Over Bluetooth LE they are silent — and silent without any error.**
 
-Measured, standalone and outside the app so nothing of ours could be blamed: an Xbox Wireless
-Controller on Bluetooth LE reports every locality as supported (`all`, `handles`, both handles,
-both triggers), creates engines, starts them, and accepts patterns with **no error** — and moves
-no motor. Twelve combinations were tried (each locality × continuous 1.2s at full intensity ×
-transient burst) and **none were felt**. Continuous was included specifically because Xbox motors
-are eccentric-mass and need spin-up time, so a transient tick can be undetectable even when
-delivered perfectly. It was not that either.
+This cost a long debugging session, so it is worth stating exactly. On BLE this pad reports every
+locality as supported (`all`, `handles`, both handles, both triggers), creates engines, starts
+them, and accepts patterns with **no error returned anywhere** — and moves no motor. Plug in
+USB-C and every one of those same patterns is felt. Twelve combinations were tried standalone
+(each locality × continuous × transient) to establish it, and four simultaneous engines were then
+confirmed to create and play fine.
 
-So the API returning success proves nothing here, which is the trap that made an earlier version
-of this table claim the cue was live. **Do not mark a haptic row working without someone feeling
-it.** Two fixes made along the way were real and are kept — engines are rebuilt on reconnect
-rather than left bound to a dead connection, and only two engines exist rather than four — but
-neither made the pad buzz.
+Two conclusions worth keeping. **The API's success return proves nothing about haptics** — an
+earlier version of this table claimed the cue was live on exactly that evidence, and it was not.
+Never mark a haptic row working without someone feeling it. And **when haptics look broken, check
+the transport before the code**: my first theory was engine contention, and I removed working code
+chasing it.
 
 | Event | Feedback | State |
 |---|---|---|
-| Agent finished, waiting on you | `Submarine`, full volume | **live** — verified isPlaying |
-| Agent finished, self-cleared | `Tink`, 60% volume | **live** — verified isPlaying |
-| PTT engaged | trigger detent on LT/RT | wired; silent on this pad |
-| Slack DM | — | not built |
+| Agent finished, waiting on you | right handle, firm double buzz | live — **USB-C only** |
+| Agent finished, self-cleared | right handle, soft single buzz | live — **USB-C only** |
+| PTT engaged | trigger detent on LT/RT | live — **USB-C only** |
+| Slack DM | left handle (engine ready, unused) | not built |
 
-Distinct sounds rather than one at two volumes: across a room timbre survives where loudness
-does not. The cost is real and was the reason haptics were preferred — this competes with TTS for
-the audio channel — so both sounds are short, and the two are replaced rather than layered,
-because a cue you cannot confirm is worse than no cue.
+Notifications use the right handle — the main rumble motor, felt across the grip rather than only
+under a finger resting on a trigger. Continuous rather than transient events: both are felt over
+USB, so it is a choice about feel, not capability. A rumble motor has mass, and a short sustain
+gives it something to spin up against, which reads as a deliberate buzz where a tick reads as a
+click. The left handle's engine exists and is unused, waiting for Slack.
 
 ## Implemented so far
 
