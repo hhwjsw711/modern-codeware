@@ -45,6 +45,39 @@ struct ModernCodewareApp: App {
                             model.agentRun.start(prompt: prompt, cwd: cwd, sessionId: nil)
                         }
                     }
+                    // Self-test hook: MCW_PAD_TEST=sectionNext,up,back fires synthetic pad
+                    // intents through the REAL routing path, 700ms apart, logging what each one
+                    // did. Exists because controller routing has now broken four separate times
+                    // — Ⓑ on the agent card, D-pad on the DM list, LB/RB in free mode, and the
+                    // bumpers dying while the agent thought — and none of it was checkable from
+                    // a terminal. Env-gated, inert in normal use.
+                    if let spec = ProcessInfo.processInfo.environment["MCW_PAD_TEST"] {
+                        let names = spec.split(separator: ",").map {
+                            $0.trimmingCharacters(in: .whitespaces)
+                        }
+                        for (n, name) in names.enumerated() {
+                            guard let intent = PadIntent(testName: name) else {
+                                Diag.log("pad-test: unknown intent '\(name)'"); continue
+                            }
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 4.0 + Double(n) * 0.7) {
+                                let before = String(describing: model.section)
+                                let claimed = model.padIntent(intent)
+                                if !claimed {
+                                    switch intent {
+                                    case .sectionPrev: model.cycleSection(-1)
+                                    case .sectionNext: model.cycleSection(1)
+                                    case .up:   model.moveGroup(-1)
+                                    case .down: model.moveGroup(1)
+                                    case .left: model.moveItem(-1)
+                                    case .right: model.moveItem(1)
+                                    default: break
+                                    }
+                                }
+                                Diag.log("pad-test: \(name) claimed=\(claimed) "
+                                         + "section \(before)->\(String(describing: model.section))")
+                            }
+                        }
+                    }
                     // Self-test hook: MCW_TRANSCRIPT_TEST=<utterance> feeds one command through
                     // the REAL routing path (handleTranscript), so the nav-vs-agent decision and
                     // dispatch can be verified without a controller. Delayed so sessions have

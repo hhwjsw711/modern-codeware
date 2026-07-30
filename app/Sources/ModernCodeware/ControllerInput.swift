@@ -8,6 +8,25 @@ enum PadIntent {
     case paste
     /// View (⧉), left of the Xbox button. Toggles between our app and the last one.
     case freeMode
+
+    /// Name → intent, for the MCW_PAD_TEST self-test hook. Lives here next to the cases so a
+    /// new intent cannot be added without this noticing.
+    init?(testName: String) {
+        switch testName.lowercased() {
+        case "left": self = .left
+        case "right": self = .right
+        case "up": self = .up
+        case "down": self = .down
+        case "select", "a": self = .select
+        case "back", "b": self = .back
+        case "menu": self = .menu
+        case "sectionprev", "lb": self = .sectionPrev
+        case "sectionnext", "rb": self = .sectionNext
+        case "paste", "y": self = .paste
+        case "freemode", "view": self = .freeMode
+        default: return nil
+        }
+    }
 }
 
 /// Analog triggers, tracked continuously. Verified `isAnalog == true` on both,

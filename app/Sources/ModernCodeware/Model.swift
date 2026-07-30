@@ -458,13 +458,16 @@ final class AppModel {
         // thing on screen, and the caption says "dismiss". This block was deleted by accident
         // in a6dd70a — the cut for the dead plan path ran one hunk too far and took it with
         // it — which is why Ⓑ stopped closing the card.
-        if agentRun.running || agentRun.finished {
-            if intent == .back {
-                // Cancel AND clear. Cancelling alone left a "Stopped" card sitting there, so
-                // the press appeared to do nothing when it had in fact killed the run.
-                if agentRun.running { agentRun.cancel() }
-                agentRun.dismiss()
-            }
+        // Ⓑ ONLY. The card is an overlay, not a modal: an agent run takes tens of seconds and
+        // there is no reason to freeze the pad while it works. Claiming every intent here meant
+        // the bumpers could not change section, the D-pad could not move, and the whole console
+        // went dead until the run finished — so this claims the one button it owns and lets
+        // everything else through.
+        if agentRun.running || agentRun.finished, intent == .back {
+            // Cancel AND clear. Cancelling alone left a "Stopped" card sitting there, so
+            // the press appeared to do nothing when it had in fact killed the run.
+            if agentRun.running { agentRun.cancel() }
+            agentRun.dismiss()
             return true
         }
         // The switcher owns Ⓐ/Ⓑ while it is up, for the same reason a decision card
