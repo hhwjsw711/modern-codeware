@@ -79,7 +79,8 @@ Use this only when the task genuinely needs it, per the order above.
 
   curl -s ${A} ${B}/state
   curl -s ${A} -X POST -d '{"app":"Slack"}' ${B}/activate
-  curl -s ${A} ${B}/targets     # what can be CLICKED (interactive only)
+  curl -s ${A} "${B}/targets?q=alex"   # PREFER THIS: only targets whose label matches
+  curl -s ${A} ${B}/targets            # every clickable target — big, use when searching blind
   curl -s ${A} ${B}/text        # what the screen SAYS — message bodies, article text
   curl -s ${A} -X POST -d '{"i":12,"generation":3}' ${B}/click
   curl -s ${A} -X POST -d '{"label":"Alex","generation":3}' ${B}/click
@@ -90,6 +91,10 @@ Use this only when the task genuinely needs it, per the order above.
 To READ a conversation, thread or page, use /text — not /targets. /targets carries only
 interactive elements, so message bodies and article text are simply absent from it. If /text
 comes back thin, scroll and call it again rather than concluding the content is unavailable.
+
+Use ?q= whenever you know what you are looking for. A full listing is a couple of hundred
+targets and you fetch one per step, so filtering is most of the speed — the indices and the
+generation are identical either way, so a filtered result is just as clickable.
 
 These rules are enforced by the API, not advice — it will refuse you:
 - GET /targets before clicking and pass its "generation". Anything that changes the screen

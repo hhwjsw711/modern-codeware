@@ -125,9 +125,19 @@ final class UIControlServer {
             as? [String: Any] ?? [:]
 
         do {
+            // ?q= filters the target list. Measured on Slack: a full listing is 232 targets and
+            // ~6,500 input tokens, and the agent fetches one per step — so most of a task's
+            // latency was spent re-reading a list it mostly did not want. "?q=alex" is 14
+            // targets and ~380 tokens, a 94% cut, with the full listing still one call away.
+            let query = parts[1].split(separator: "?").dropFirst().first.map(String.init) ?? ""
+            let filter = query.split(separator: "&")
+                .first { $0.hasPrefix("q=") }
+                .map { String($0.dropFirst(2)) }
+                .flatMap { $0.replacingOccurrences(of: "+", with: " ").removingPercentEncoding }
+
             switch path {
             case "/state":      return state()
-            case "/targets":    return targets()
+            case "/targets":    return targets(matching: filter)
             case "/click":      return try click(json)
             case "/type":       return try type(json)
             case "/key":        return try key(json)
@@ -161,7 +171,7 @@ final class UIControlServer {
         ])
     }
 
-    private func targets() -> Data {
+    private func targets(matching filter: String?) -> Data {
         let app = NSWorkspace.shared.frontmostApplication
         if app?.bundleIdentifier == Bundle.main.bundleIdentifier {
             return Self.reply(409, [
@@ -169,19 +179,30 @@ final class UIControlServer {
                 "hint": "POST /activate {\"app\":\"Slack\"}",
             ])
         }
+        // The snapshot is always the FULL tree — indices must stay stable and meaningful, so
+        // filtering narrows what is reported, never what was captured. A filtered index still
+        // addresses the same element.
         let (list, generation) = free.freezeSnapshot()
+        var rows = list.enumerated().map { i, t in
+            // No w/h: a click uses the centre, so size was pure payload. Role without the AX
+            // prefix for the same reason.
+            [
+                "i": i,
+                "role": t.role.hasPrefix("AX") ? String(t.role.dropFirst(2)) : t.role,
+                "label": t.label,
+                "x": Int(t.frame.midX), "y": Int(t.frame.midY),
+                "keyboardFocus": t.isKeyboardFocus,
+            ] as [String: Any]
+        }
+        if let needle = filter?.lowercased(), !needle.isEmpty {
+            rows = rows.filter { (($0["label"] as? String) ?? "").lowercased().contains(needle) }
+        }
         return Self.reply(200, [
             "app": free.appName,
             "generation": generation,
-            "count": list.count,
-            "targets": list.enumerated().map { i, t in
-                [
-                    "i": i, "role": t.role, "label": t.label,
-                    "x": Int(t.frame.midX), "y": Int(t.frame.midY),
-                    "w": Int(t.frame.width), "h": Int(t.frame.height),
-                    "keyboardFocus": t.isKeyboardFocus,
-                ] as [String: Any]
-            },
+            "count": rows.count,
+            "totalOnScreen": list.count,
+            "targets": rows,
         ])
     }
 
