@@ -613,7 +613,8 @@ final class AppModel {
         // guard so it is not limited to other apps.
         if free.cursorMode {
             switch intent {
-            case .select: free.clickCursor(); return true
+            case .select:    free.beginDrag(); return true
+            case .selectEnd: free.endDrag();   return true
             case .left, .right, .up, .down: free.exitCursorMode()   // then fall through to nav
             default: break
             }
@@ -639,6 +640,9 @@ final class AppModel {
         // Ⓐ acts on whatever is actually aiming: the pointer when it is being driven
         // by hand, the ring otherwise.
         case .select: free.cursorMode ? free.clickCursor() : free.press()
+        // Ⓐ released with no drag under way. Only the cursor holds the button down, and that case
+        // is claimed above — pressing the ring's target is one action, not a press and a release.
+        case .selectEnd: break
         case .back:  free.back()
         case .paste: free.pasteClipboard()
         case .freeMode: exitFreeMode()
@@ -685,6 +689,21 @@ final class AppModel {
         // surface left the offset.
         readingScroll = 0
         pinnedToBottom = false
+        // A recent screen capture becomes context for the question.
+        //
+        // Attached here rather than bound to a button on the preview card. Ⓐ was the obvious
+        // candidate and is the wrong one: it means "activate what the ring is on" everywhere, and
+        // the comment on the LT+Ⓨ binding above already argues that making Ⓐ contextual is how a
+        // half-finished action gets committed by accident. This needs no new binding at all —
+        // capturing a region and then talking to the agent is already two things you know how to
+        // do, and the only missing part was that the second one ignored the first.
+        var text = text
+        if let cap = free.takeCapture() {
+            text = "I captured a \(Int(cap.rect.width))×\(Int(cap.rect.height)) region of my "
+                + "screen just before saying this. It is saved at \(cap.file.path) — Read that "
+                + "image first, then answer.\n\n" + text
+            Diag.log("agent: attached capture \(cap.file.lastPathComponent)")
+        }
         agentRun.start(prompt: text, cwd: cwd, sessionId: agentRun.lastSessionId,
                        uiPort: uiControl.port, uiToken: uiControl.token,
                        holdCommits: uiControl.holdCommits)

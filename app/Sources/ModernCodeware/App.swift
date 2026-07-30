@@ -142,8 +142,18 @@ struct ModernCodewareApp: App {
                     // the REAL routing path (handleTranscript), so the nav-vs-agent decision and
                     // dispatch can be verified without a controller. Delayed so sessions have
                     // loaded and a working directory resolves. Env-gated, inert in normal use.
-                    if let text = ProcessInfo.processInfo.environment["MCW_TRANSCRIPT_TEST"] {
-                        DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
+                    if var text = ProcessInfo.processInfo.environment["MCW_TRANSCRIPT_TEST"] {
+                        // An optional `wait:N|` prefix, same convention as the pad test's token.
+                        // Needed to test anything the pad sets up first: at a fixed 3s this fired
+                        // before a synthetic capture existed, so the case worth checking — a
+                        // question that arrives after a screenshot — was the one case it could not
+                        // reach.
+                        var delay = 3.0
+                        if text.hasPrefix("wait:"), let bar = text.firstIndex(of: "|") {
+                            delay = Double(text[text.index(text.startIndex, offsetBy: 5)..<bar]) ?? 3
+                            text = String(text[text.index(after: bar)...])
+                        }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
                             model.handleTranscript(text, wasCommand: true)
                         }
                     } }

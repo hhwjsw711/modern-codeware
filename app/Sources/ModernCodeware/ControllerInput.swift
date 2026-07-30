@@ -6,6 +6,9 @@ enum PadIntent {
     case left, right, up, down, select, back, menu, sectionPrev, sectionNext
     /// Ⓨ. Free mode only: push the clipboard into whatever holds keyboard focus.
     case paste
+    /// Ⓐ released. A click is a press AND a release; binding both is what turns the existing
+    /// button into a drag without spending another one.
+    case selectEnd
     /// View (⧉), left of the Xbox button. Toggles between our app and the last one.
     case freeMode
     /// Ⓧ. Delete what is focused — armed by a first press, done by a second.
@@ -30,6 +33,7 @@ enum PadIntent {
         case "sectionprev", "lb": self = .sectionPrev
         case "sectionnext", "rb": self = .sectionNext
         case "paste", "y": self = .paste
+        case "selectend", "aup": self = .selectEnd
         case "freemode", "view": self = .freeMode
         case "remove", "x": self = .remove
         case "markcorner", "r3": self = .markCorner
@@ -154,7 +158,10 @@ final class ControllerInput {
         onHold(pad.dpad.right,      .right, "dpad.right")
         onHold(pad.dpad.up,         .up,    "dpad.up")
         onHold(pad.dpad.down,       .down,  "dpad.down")
-        onPress(pad.buttonA,        .select)
+        // Ⓐ is the only button whose release matters: held, it drags.
+        pad.buttonA.pressedChangedHandler = { [weak self] _, _, pressed in
+            self?.emit(pressed ? .select : .selectEnd)
+        }
         onPress(pad.buttonB,        .back)
         onPress(pad.buttonY,        .paste)
         onPress(pad.buttonX,        .remove)

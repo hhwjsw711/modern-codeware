@@ -177,6 +177,57 @@ final class FreeMode {
         cursor.x = min(max(cursor.x + dx, bounds.minX), bounds.maxX - 1)
         cursor.y = min(max(cursor.y + dy, bounds.minY), bounds.maxY - 1)
         CGWarpMouseCursorPosition(cursor)
+        // Warping alone selects nothing while the button is down: a text view follows a drag by
+        // the drag EVENTS, not by wherever the pointer has ended up, so the motion has to be
+        // posted for the selection to extend.
+        if dragging { post(.leftMouseDragged, at: cursor) }
+    }
+
+    private(set) var dragging = false
+    private var dragOrigin: CGPoint = .zero
+
+    /// Ⓐ held: the left button goes down and stays down, so moving the cursor selects.
+    ///
+    /// Ⓐ was already the click, and a click is a press followed by a release — so binding the
+    /// release too costs no new button and makes the obvious gesture work: hold, sweep, let go. A
+    /// tap still clicks, because a tap IS a down and an up in quick succession.
+    func beginDrag() {
+        dragging = true
+        dragOrigin = cursor
+        // A move first, then the press — the same lesson `click` already records: hit-testing runs
+        // against where the app last saw the pointer, and a warp does not tell it anything. Without
+        // this the button goes down against a stale position.
+        post(.mouseMoved, at: cursor)
+        post(.leftMouseDown, at: cursor)
+    }
+
+    func endDrag() {
+        guard dragging else { return }
+        dragging = false
+        post(.leftMouseUp, at: cursor)
+        let travelled = hypot(cursor.x - dragOrigin.x, cursor.y - dragOrigin.y)
+        Diag.log(travelled < 3 ? "freemode: click at cursor"
+                               : "freemode: dragged \(Int(travelled))px — selection")
+        // The same adoption a plain click does: where you just worked is where the ring belongs.
+        if let i = nearestIndex(to: CGRect(x: cursor.x, y: cursor.y, width: 1, height: 1)) {
+            focus = i
+            previousFocusFrame = targets[i].frame
+        }
+    }
+
+    private func post(_ type: CGEventType, at point: CGPoint) {
+        guard let e = CGEvent(mouseEventSource: CGEventSource(stateID: .combinedSessionState),
+                              mouseType: type, mouseCursorPosition: point,
+                              mouseButton: .left) else { return }
+        // A text view reads clickCount to tell a click from a double-click from a drag, and a
+        // synthetic event defaults to 0 — which is not "one click", it is "no click", so the press
+        // was being posted as something no text view treats as the start of a selection.
+        e.setIntegerValueField(.mouseEventClickState, value: 1)
+        // Explicit, for the reason every other synthetic event here needs it: the combined session
+        // source inherits whatever modifiers are physically held, and an ambient Command turns a
+        // text selection into something else entirely.
+        e.flags = []
+        e.post(tap: .cghidEventTap)
     }
 
     /// Ⓐ while the cursor is being driven by hand.
@@ -264,9 +315,17 @@ final class FreeMode {
         } else {
             trusted = AXIsProcessTrusted()
         }
-        Diag.log("freemode: accessibility trusted = \(trusted)")
+        // On change only. This is polled every 1.5s and the answer is the same every time: it
+        // had written 31,821 identical lines, about a fifth of the whole log, burying the events
+        // the log exists to show.
+        if loggedTrust != trusted {
+            loggedTrust = trusted
+            Diag.log("freemode: accessibility trusted = \(trusted)")
+        }
         return trusted
     }
+
+    private var loggedTrust: Bool?
 
     /// A scan is in flight. Without this, a slow tree would queue scans behind one another as
     /// the 1.5s timer keeps firing.
@@ -344,8 +403,12 @@ final class FreeMode {
         // walkMs is the number that matters: this runs on the main actor every 1.5s, so it is
         // also the length of time input is frozen. Measured here rather than trusted from the
         // old out-of-process probe, which saw a different tree than the signed app does.
+        // Truncation rides on this line rather than getting its own: it is a property of the
+        // walk being described, and Chrome, Messages and Finder all reach the cap — so free mode
+        // cannot see past it in those apps, and that has to be visible somewhere.
+        let capped = targets.count >= Self.targetCap ? " — CAPPED, tree truncated" : ""
         Diag.log("freemode: \(appName) — \(targets.count) targets, focus \(focus), "
-                 + "walk \(walkMs)ms — \(histogram)")
+                 + "walk \(walkMs)ms — \(histogram)\(capped)")
         // Which text input, and where. A count cannot distinguish Slack's composer
         // from its search box, and an unreachable target and a mislocated one look
         // identical from the outside.
@@ -404,10 +467,11 @@ final class FreeMode {
         // than the AXPress gate did, and Chrome measured 498 pressable nodes alone.
         // Truncation is logged rather than silent — a capped walk that looks complete
         // is how you end up hunting for an element that was never in the list.
-        if out.count >= Self.targetCap {
-            if out.count == Self.targetCap { Diag.log("freemode: hit \(Self.targetCap)-target cap — tree truncated") }
-            return
-        }
+        // Silent here. Logging the cap at the point it is reached wrote a line per REMAINING
+        // node: once the count reaches the cap it stays there, so `count == cap` is true on
+        // every later visit, and one capped walk of Chrome emitted 2,179 identical lines. The
+        // truncation is reported once, on the line below that already describes the walk.
+        if out.count >= Self.targetCap { return }
         if depth > 60 { return }
         let role = Self.string(element, kAXRoleAttribute) ?? ""
         let web = inWeb || role == "AXWebArea"
@@ -1022,6 +1086,32 @@ final class FreeMode {
 
     private(set) var shot: Shot?
 
+    /// The last still capture, kept far longer than its preview.
+    ///
+    /// The thumbnail is gone in 4.5s, which is nowhere near long enough to look at something,
+    /// decide it is wrong, and find the words. This survives two minutes so the useful sequence —
+    /// grab the region, think, then ask — actually works. Stills only: the agent reads images, and
+    /// handing it a path to a movie it cannot open would be worse than not offering.
+    struct Capture {
+        let file: URL
+        let rect: CGRect
+        let at: Date
+    }
+
+    private(set) var capture: Capture?
+
+    /// The capture if it is still fresh, consumed on read.
+    ///
+    /// Consumed on purpose: one capture attaches to one question. Left in place it would ride
+    /// along on every later prompt, so a screenshot taken ten minutes ago would silently become
+    /// context for something unrelated — which is worse than never attaching, because it is wrong
+    /// rather than absent.
+    func takeCapture(within: TimeInterval = 120) -> Capture? {
+        guard let c = capture, Date().timeIntervalSince(c.at) < within else { return nil }
+        capture = nil
+        return c
+    }
+
     /// A recording in flight. The rect is kept so the HUD can keep showing what is being
     /// recorded — the region is invisible once the band is gone, and recording a part of the
     /// screen you can no longer see the edges of is the same faith problem the band solved.
@@ -1048,8 +1138,16 @@ final class FreeMode {
     /// Place the pointer outright. A test seam: composing a region needs the cursor in two
     /// different places, and a stick is the one input a script cannot supply.
     func placeCursor(_ p: CGPoint) {
+        // Engages cursor mode and posts drag motion, because it stands in for the stick and a
+        // stand-in that skips both is not testing the path it claims to. Without the first, Ⓐ
+        // routes to the ring instead of the pointer; without the second, a drag selects nothing.
+        if !cursorMode {
+            cursorMode = true
+            Diag.log("freemode: manual cursor engaged")
+        }
         cursor = p
         CGWarpMouseCursorPosition(p)
+        if dragging { post(.leftMouseDragged, at: p) }
         lastCursorMove = Date()
     }
 
@@ -1193,8 +1291,11 @@ final class FreeMode {
             // written proves the capture produced pixels, where trusting the exit status would
             // only prove the process ran.
             let image = ok ? NSImage(contentsOfFile: file) : nil
+            if ok { capture = Capture(file: URL(fileURLWithPath: file), rect: rect, at: Date()) }
             show(Shot(image: image, rect: rect,
-                      note: image != nil ? "copied"
+                      // The note slot earns its keep: the capture is now worth something beyond
+                      // the clipboard, and a capability nobody is told about does not exist.
+                      note: image != nil ? "copied · LT to ask about it"
                           : "capture failed — check Screen Recording"))
         } catch {
             Diag.log("freemode: capture failed — \(error.localizedDescription)")
