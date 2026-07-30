@@ -1199,6 +1199,20 @@ final class FreeMode {
     /// left on. "Show me everything, this time" is the useful scope.
     private(set) var switcherShowsAll = false
 
+    /// How many tiles fit on one row.
+    ///
+    /// Owned here rather than in the view, because BOTH need it and they must agree: the view
+    /// chunks the icons by it, and up/down move by it. Computed once per build from the display
+    /// the strip will draw on — two independent copies of this formula would drift and the D-pad
+    /// would land on a different tile than the one highlighted.
+    private(set) var switcherPerRow = 8
+
+    private func recomputePerRow() {
+        let width = (NSScreen.main ?? NSScreen.screens.first)?.frame.width ?? 1440
+        // 64pt tile + 10pt gap, against the same 78% of the display the strip is capped to.
+        switcherPerRow = max(Int((width * 0.78) / 74), 4)
+    }
+
     func toggleShowAll() {
         switcherShowsAll.toggle()
         let keep = switcherSelection?.bundleID
@@ -1295,7 +1309,20 @@ final class FreeMode {
         Diag.log("freemode: switcher → \(switcherSelection?.name ?? "?")")
     }
 
+    /// Up/down in the switcher: same column, one row over.
+    ///
+    /// Clamped rather than wrapped. Wrapping horizontally is fine — a row is a ring and ⌘-Tab
+    /// behaves that way — but jumping from the bottom row to the top is disorienting in a grid,
+    /// and landing on the last tile when the final row is short is what you meant anyway.
+    func cycleRow(_ delta: Int) {
+        guard !switcher.isEmpty else { return }
+        let target = switcherIndex + delta * switcherPerRow
+        switcherIndex = min(max(target, 0), switcher.count - 1)
+        Diag.log("freemode: switcher \(delta > 0 ? "↓" : "↑") → \(switcherSelection?.name ?? "?")")
+    }
+
     private func buildSwitcher() {
+        recomputePerRow()
         let apps = NSWorkspace.shared.runningApplications
             .filter { $0.activationPolicy == .regular
                 && $0.bundleIdentifier != Bundle.main.bundleIdentifier

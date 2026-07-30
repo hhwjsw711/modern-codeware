@@ -39,7 +39,8 @@ final class FocusRingPanel {
     func update(active: Bool, target: FreeMode.Target?, appName: String, targetCount: Int,
                 trusted: Bool, voice: VoiceOverlayState?,
                 agentRun: AgentRun?, switcher: [FreeMode.SwitcherEntry],
-                switcherIndex: Int, switcherShowsAll: Bool, scrolling: Bool, cursorMode: Bool,
+                switcherIndex: Int, switcherShowsAll: Bool, switcherPerRow: Int,
+                scrolling: Bool, cursorMode: Bool,
                 agentScroll: CGFloat, onAgentExtent: ((CGFloat) -> Void)?) {
         let desktop = Self.desktop
         panel?.setFrame(desktop, display: false)
@@ -55,6 +56,7 @@ final class FocusRingPanel {
         state.switcher = switcher
         state.switcherIndex = switcherIndex
         state.switcherShowsAll = switcherShowsAll
+        state.switcherPerRow = switcherPerRow
         state.scrolling = scrolling
         state.cursorMode = cursorMode
         state.agentScroll = agentScroll
@@ -99,6 +101,7 @@ final class OverlayState {
     var switcher: [FreeMode.SwitcherEntry] = []
     var switcherIndex = 0
     var switcherShowsAll = false
+    var switcherPerRow = 8
     var scrolling = false
     var cursorMode = false
     /// Left-stick offset for the agent card, and a callback so the card can report how tall
@@ -344,9 +347,10 @@ private struct FreeModeOverlay: View {
     /// capped by width so the strip stays inside the display, and the whole grid scrolls to keep
     /// the highlight visible rather than silently hiding it.
     private var switcherStrip: some View {
-        // 64pt tile plus 10pt spacing. Derived from the display so a wider screen genuinely uses
-        // the room instead of wrapping at an arbitrary count.
-        let perRow = max(Int((activeScreen.width * 0.78) / 74), 4)
+        // From the model, not recomputed here: the D-pad moves by this number, so a second copy
+        // of the formula would put the highlight on a different tile than the one the arithmetic
+        // targeted.
+        let perRow = max(state.switcherPerRow, 1)
         // Index carried alongside the entry: an installed app has pid 0, so identity has to be
         // positional or every dimmed tile would look selected at once.
         let indexed = Array(switcher.enumerated())

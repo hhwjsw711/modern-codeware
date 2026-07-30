@@ -489,6 +489,10 @@ final class AppModel {
             case .back:   free.closeSwitcher()
             case .sectionPrev, .left:  free.cycleApp(-1)
             case .sectionNext, .right: free.cycleApp(1)
+            // Up/down move a whole row, keeping the column — the switcher wraps onto rows now,
+            // so without this the lower rows were reachable only by pressing right many times.
+            case .up:   free.cycleRow(-1)
+            case .down: free.cycleRow(1)
             // Ⓨ favourites the highlighted app. Only meaningful while the switcher is up, and
             // this block already owns every intent for that duration, so it does not collide
             // with Ⓨ-as-paste out in an app.

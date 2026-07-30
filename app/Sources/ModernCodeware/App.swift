@@ -159,6 +159,7 @@ struct ModernCodewareApp: App {
                     switcher: model.free.switcher,
                     switcherIndex: model.free.switcherIndex,
                     switcherShowsAll: model.free.switcherShowsAll,
+                    switcherPerRow: model.free.switcherPerRow,
                     scrolling: model.free.scrolling,
                     cursorMode: model.free.cursorMode,
                     agentScroll: model.readingScroll,
