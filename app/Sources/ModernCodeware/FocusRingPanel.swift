@@ -40,7 +40,7 @@ final class FocusRingPanel {
                 trusted: Bool, voice: VoiceOverlayState?,
                 agentRun: AgentRun?, switcher: [FreeMode.SwitcherEntry],
                 switcherIndex: Int, switcherShowsAll: Bool, switcherPerRow: Int,
-                captureCorner: CGPoint?, cursorPoint: CGPoint,
+                captureCorner: CGPoint?, cursorPoint: CGPoint, shot: FreeMode.Shot?,
                 scrolling: Bool, cursorMode: Bool,
                 agentScroll: CGFloat, onAgentExtent: ((CGFloat) -> Void)?) {
         let desktop = Self.desktop
@@ -60,6 +60,7 @@ final class FocusRingPanel {
         state.switcherPerRow = switcherPerRow
         state.captureCorner = captureCorner
         state.cursorPoint = cursorPoint
+        state.shot = shot
         state.scrolling = scrolling
         state.cursorMode = cursorMode
         state.agentScroll = agentScroll
@@ -110,6 +111,8 @@ final class OverlayState {
     /// and pressing a button twice on faith.
     var captureCorner: CGPoint?
     var cursorPoint: CGPoint = .zero
+    /// The last capture, while it is still worth showing.
+    var shot: FreeMode.Shot?
     var scrolling = false
     var cursorMode = false
     /// Left-stick offset for the agent card, and a callback so the card can report how tall
@@ -162,6 +165,7 @@ private struct FreeModeOverlay: View {
     private var agentScroll: CGFloat { state.agentScroll }
     private var captureCorner: CGPoint? { state.captureCorner }
     private var cursorPoint: CGPoint { state.cursorPoint }
+    private var shot: FreeMode.Shot? { state.shot }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -183,10 +187,12 @@ private struct FreeModeOverlay: View {
                     .offset(x: activeScreen.minX, y: activeScreen.minY)
             }
             captureBand
+            shotPreview
             agentOverlay
         }
         .ignoresSafeArea()
         .animation(.cardArrival, value: switcher.count)
+        .animation(.cardArrival, value: shot?.id)
         // Same arrival/exit as the app switcher: the thinking chip and the answer card scale
         // and fade in and out on these transitions rather than snapping.
         .animation(.cardArrival, value: agentRun?.running)
@@ -221,6 +227,24 @@ private struct FreeModeOverlay: View {
                 .foregroundStyle(.white)
                 .fixedSize()
                 .position(x: r.midX, y: max(r.minY - 16, 12))
+        }
+    }
+
+    /// What was just captured, in the corner of the screen it came from.
+    ///
+    /// The band shows what WILL be taken; this shows what WAS. Without it the second R3 press
+    /// produced no visible change at all — the band vanished and that was the whole response, so
+    /// a working capture and a failed one looked identical and the only way to tell was to go
+    /// and paste somewhere. Deliberately the same shape as the system's screenshot thumbnail,
+    /// because that is the behaviour already learned.
+    @ViewBuilder private var shotPreview: some View {
+        if let shot {
+            ZStack(alignment: .bottomTrailing) {
+                Color.clear
+                ShotCard(shot: shot).padding(32).transition(.shot)
+            }
+            .frame(width: activeScreen.width, height: activeScreen.height)
+            .offset(x: activeScreen.minX, y: activeScreen.minY)
         }
     }
 
@@ -533,5 +557,67 @@ private struct FreeModeOverlay: View {
         return CGRect(x: rect.origin.x - desktop.minX,
                       y: rect.origin.y - panelTopInAX,
                       width: rect.width, height: rect.height)
+    }
+}
+
+/// One captured region, shown the way the system shows its own screenshot preview.
+///
+/// A thumbnail rather than a checkmark or a toast, because the useful question after a region
+/// capture is not "did it work" but "did I frame the right thing" — and only the picture answers
+/// that. Failure gets the same card with the reason in place of the image; the previous silence
+/// meant a denied permission and a clean capture looked exactly alike.
+private struct ShotCard: View {
+    let shot: FreeMode.Shot
+
+    /// Longest side of the thumbnail. Big enough to recognise what was grabbed from the couch,
+    /// small enough that it stays a receipt rather than becoming the thing you are looking at.
+    private let maxSide: CGFloat = 230
+
+    /// Fitted to the region's own aspect, then floored on the short side. A 1600×30 strip scaled
+    /// purely by its long side collapses to a few pixels tall and shows nothing, so the thin
+    /// dimension is allowed to lie slightly rather than vanish.
+    private var thumb: CGSize {
+        let w = max(shot.rect.width, 1), h = max(shot.rect.height, 1)
+        let scale = maxSide / max(w, h)
+        return CGSize(width: max(w * scale, 26), height: max(h * scale, 26))
+    }
+
+    var body: some View {
+        VStack(alignment: .trailing, spacing: 9) {
+            Group {
+                if let image = shot.image {
+                    Image(nsImage: image)
+                        .resizable()
+                        .interpolation(.medium)
+                        .scaledToFill()
+                } else {
+                    // The reason, where the picture would have been.
+                    ZStack {
+                        Color.black.opacity(0.55)
+                        Image(systemName: "exclamationmark.triangle")
+                            .optical(26).foregroundStyle(.white.opacity(0.8))
+                    }
+                }
+            }
+            .frame(width: thumb.width, height: thumb.height)
+            .clipShape(.rect(cornerRadius: 10))
+            // A hairline edge so a capture of something white is still a distinct object against
+            // whatever it is floating over, and a shadow to lift it off that background.
+            .overlay { RoundedRectangle(cornerRadius: 10).stroke(.white.opacity(0.45), lineWidth: 1) }
+            .shadow(color: .black.opacity(0.45), radius: 14, y: 6)
+
+            // Size and outcome on one line: the dimensions confirm the framing the band promised,
+            // and the note is the slot an offered action would occupy later.
+            HStack(spacing: 7) {
+                Text("\(Int(shot.rect.width)) × \(Int(shot.rect.height))")
+                    .monospacedDigit().foregroundStyle(.white)
+                Text("·").foregroundStyle(.white.opacity(0.4))
+                Text(shot.note).foregroundStyle(.white.opacity(0.75))
+            }
+            .optical(13, .medium)
+            .lineLimit(1)
+            .padding(.horizontal, 10).padding(.vertical, 5)
+            .background(.black.opacity(0.75), in: .capsule)
+        }
     }
 }

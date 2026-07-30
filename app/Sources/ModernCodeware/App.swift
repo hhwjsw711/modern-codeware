@@ -71,6 +71,24 @@ struct ModernCodewareApp: App {
                             $0.trimmingCharacters(in: .whitespaces)
                         }
                         for (n, name) in names.enumerated() {
+                            // `at:800x400` moves the pointer instead of firing an intent.
+                            // Composing a region takes the cursor in two places, and the stick is
+                            // the one input a script cannot supply. Separated by `x` rather than a
+                            // comma because the spec itself is comma-separated.
+                            if name.hasPrefix("at:") {
+                                let xy = name.dropFirst(3).split(separator: "x").compactMap {
+                                    Double($0)
+                                }
+                                guard xy.count == 2 else {
+                                    Diag.log("pad-test: bad point '\(name)'"); continue
+                                }
+                                DispatchQueue.main.asyncAfter(
+                                    deadline: .now() + 4.0 + Double(n) * 0.7) {
+                                    model.free.placeCursor(CGPoint(x: xy[0], y: xy[1]))
+                                    Diag.log("pad-test: cursor at \(xy[0]),\(xy[1])")
+                                }
+                                continue
+                            }
                             guard let intent = PadIntent(testName: name) else {
                                 Diag.log("pad-test: unknown intent '\(name)'"); continue
                             }
@@ -123,6 +141,8 @@ struct ModernCodewareApp: App {
             String(describing: model.free.captureCorner), String(Int(model.free.cursor.x)),
             String(Int(model.free.cursor.y)),
             String(model.free.active),
+            // The thumbnail appears and leaves on its own timer, not on a press.
+            String(describing: model.free.shot?.id),
         ]
         let voiceKey: [String] = [
             String(describing: model.section),
@@ -165,6 +185,7 @@ struct ModernCodewareApp: App {
                     switcherPerRow: model.free.switcherPerRow,
                     captureCorner: model.free.captureCorner,
                     cursorPoint: model.free.cursor,
+                    shot: model.free.shot,
                     scrolling: model.free.scrolling,
                     cursorMode: model.free.cursorMode,
                     agentScroll: model.readingScroll,

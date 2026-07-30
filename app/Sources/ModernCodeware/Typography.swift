@@ -125,4 +125,8 @@ extension AnyTransition {
     /// @MainActor because AnyTransition is not Sendable; a static let would otherwise be
     /// shared mutable state. Views are main-actor anyway, so this costs nothing.
     @MainActor static let card = AnyTransition.opacity.combined(with: .scale(scale: 0.97))
+    /// The capture thumbnail, which enters and leaves through the edge it sits against. The
+    /// system's own screenshot preview moves this way, and the direction is the point: it reads
+    /// as the shot being set down over there, rather than as a card demanding to be read.
+    @MainActor static let shot = AnyTransition.move(edge: .trailing).combined(with: .opacity)
 }

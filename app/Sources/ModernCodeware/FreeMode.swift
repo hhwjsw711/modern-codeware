@@ -970,6 +970,43 @@ final class FreeMode {
     /// First corner of a region capture, if one is pending.
     private(set) var captureCorner: CGPoint?
 
+    /// The result of a capture, held briefly so it can be SEEN.
+    ///
+    /// The system's own screenshot puts a thumbnail in the corner of the screen for a few
+    /// seconds, and that thumbnail is the entire proof that anything happened — a capture whose
+    /// only output is a clipboard you cannot see is indistinguishable from one that silently
+    /// failed. `image` is optional for exactly that reason: a failure gets a card too, saying
+    /// what went wrong, rather than the same nothing a success used to give.
+    struct Shot: Identifiable {
+        let id = UUID()
+        let image: NSImage?
+        let rect: CGRect
+        /// One short line under the thumbnail. A slot rather than a fixed string, so an action
+        /// can be offered here later without reshaping any of this.
+        let note: String
+    }
+
+    private(set) var shot: Shot?
+
+    /// Put a shot on screen and let it go again after about as long as the system holds its own.
+    /// Keyed on the id so a second capture inside the window replaces the first rather than
+    /// being cut short by the first one's timer.
+    private func show(_ s: Shot) {
+        shot = s
+        Task { @MainActor in
+            try? await Task.sleep(for: .seconds(4.5))
+            if shot?.id == s.id { shot = nil }
+        }
+    }
+
+    /// Place the pointer outright. A test seam: composing a region needs the cursor in two
+    /// different places, and a stick is the one input a script cannot supply.
+    func placeCursor(_ p: CGPoint) {
+        cursor = p
+        CGWarpMouseCursorPosition(p)
+        lastCursorMove = Date()
+    }
+
     /// R3: mark a corner, then capture.
     ///
     /// Two presses of the same button rather than a modifier: you are already aiming with the
@@ -1024,8 +1061,16 @@ final class FreeMode {
                      + (ok ? "on the clipboard, and \(file)"
                            : "FAILED (screencapture exit \(p.terminationStatus)) — "
                              + "Screen Recording permission?"))
+            // The image comes off disk rather than the clipboard: reading back what was actually
+            // written proves the capture produced pixels, where trusting the exit status would
+            // only prove the process ran.
+            let image = ok ? NSImage(contentsOfFile: file) : nil
+            show(Shot(image: image, rect: rect,
+                      note: image != nil ? "copied"
+                          : "capture failed — check Screen Recording"))
         } catch {
             Diag.log("freemode: capture failed — \(error.localizedDescription)")
+            show(Shot(image: nil, rect: rect, note: "capture failed"))
         }
     }
 
