@@ -64,6 +64,12 @@ struct VoiceOverlay: View {
     /// to what they are called, so the two cannot disagree.
     let confirmTitle: String
     let dismissTitle: String
+    /// Rewrite-in-my-voice state. Shown because arming it is invisible otherwise, and an
+    /// unmarked filter that rewrites what you say is exactly the kind of thing you must be able to
+    /// see is on before you speak.
+    var styleArmed = false
+    var restyling = false
+    var styleFailed = false
     let scroll: CGFloat
     let onExtent: (CGFloat) -> Void
 
@@ -167,6 +173,15 @@ struct VoiceOverlay: View {
         }
     }
 
+    private func styleBadge(_ text: String, _ tint: Color) -> some View {
+        Text(text)
+            .optical(12, .bold).tracking(0.4)
+            .padding(.horizontal, 8).padding(.vertical, 3)
+            .background(tint.opacity(0.22), in: .capsule)
+            .overlay { Capsule().stroke(tint.opacity(0.5), lineWidth: 1) }
+            .foregroundStyle(tint)
+    }
+
     @ViewBuilder private var content: some View {
         switch mode {
         case .command:
@@ -175,7 +190,10 @@ struct VoiceOverlay: View {
             Waveform(samples: waveform, tint: .green)
 
         case .dictate:
-            Text("Dictating").optical(19, .medium).foregroundStyle(.secondary)
+            HStack(spacing: 9) {
+                Text("Dictating").optical(19, .medium).foregroundStyle(.secondary)
+                if styleArmed { styleBadge("in ur voice", .orange) }
+            }
             Spacer(minLength: 12)
             Waveform(samples: waveform, tint: .red)
 
@@ -184,7 +202,15 @@ struct VoiceOverlay: View {
             Spacer(minLength: 0)
 
         case .idle:
-            if transcribing {
+            if restyling {
+                // Its own state rather than folding into "Transcribing…": the words are already
+                // heard and a second wait with no explanation reads as a stall.
+                HStack(spacing: 9) {
+                    Text("Restyling…").optical(19, .medium).foregroundStyle(.secondary)
+                    ProgressView().controlSize(.small)
+                }
+                Spacer(minLength: 0)
+            } else if transcribing {
                 // No partials from the hosted endpoint, so this is the honest
                 // state rather than an empty transcript that reads as stalled.
                 Text("Transcribing…").optical(19, .medium).foregroundStyle(.secondary)
@@ -198,6 +224,13 @@ struct VoiceOverlay: View {
                 Spacer(minLength: 12)
                 ProgressView().controlSize(.small)
             } else {
+                // A failed rewrite says so, next to the text it failed to rewrite. The original
+                // stands — throwing away what someone just dictated because a model call fell over
+                // would be indefensible — but leaving it unmarked would let a plain transcript pass
+                // for a styled one, which is the silent-no-op failure this project keeps relearning.
+                if styleFailed {
+                    styleBadge("restyle failed — ur words, unchanged", .orange)
+                }
                 // Whole transcript, never truncated: this is the text about to be
                 // sent, so a hidden tail is exactly the thing you need to catch.
                 // Scrolls past the cap rather than growing without bound.

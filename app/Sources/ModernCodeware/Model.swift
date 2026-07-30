@@ -341,6 +341,16 @@ final class AppModel {
     /// ring hides too, because it would be pointing at something behind the palette that Ⓐ is not
     /// going to hit, which is exactly the confusion this fixes.
     private(set) var paletteOpen = false
+
+    /// Rewrite this dictation into Noah's voice on release. Ⓐ toggles it WHILE RT is held.
+    ///
+    /// Off at the start of every dictation, always. A style filter that persisted would eventually
+    /// rewrite something that should have gone out verbatim — a name, a command, a quote — and the
+    /// failure would be invisible because the output still reads fine. Opting in per utterance means
+    /// the default is your own words.
+    private(set) var styleArmed = false
+    private(set) var restyling = false
+    private(set) var styleFailed = false
     /// The card appears only if the modifier is held a beat, so using a chord you already know
     /// never flashes a legend at you. Discoverability for the hesitant, invisible to the fluent.
     private(set) var appCardVisible = false
@@ -381,7 +391,13 @@ final class AppModel {
                 voiceMode = .idle
             }
         case (.dictate, true):
-            if voiceMode != .dictate { voiceMode = .dictate; voice?.beginDictation() }
+            if voiceMode != .dictate {
+                // Every dictation starts unstyled. See styleArmed.
+                styleArmed = false
+                styleFailed = false
+                voiceMode = .dictate
+                voice?.beginDictation()
+            }
         case (.dictate, false):
             if voiceMode == .dictate { voiceMode = .idle; voice?.endDictation() }
         }
@@ -420,6 +436,52 @@ final class AppModel {
         guard paletteOpen else { return }
         paletteOpen = false
         Diag.log("app-action: palette \(why)")
+    }
+
+    /// Rewrite the settled dictation, in place, into Noah's voice.
+    ///
+    /// On failure the ORIGINAL stands and the card says the rewrite failed. Discarding what someone
+    /// just dictated because a model call timed out would be indefensible; silently leaving the
+    /// original while the card still promises a rewrite would be worse.
+    /// Test seam for MCW_STYLE_TEST. Arming is a controller gesture that cannot be synthesised.
+    func armStyleForTest() { styleArmed = true }
+
+    private func restyle(_ text: String) {
+        guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { return }
+        restyling = true
+        styleFailed = false
+        Task {
+            do {
+                let styled = try await Self.callRestyle(text)
+                voice?.liveText = styled
+                Diag.log("style: rewrote \(text.count) → \(styled.count) chars")
+            } catch {
+                styleFailed = true
+                Diag.log("style: FAILED — \(error.localizedDescription); original kept")
+            }
+            restyling = false
+        }
+    }
+
+    private static func callRestyle(_ text: String) async throws -> String {
+        guard let script = Bundle.main.resourceURL?.appending(path: "sidecar/restyle.mjs") else {
+            throw NSError(domain: "style", code: 2,
+                          userInfo: [NSLocalizedDescriptionKey: "restyle sidecar missing"])
+        }
+        guard let claude = AgentRun.claudePath else {
+            throw NSError(domain: "style", code: 3,
+                          userInfo: [NSLocalizedDescriptionKey: "claude CLI not found"])
+        }
+        let stdin = try JSONSerialization.data(
+            withJSONObject: ["text": text, "claudePath": claude])
+        let data = try await run(script: script, stdin: stdin)
+        guard let obj = try JSONSerialization.jsonObject(with: data) as? [String: Any],
+              let out = (obj["text"] as? String)?.trimmingCharacters(in: .whitespacesAndNewlines),
+              !out.isEmpty else {
+            throw NSError(domain: "style", code: 4,
+                          userInfo: [NSLocalizedDescriptionKey: "empty rewrite"])
+        }
+        return out
     }
 
     func clearDraft() { draft = "" }
@@ -629,6 +691,15 @@ final class AppModel {
             return true
         default:
             break
+        }
+        // While RT is held, Ⓐ arms the rewrite for THIS utterance. Claimed before anything else
+        // because Ⓐ otherwise clicks the pointer, and clicking mid-sentence is both useless and
+        // destructive. The toggle is deliberately reachable during the hold rather than after: you
+        // decide as you speak, and by the time the transcript settles the decision is already made.
+        if voiceMode == .dictate, intent == .select {
+            styleArmed.toggle()
+            Diag.log("style: \(styleArmed ? "armed" : "off") for this dictation")
+            return true
         }
         // A palette the pad opened owns the pad until it is answered. Ahead of the app-action block
         // so Ⓐ commits the palette rather than re-running the chord that opened it.
@@ -977,7 +1048,13 @@ final class AppModel {
         // straight into the other app. That broke D10 in the one place it matters
         // most, since the text lands in someone else's document, and it also meant
         // the transcript cleared itself before you could read it back.
-        guard wasCommand else { return }
+        guard wasCommand else {
+            // Dictation still waits for Ⓐ (D10). The rewrite happens HERE rather than at confirm
+            // time so the styled version is what you read before inserting it — confirming text and
+            // then having it change underneath would be the worst of both.
+            if styleArmed { restyle(text) }
+            return
+        }
         // Nothing said (or only noise): not a command. Guards the agent against an empty prompt.
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             voice?.liveText = ""

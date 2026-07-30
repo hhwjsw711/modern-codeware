@@ -65,6 +65,17 @@ struct ModernCodewareApp: App {
                             }
                         }
                     }
+                    // Self-test hook: MCW_STYLE_TEST=<sentence> arms the rewrite and pushes the
+                    // sentence through the REAL dictation path. The toggle itself needs RT held and
+                    // an analog trigger cannot be synthesised, so this is the only way to exercise
+                    // the app's own call — bundle resource lookup, JSON, and the failure branch —
+                    // rather than just the sidecar from a shell.
+                    if let text = ProcessInfo.processInfo.environment["MCW_STYLE_TEST"] {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 3.0) {
+                            model.armStyleForTest()
+                            model.handleTranscript(text, wasCommand: false)
+                        }
+                    }
                     // Self-test hook: MCW_MD_TEST logs the parsed block structure of a sample.
                     if ProcessInfo.processInfo.environment["MCW_MD_TEST"] != nil {
                         MarkdownDocument.selfTest()
@@ -228,6 +239,7 @@ struct ModernCodewareApp: App {
             String(describing: model.section),
             String(describing: model.voiceMode), String(describing: voice.asrState),
             voice.liveText, String(voice.level), String(model.triggerPressure),
+            String(model.styleArmed), String(model.restyling), String(model.styleFailed),
         ]
         // Agent state gates the card, and its scroll offset moves the text inside it.
         let agent: [String] = [
@@ -257,7 +269,10 @@ struct ModernCodewareApp: App {
                                              transcribing: voice.asrState == .transcribing,
                                              routing: model.routing,
                                              confirmTitle: model.confirmTitle,
-                                             dismissTitle: model.dismissTitle),
+                                             dismissTitle: model.dismissTitle,
+                                             styleArmed: model.styleArmed,
+                                             restyling: model.restyling,
+                                             styleFailed: model.styleFailed),
                     agentRun: model.agentRun,
                     switcher: model.free.switcher,
                     switcherIndex: model.free.switcherIndex,

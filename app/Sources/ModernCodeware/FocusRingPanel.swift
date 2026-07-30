@@ -151,11 +151,14 @@ struct VoiceOverlayState: Equatable {
     var routing: Bool
     var confirmTitle: String
     var dismissTitle: String
+    var styleArmed = false
+    var restyling = false
+    var styleFailed = false
 
     /// Mirrors `VoiceOverlay.visible` so the panel can decide which surface owns the
     /// overlay without reserving an empty card-sized frame.
     var isVisible: Bool {
-        mode != .idle || transcribing || !transcript.isEmpty
+        mode != .idle || transcribing || restyling || !transcript.isEmpty
     }
 }
 
@@ -471,6 +474,8 @@ private struct FreeModeOverlay: View {
                      transcribing: voice.transcribing, routing: voice.routing,
                      confirmTitle: voice.confirmTitle,
                      dismissTitle: voice.dismissTitle,
+                     styleArmed: voice.styleArmed, restyling: voice.restyling,
+                     styleFailed: voice.styleFailed,
                      scroll: 0, onExtent: { _ in })
     }
 

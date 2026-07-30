@@ -28,6 +28,7 @@ the screen says.
 | **☰ + Ⓨ** | Return / Send (free mode) |
 | **LT** (hold) | Command speech → router. Auto-mutes active call while held. (Windows moved to ☰.) |
 | **RT** (hold) | Dictate → focused field. Auto-mutes active call while held. |
+| **RT + Ⓐ** | Toggle *rewrite in my voice* for THIS dictation only. Off by default, every time. Ⓐ again turns it back off |
 | **RB** | Next section — and in free mode, the app switcher (D-pad moves the highlight, Ⓐ commits) |
 | **LB** (tap) | Previous section |
 | **LB** (hold) | App-specific modifier — holding it shows this app's actions on screen |
