@@ -1382,7 +1382,7 @@ final class FreeMode {
     // MARK: Window tiling
 
     /// Where LT + a D-pad direction snaps the focused window.
-    enum Tile { case left, right, full }
+    enum Tile { case left, right, full, bottom }
 
     /// Move and resize the frontmost app's focused window through the Accessibility API —
     /// left half, right half, or fill. `full` sets the window to the screen's *visible*
@@ -1420,6 +1420,8 @@ final class FreeMode {
         case .left:  target = CGRect(x: vf.minX, y: vf.minY, width: vf.width / 2, height: vf.height)
         case .right: target = CGRect(x: vf.midX, y: vf.minY, width: vf.width / 2, height: vf.height)
         case .full:  target = vf
+        // AX space is y-down, so the bottom half starts at the vertical midpoint.
+        case .bottom: target = CGRect(x: vf.minX, y: vf.midY, width: vf.width, height: vf.height / 2)
         }
         Diag.log("freemode: tile \(tile) \(app.localizedName ?? "?")")
 
@@ -1443,11 +1445,20 @@ final class FreeMode {
         case .left:  target = NSRect(x: vf.minX, y: vf.minY, width: vf.width / 2, height: vf.height)
         case .right: target = NSRect(x: vf.midX, y: vf.minY, width: vf.width / 2, height: vf.height)
         case .full:  target = vf
+        // NSWindow space is y-up, so the bottom half sits at the minimum y — the opposite end
+        // from the AX path above, for the same visual result.
+        case .bottom: target = NSRect(x: vf.minX, y: vf.minY, width: vf.width, height: vf.height / 2)
         }
-        Diag.log("freemode: tile \(tile) (own window)")
         // Immediate, not animated — the AX path tiles other apps instantly, and an animated
         // own-window resize was the one that felt different.
         win.setFrame(target, display: true, animate: false)
+        // Log the achieved frame, not just the request: setFrame can be clamped by a minimum
+        // window size, and the request alone would hide that.
+        Diag.log("freemode: tile \(tile) (own window) — asked "
+                 + "\(Int(target.minX)),\(Int(target.minY)) \(Int(target.width))×\(Int(target.height)), "
+                 + "got \(Int(win.frame.minX)),\(Int(win.frame.minY)) "
+                 + "\(Int(win.frame.width))×\(Int(win.frame.height)); "
+                 + "visible \(Int(vf.minX)),\(Int(vf.minY)) \(Int(vf.width))×\(Int(vf.height))")
     }
 
     private func setPoint(_ el: AXUIElement, _ attr: String, _ p: CGPoint) {
@@ -1674,8 +1685,8 @@ final class FreeMode {
         switcher = []
         switcherShowsAll = false
         Diag.log("freemode: switching to \(entry.name)")
-        // Same path as section handoff, which works from the background where
-        // NSRunningApplication.activate() does not.
+        // activate(bundleID:) rather than NSRunningApplication.activate(), which does not work
+        // from the background — the switcher fires while another app is frontmost.
         activate(bundleID: entry.bundleID)
     }
 

@@ -10,7 +10,7 @@ import Foundation
 /// agent's problem.
 struct Router {
     enum Action: String, Sendable, CaseIterable {
-        case goHome, goAgents, goSlack, goGithub, goBrowser
+        case goHome, goAgents, goSlack, goGithub
         case nextRepo, prevRepo, nextSession, prevSession
         case scrollDown, scrollUp
         case openSession
@@ -42,7 +42,6 @@ struct Router {
             (.goGithub,  ["github", "git", "prs", "pr"]),
             (.goAgents,  ["agents", "agent", "claude", "sessions"]),
             (.goHome,    ["home", "inbox"]),
-            (.goBrowser, ["browser", "chrome", "web"]),
         ]
         if let hit = destinations.first(where: { !$0.1.isDisjoint(with: set) }) {
             return hit.0

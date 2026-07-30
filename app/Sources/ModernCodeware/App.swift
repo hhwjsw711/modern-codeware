@@ -156,6 +156,24 @@ struct ModernCodewareApp: App {
                         DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
                             model.handleTranscript(text, wasCommand: true)
                         }
+                    }
+                    // Self-test hook: MCW_TILE_TEST=bottom tiles the frontmost window and logs the
+                    // resulting frame. The LT chord that normally drives tiling cannot be synthesised
+                    // — it needs an analog trigger held — so this is the only way to check the tile
+                    // geometry (the y-flip between AX and NSWindow space especially) without a
+                    // controller in hand. Env-gated, inert in normal use.
+                    if let name = ProcessInfo.processInfo.environment["MCW_TILE_TEST"] {
+                        let tile: FreeMode.Tile = switch name {
+                            case "left": .left; case "right": .right
+                            case "full": .full; default: .bottom
+                        }
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) {
+                            // Force our own app frontmost so the tile routes through the own-window
+                            // (NSWindow, y-up) branch deterministically — trying to hold another
+                            // app in front races whatever the machine is actually doing.
+                            NSApp.activate(ignoringOtherApps: true)
+                            model.free.tileFocusedWindow(tile)
+                        }
                     } }
         }
         .windowStyle(.hiddenTitleBar)

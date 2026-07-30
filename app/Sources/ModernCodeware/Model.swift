@@ -83,12 +83,12 @@ struct PRGroup: Identifiable, Hashable {
 }
 
 enum Section: String, CaseIterable, Identifiable {
-    case agents, chat, slack, github, linear, browser
+    case agents, chat, slack, github, linear
     var id: String { rawValue }
     var label: String {
         switch self {
         case .agents: "Agents"; case .chat: "Chat"; case .slack: "Slack"
-        case .github: "GitHub"; case .linear: "Linear"; case .browser: "Browser"
+        case .github: "GitHub"; case .linear: "Linear"
         }
     }
     /// SF Symbol shown until a real brand mark is dropped into `icons/`.
@@ -101,7 +101,6 @@ enum Section: String, CaseIterable, Identifiable {
         case .slack: "bubble.left.and.bubble.right"
         case .github: "arrow.triangle.branch"
         case .linear: "list.bullet.rectangle"
-        case .browser: "globe"
         }
     }
 
@@ -117,7 +116,6 @@ enum Section: String, CaseIterable, Identifiable {
         case .slack: "slack.png"
         case .github: "github.svg"
         case .linear: "linear.svg"
-        case .browser: "chrome.svg"
         }
     }
     /// Always nil now. Every badge that exists is real and comes from the model via
@@ -221,12 +219,6 @@ final class AppModel {
     /// point of an inbox is seeing at a glance whether anything wants you, and a hidden
     /// list cannot do that.
     var slackColumn: SlackColumn = .dms
-
-    /// Apps a section hands off to. Slack and Browser have no page of our own, so
-    /// the honest behaviour is to drive the real app rather than show an empty tab.
-    private static let handoff: [Section: String] = [
-        .browser: "com.google.Chrome",
-    ]
 
     var current: Session? {
         guard groups.indices.contains(groupIndex) else { return nil }
@@ -629,9 +621,8 @@ final class AppModel {
             case .left:  free.tileFocusedWindow(.left);  macroDuringHold = true; return true
             case .right: free.tileFocusedWindow(.right); macroDuringHold = true; return true
             case .up:    free.tileFocusedWindow(.full);  macroDuringHold = true; return true
-            // Down is reserved — consumed so it does not move the ring mid-chord, but it
-            // tiles nothing until there is a fourth position worth binding.
-            case .down:  macroDuringHold = true; return true
+            // ↓ completes the set: ← left half, → right half, ↑ fill, ↓ bottom half.
+            case .down:  free.tileFocusedWindow(.bottom); macroDuringHold = true; return true
             // LT + Ⓐ opens the target in a new tab. Plain Ⓐ follows through in the current one,
             // which is what it always should have done — the new tab used to happen by accident
             // because ambient Command leaked into the synthetic click.
@@ -899,7 +890,6 @@ final class AppModel {
         case .goAgents:    select(.agents)
         case .goSlack:     select(.slack)
         case .goGithub:    select(.github)
-        case .goBrowser:   select(.browser)
         case .nextRepo:    moveGroup(1)
         case .prevRepo:    moveGroup(-1)
         case .nextSession: moveItem(1)
@@ -1006,11 +996,10 @@ final class AppModel {
 
     func select(_ target: Section) {
         section = target
-        if let bundleID = Self.handoff[target] {
-            free.activate(bundleID: bundleID)
-        } else if free.active {
-            exitFreeMode()
-        }
+        // Leaving free mode when you pick a section of our own. Every section has a real page
+        // now, so there is nothing left to hand off to an external app — the dict that used to do
+        // that went away with the Browser tab.
+        if free.active { exitFreeMode() }
         // Landing on GitHub re-pulls, so the list is current each time you open it
         // rather than frozen at launch.
         if target == .github { Task { await loadPRs() } }
@@ -1167,7 +1156,6 @@ final class AppModel {
     func exitFreeMode() {
         free.active = false
         NSApp.activate(ignoringOtherApps: true)
-        if Self.handoff[section] != nil { section = .agents }
     }
 
     /// Spawns the Node sidecar and decodes its JSON. The sidecar owns the SDK
