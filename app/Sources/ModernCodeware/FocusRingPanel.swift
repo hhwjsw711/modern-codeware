@@ -39,7 +39,8 @@ final class FocusRingPanel {
     func update(active: Bool, target: FreeMode.Target?, appName: String, targetCount: Int,
                 trusted: Bool, voice: VoiceOverlayState?,
                 agentRun: AgentRun?, switcher: [FreeMode.SwitcherEntry],
-                switcherIndex: Int, scrolling: Bool, cursorMode: Bool) {
+                switcherIndex: Int, scrolling: Bool, cursorMode: Bool,
+                agentScroll: CGFloat, onAgentExtent: ((CGFloat) -> Void)?) {
         let desktop = Self.desktop
         panel?.setFrame(desktop, display: false)
         state.desktop = desktop
@@ -55,6 +56,8 @@ final class FocusRingPanel {
         state.switcherIndex = switcherIndex
         state.scrolling = scrolling
         state.cursorMode = cursorMode
+        state.agentScroll = agentScroll
+        state.onAgentExtent = onAgentExtent
     }
 
     private func build() {
@@ -96,6 +99,11 @@ final class OverlayState {
     var switcherIndex = 0
     var scrolling = false
     var cursorMode = false
+    /// Left-stick offset for the agent card, and a callback so the card can report how tall
+    /// its text is. The panel is a pushed snapshot, so it cannot reach the model directly —
+    /// without the callback the model could not clamp the scroll to the real extent.
+    var agentScroll: CGFloat = 0
+    var onAgentExtent: ((CGFloat) -> Void)?
     var desktop: CGRect = .zero
     var primaryMaxY: CGFloat = 0
 }
@@ -134,6 +142,7 @@ private struct FreeModeOverlay: View {
     private var switcherIndex: Int { state.switcherIndex }
     private var scrolling: Bool { state.scrolling }
     private var cursorMode: Bool { state.cursorMode }
+    private var agentScroll: CGFloat { state.agentScroll }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -198,7 +207,8 @@ private struct FreeModeOverlay: View {
                             // to dismiss. A question — or any failure — still shows the full
                             // reply, because there the text is the whole point.
                             if run.wantsAnswer || !run.ok {
-                                AgentRunView(run: run)
+                                AgentRunView(run: run, scroll: agentScroll,
+                                             onExtent: { state.onAgentExtent?($0) })
                             } else {
                                 doneChip
                             }

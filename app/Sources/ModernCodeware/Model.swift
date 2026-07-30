@@ -566,6 +566,10 @@ final class AppModel {
         // the model, for the same reason navMatch is not. "Wait till I confirm" has to mean it
         // even when the model would rather be helpful.
         uiControl.holdCommits = Self.asksForConfirmation(text)
+        // The answer that is coming should start at its first line, not wherever the previous
+        // surface left the offset.
+        readingScroll = 0
+        pinnedToBottom = false
         agentRun.start(prompt: text, cwd: cwd, sessionId: agentRun.lastSessionId,
                        uiPort: uiControl.port, uiToken: uiControl.token,
                        holdCommits: uiControl.holdCommits)
@@ -660,7 +664,10 @@ final class AppModel {
 
     func leftStick(_ y: Float) {
         stickY = y
-        if free.active { leftStickFree(y); return }
+        // A finished answer owns the stick before free mode does, for the same reason it owns
+        // Ⓑ: it is the frontmost thing on screen. Without this, scrolling a long reply while
+        // out over another app scrolled that app instead and the text stayed unreachable.
+        if free.active, !agentRun.finished { leftStickFree(y); return }
         let deadzone: Float = 0.18
         let wasActive = stickY != 0
         stickY = abs(y) < deadzone ? 0 : y
@@ -769,8 +776,15 @@ final class AppModel {
     /// rather than at open time: the extent is not known until after layout, so setting
     /// the offset when the thread loads would set it against a stale zero.
     func reportReadingExtent(_ extent: CGFloat) {
+        let overflowed = extent > 1 && readingExtent <= 1
         readingExtent = extent
-        if pinnedToBottom { readingScroll = extent }
+        // A conversation opens at its newest message; an ANSWER opens at its first word. Same
+        // callback serves both surfaces, so the pin has to be off while the card is up or a
+        // long reply would appear scrolled to its own end.
+        if pinnedToBottom, !agentRun.finished { readingScroll = extent }
+        if overflowed, agentRun.finished {
+            Diag.log("agent: answer overflows the card — \(Int(extent))pt scrollable")
+        }
     }
 
     var currentActivity: Activity? {

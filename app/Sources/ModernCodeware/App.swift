@@ -62,17 +62,27 @@ struct ModernCodewareApp: App {
     /// instead of observing the model, so each of these has to trigger a push — and
     /// `level` moves at the 30Hz pump, which is what animates the meter.
     private var ringKey: String {
-        [String(model.free.focus), String(model.free.targets.count),
-         String(model.free.trusted), String(model.free.dismissed),
-         String(describing: model.section),
-         String(describing: model.voiceMode), String(describing: voice.asrState),
-         voice.liveText, String(voice.level), String(model.triggerPressure),
-         String(model.free.switcher.count), String(model.free.switcherIndex),
-         String(model.free.scrolling), String(model.free.cursorMode),
-         // Free-mode engagement and agent-run state gate the panel's chrome and card, so a
-         // change in either has to trigger a push.
-         String(model.free.active), String(model.agentRun.running), String(model.agentRun.finished)]
-            .joined(separator: "|")
+        // Split into three sub-expressions on purpose. As one literal this exceeded the type
+        // checker's budget — the same failure the comment above records, hit again by adding
+        // two elements. Keep them grouped rather than appending to whichever is shortest.
+        let ring: [String] = [
+            String(model.free.focus), String(model.free.targets.count),
+            String(model.free.trusted), String(model.free.dismissed),
+            String(model.free.scrolling), String(model.free.cursorMode),
+            String(model.free.switcher.count), String(model.free.switcherIndex),
+            String(model.free.active),
+        ]
+        let voiceKey: [String] = [
+            String(describing: model.section),
+            String(describing: model.voiceMode), String(describing: voice.asrState),
+            voice.liveText, String(voice.level), String(model.triggerPressure),
+        ]
+        // Agent state gates the card, and its scroll offset moves the text inside it.
+        let agent: [String] = [
+            String(model.agentRun.running), String(model.agentRun.finished),
+            String(Int(model.readingScroll)), String(Int(model.readingExtent)),
+        ]
+        return (ring + voiceKey + agent).joined(separator: "|")
     }
 
     /// The overlay lives in a separate panel, so it has to be handed state
@@ -100,7 +110,9 @@ struct ModernCodewareApp: App {
                     switcher: model.free.switcher,
                     switcherIndex: model.free.switcherIndex,
                     scrolling: model.free.scrolling,
-                    cursorMode: model.free.cursorMode)
+                    cursorMode: model.free.cursorMode,
+                    agentScroll: model.readingScroll,
+                    onAgentExtent: { model.reportReadingExtent($0) })
     }
 
     private func wirePad() {

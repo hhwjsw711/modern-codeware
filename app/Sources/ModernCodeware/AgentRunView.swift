@@ -26,23 +26,36 @@ struct ClaudeMark: View {
 /// so a one-line reply is a one-line card rather than a wall.
 struct AgentRunView: View {
     let run: AgentRun
+    /// Left-stick offset, so a long answer can be read. Driven by the model rather than held
+    /// here because the stick lives there and this view is a pushed snapshot.
+    let scroll: CGFloat
+    let onExtent: (CGFloat) -> Void
+
+    /// Ceiling, not a fixed height. A one-line answer stays a one-line card; anything longer
+    /// stops growing here and scrolls instead. Without this a long reply ran off the screen
+    /// entirely — the text past the bottom edge was simply unreachable.
+    private let maxTextHeight: CGFloat = 420
 
     var body: some View {
         HStack(alignment: .top, spacing: 14) {
             ClaudeMark(size: 22)
-            Text(run.responseText)
-                .optical(19, .medium)
-                .foregroundStyle(.white)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .textSelection(.enabled)
+            // sizesToContent: the card hugs short replies and only caps for long ones — the
+            // same treatment the voice transcript gets, and the reason a plain ScrollView is
+            // wrong here (it would take all offered height and make every answer tall).
+            StickScroll(offset: scroll, height: maxTextHeight,
+                        sizesToContent: true, extent: onExtent) {
+                Text(run.responseText)
+                    .optical(19, .medium)
+                    .foregroundStyle(.white)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .textSelection(.enabled)
+            }
             Image(systemName: "b.circle.fill")
                 .symbolRenderingMode(.palette)
                 .foregroundStyle(.black.opacity(0.82), .red)
                 .optical(19)
         }
         .padding(.horizontal, 22).padding(.vertical, 18)
-        // Hugs content up to a readable width, so short answers are small. No ScrollView, so
-        // there is no fit-to-content collapse; a long answer simply makes a taller card.
         .frame(width: 680, alignment: .leading)
         .fixedSize(horizontal: false, vertical: true)
         // Plain glass, no coloured outline: nothing else in the UI has a tinted border, and
