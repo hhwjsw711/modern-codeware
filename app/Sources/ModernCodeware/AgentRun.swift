@@ -119,7 +119,12 @@ final class AgentRun {
         currentCwd = cwd
         wantsAnswer = Self.isQuestion(prompt)
         runID += 1
-        Diag.log("agent: start in \(cwd)\(sessionId.map { " resume \($0)" } ?? "")")
+        // The prompt and the port both get logged, because "it said done and did nothing" cannot
+        // be diagnosed without them: a zero port means the sidecar omitted the whole screen-control
+        // section, so the agent had no hands and answered instead of acting — and that looks
+        // identical from the outside to a model that simply chose not to act.
+        Diag.log("agent: start in \(cwd)\(sessionId.map { " resume \($0)" } ?? "") "
+                 + "uiPort=\(uiPort) hold=\(holdCommits) prompt=\"\(prompt.prefix(80))\"")
 
         // uiPort/uiToken are the agent's hands on other apps. A zero port means the control
         // server never came up, and the sidecar then omits the UI section from its prompt

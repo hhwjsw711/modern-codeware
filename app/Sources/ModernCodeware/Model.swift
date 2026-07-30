@@ -509,6 +509,11 @@ final class AppModel {
             // Down is reserved — consumed so it does not move the ring mid-chord, but it
             // tiles nothing until there is a fourth position worth binding.
             case .down:  macroDuringHold = true; return true
+            // LT + Ⓐ opens the target in a new tab. Plain Ⓐ follows through in the current one,
+            // which is what it always should have done — the new tab used to happen by accident
+            // because ambient Command leaked into the synthetic click.
+            case .select:
+                if free.active { free.pressNewTab(); macroDuringHold = true; return true }
             default: break
             }
         }

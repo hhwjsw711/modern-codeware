@@ -499,7 +499,15 @@ final class FreeMode {
     ///
     /// CGEvent mouse coordinates share AX's global top-left space, so the frame
     /// needs no conversion here — unlike the overlay, which draws in Cocoa space.
-    private func click(_ frame: CGRect) {
+    /// A click, with modifiers stated explicitly rather than inherited.
+    ///
+    /// `flags` is assigned on every event even when empty, and that is the point.
+    /// `.combinedSessionState` inherits the CURRENT modifier state, so any Command left set —
+    /// by our own synthetic ⌘V or ⌘A, or by a key being held — silently turned every click into
+    /// ⌘-click. In a browser that means "open in a new tab", which is exactly the symptom:
+    /// pressing Ⓐ on a link or the + button spawned a tab instead of following it. Ambient
+    /// modifier state is never what a synthetic click wants.
+    private func click(_ frame: CGRect, modifiers: CGEventFlags = []) {
         let point = CGPoint(x: frame.midX, y: frame.midY)
         let source = CGEventSource(stateID: .combinedSessionState)
 
@@ -508,13 +516,22 @@ final class FreeMode {
         // hit-test state stays where it last saw the pointer and the click lands
         // there instead — which is why links appeared to do nothing. An explicit
         // mouseMoved updates it first.
-        CGEvent(mouseEventSource: source, mouseType: .mouseMoved,
-                mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap)
+        for type in [CGEventType.mouseMoved, .leftMouseDown, .leftMouseUp] {
+            guard let event = CGEvent(mouseEventSource: source, mouseType: type,
+                                      mouseCursorPosition: point, mouseButton: .left)
+            else { continue }
+            event.flags = modifiers
+            event.post(tap: .cghidEventTap)
+        }
+    }
 
-        CGEvent(mouseEventSource: source, mouseType: .leftMouseDown,
-                mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap)
-        CGEvent(mouseEventSource: source, mouseType: .leftMouseUp,
-                mouseCursorPosition: point, mouseButton: .left)?.post(tap: .cghidEventTap)
+    /// LT + Ⓐ. Command-click, which every browser reads as "open in a new tab" — so the modifier
+    /// that used to leak in by accident is now the deliberate way to ask for it.
+    func pressNewTab() {
+        guard let target = focused ?? anchor else { return }
+        Diag.log("freemode: cmd-click (new tab) '\(target.label.prefix(28))'")
+        click(target.frame, modifiers: .maskCommand)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.35) { self.refresh() }
     }
 
     /// Scroll wheel events at the focused element.

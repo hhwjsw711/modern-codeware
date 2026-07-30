@@ -79,7 +79,7 @@ Use this only when the task genuinely needs it, per the order above.
 
   curl -s ${A} ${B}/state
   curl -s ${A} -X POST -d '{"app":"Slack"}' ${B}/activate
-  curl -s ${A} "${B}/targets?q=alex"   # PREFER THIS: only targets whose label matches
+  curl -s ${A} "${B}/targets?q=alex&expect=Slack"   # PREFER THIS: filtered, and app-checked
   curl -s ${A} ${B}/targets            # every clickable target — big, use when searching blind
   curl -s ${A} ${B}/text        # what the screen SAYS — message bodies, article text
   curl -s ${A} -X POST -d '{"i":12,"generation":3}' ${B}/click
@@ -95,6 +95,11 @@ comes back thin, scroll and call it again rather than concluding the content is 
 Use ?q= whenever you know what you are looking for. A full listing is a couple of hundred
 targets and you fetch one per step, so filtering is most of the speed — the indices and the
 generation are identical either way, so a filtered result is just as clickable.
+
+Always pass expect=<App> on /targets. /activate now blocks until the app is really frontmost and
+409s if it never gets there, but expect= is what stops you reading a tree that belongs to
+something else — that exact race made a run activate TextEdit, snapshot Messages, find no text
+field, and report the job done.
 
 These rules are enforced by the API, not advice — it will refuse you:
 - GET /targets before clicking and pass its "generation". Anything that changes the screen

@@ -134,10 +134,15 @@ final class UIControlServer {
                 .first { $0.hasPrefix("q=") }
                 .map { String($0.dropFirst(2)) }
                 .flatMap { $0.replacingOccurrences(of: "+", with: " ").removingPercentEncoding }
+            // ?expect=TextEdit — refuse rather than hand back the wrong app's tree.
+            let expect = query.split(separator: "&")
+                .first { $0.hasPrefix("expect=") }
+                .map { String($0.dropFirst(7)) }
+                .flatMap { $0.replacingOccurrences(of: "+", with: " ").removingPercentEncoding }
 
             switch path {
             case "/state":      return state()
-            case "/targets":    return targets(matching: filter)
+            case "/targets":    return targets(matching: filter, expect: expect)
             case "/click":      return try click(json)
             case "/type":       return try type(json)
             case "/key":        return try key(json)
@@ -171,8 +176,19 @@ final class UIControlServer {
         ])
     }
 
-    private func targets(matching filter: String?) -> Data {
+    private func targets(matching filter: String?, expect: String? = nil) -> Data {
         let app = NSWorkspace.shared.frontmostApplication
+        // Asked for a specific app and got a different one: refuse. Returning the wrong tree is
+        // worse than returning nothing, because it looks like a valid answer.
+        if let want = expect?.lowercased(), !want.isEmpty {
+            let have = (app?.localizedName ?? "").lowercased()
+            if have.isEmpty || !(have.contains(want) || want.contains(have)) {
+                return Self.reply(409, [
+                    "error": "expected '\(expect!)' to be frontmost, but '\(app?.localizedName ?? "nothing")' is",
+                    "hint": "POST /activate first and check its response",
+                ])
+            }
+        }
         if app?.bundleIdentifier == Bundle.main.bundleIdentifier {
             return Self.reply(409, [
                 "error": "Modern Codeware is frontmost — activate the app you want to drive first",
@@ -311,9 +327,14 @@ final class UIControlServer {
             }
             try? await Task.sleep(for: .milliseconds(120))
         }
-        // Timed out. Say so plainly instead of reporting success and letting the next call fail.
-        return Self.reply(200, ["activated": app, "frontmost": frontmost, "ready": false,
-                                "hint": "it did not come forward in 4s — check /state"])
+        // A hard error, not 200-with-a-flag. The bug this whole path exists to fix was a
+        // success report that the caller skimmed past: it activated TextEdit, snapshotted
+        // Messages, found no text field and declared the job done. A status the caller cannot
+        // mistake for "fine" is the only reliable way to stop that.
+        return Self.reply(409, [
+            "error": "asked for '\(app)' but '\(frontmost)' is frontmost after 4s",
+            "hint": "it may not have launched — GET /state before acting",
+        ])
     }
 
     /// What the screen SAYS, as opposed to what can be clicked on it. /targets cannot answer
