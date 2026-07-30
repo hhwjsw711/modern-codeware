@@ -154,6 +154,20 @@ final class ControllerInput {
             Diag.log("pad-probe: \(profile.buttons.count) button keys — \(all)")
             Diag.log("pad-probe: buttonHome=\(pad.buttonHome != nil) "
                      + "buttonOptions=\(pad.buttonOptions != nil)")
+            // Which haptic localities exist decides where a notification rumble can be felt. The
+            // trigger detents already use leftTrigger/rightTrigger; whether the handles (the main
+            // rumble motors) are addressable is the question a notification cue depends on.
+            if let h = controller.haptics {
+                let names: [(String, GCHapticsLocality)] = [
+                    ("leftHandle", .leftHandle), ("rightHandle", .rightHandle),
+                    ("leftTrigger", .leftTrigger), ("rightTrigger", .rightTrigger),
+                    ("handles", .handles), ("all", .all),
+                ]
+                let ok = names.filter { h.supportedLocalities.contains($0.1) }.map(\.0)
+                Diag.log("pad-probe: haptic localities — \(ok.joined(separator: ", "))")
+            } else {
+                Diag.log("pad-probe: controller reports no haptics")
+            }
         }
 
         // Edge-triggered on press only. Named elements, never `pad.buttons` —
@@ -231,11 +245,15 @@ final class ControllerInput {
 
         bindTrigger(pad.leftTrigger,  key: "LT", kind: .talk, controller: controller)
         bindTrigger(pad.rightTrigger, key: "RT", kind: .dictate, controller: controller)
+        // The handle engines carry notifications, prepared once here since no button owns them.
+        prepareHaptics(for: "rightHandle", locality: .rightHandle, on: controller)
+        prepareHaptics(for: "leftHandle",  locality: .leftHandle,  on: controller)
     }
 
     private func bindTrigger(_ input: GCControllerButtonInput, key: String,
                              kind: PadTrigger, controller: GCController) {
-        prepareHaptics(for: key, on: controller)
+        prepareHaptics(for: key, locality: key == "LT" ? .leftTrigger : .rightTrigger,
+                       on: controller)
         input.valueChangedHandler = { [weak self] _, value, _ in
             guard let self else { return }
             let wasEngaged = engaged.contains(key)
@@ -253,26 +271,55 @@ final class ControllerInput {
         }
     }
 
-    /// Per-trigger haptics. Verified available: the controller reports
-    /// `Left Trigger` and `Right Trigger` as independent localities, so the
-    /// detent is felt under the finger that caused it.
-    private func prepareHaptics(for key: String, on controller: GCController) {
-        guard hapticEngines[key] == nil, let haptics = controller.haptics else { return }
-        let locality: GCHapticsLocality = key == "LT" ? .leftTrigger : .rightTrigger
-        guard haptics.supportedLocalities.contains(locality),
+    /// One haptic engine per locality, verified available (see FINDINGS / the pad probe): the
+    /// controller reports left/right trigger AND left/right handle as independent localities. The
+    /// triggers carry the PTT detent, felt under the finger that caused it; the handles carry
+    /// notifications, felt whether or not you are touching a trigger.
+    private func prepareHaptics(for key: String, locality: GCHapticsLocality,
+                                on controller: GCController) {
+        guard hapticEngines[key] == nil, let haptics = controller.haptics,
+              haptics.supportedLocalities.contains(locality),
               let engine = haptics.createEngine(withLocality: locality) else { return }
         try? engine.start()
         hapticEngines[key] = engine
     }
 
-    private func pulse(_ key: String) {
+    private func transient(_ time: TimeInterval, _ intensity: Float,
+                           _ sharpness: Float) -> CHHapticEvent {
+        CHHapticEvent(eventType: .hapticTransient, parameters: [
+            CHHapticEventParameter(parameterID: .hapticIntensity, value: intensity),
+            CHHapticEventParameter(parameterID: .hapticSharpness, value: sharpness),
+        ], relativeTime: time)
+    }
+
+    private func play(_ events: [CHHapticEvent], on key: String) {
         guard let engine = hapticEngines[key] else { return }
-        let event = CHHapticEvent(eventType: .hapticTransient, parameters: [
-            CHHapticEventParameter(parameterID: .hapticIntensity, value: 0.7),
-            CHHapticEventParameter(parameterID: .hapticSharpness, value: 0.9),
-        ], relativeTime: 0)
-        guard let pattern = try? CHHapticPattern(events: [event], parameters: []),
+        guard let pattern = try? CHHapticPattern(events: events, parameters: []),
               let player = try? engine.makePlayer(with: pattern) else { return }
         try? player.start(atTime: CHHapticTimeImmediate)
+    }
+
+    /// The PTT detent: one sharp tick under the trigger.
+    private func pulse(_ key: String) {
+        play([transient(0, 0.7, 0.9)], on: key)
+    }
+
+    /// A run-ended notification on the right handle, so you feel it across the room without
+    /// watching the screen. Two distinct feels, matching what the run wants: `.done` is a single
+    /// soft bump (finished, nothing needed), `.attention` a firm double (an answer to read, or a
+    /// failure) — the same split the screen makes between the card that auto-dismisses and the one
+    /// that waits. Right handle because that is where "the agent" lives in the haptic vocabulary;
+    /// the left is reserved for messages.
+    func notify(_ notice: AgentNotice) {
+        // Logged because the motor is the one effect I cannot observe from a test — this line is
+        // the proof the path ran and the engine was live, short of feeling it.
+        Diag.log("haptic: notify \(notice) — rightHandle engine "
+                 + (hapticEngines["rightHandle"] != nil ? "ready" : "MISSING (no controller?)"))
+        switch notice {
+        case .done:
+            play([transient(0, 0.5, 0.4)], on: "rightHandle")
+        case .attention:
+            play([transient(0, 0.95, 0.7), transient(0.14, 0.95, 0.7)], on: "rightHandle")
+        }
     }
 }

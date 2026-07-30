@@ -10,6 +10,13 @@ struct AgentEvent: Identifiable {
     let body: String
 }
 
+/// What a finished run wants from you, so the notifier can pick a feel.
+///
+/// The distinction is the whole point: an acknowledged instruction that cleared itself is a
+/// quiet "done", but an answer waiting to be read or a failure that must not be missed is a
+/// "come back". Same as the screen already treats them — one auto-dismisses, the other waits.
+enum AgentNotice { case done, attention }
+
 /// Runs a spoken task through the user's own Claude Code and streams what it does.
 ///
 /// The work happens in the `agent.mjs` sidecar, which drives the `claude` CLI; this side
@@ -25,6 +32,14 @@ final class AgentRun {
     private(set) var ok = false
     /// What the run is doing, for the header: the task, then a closing summary.
     private(set) var title = ""
+
+    /// Fired once when a run ends, so something off-screen — a controller rumble — can tell you
+    /// without you watching. Set by the app, which owns the controller; AgentRun stays ignorant of
+    /// how the notice is delivered.
+    var onNotify: ((AgentNotice) -> Void)?
+    /// Guards against a double-fire: only one of fail()/ended() runs per start, but a flag makes
+    /// that a guarantee rather than a thing to re-verify every time the flow changes.
+    private var notified = false
 
     /// The session the CLI reported for the last run, and the directory it ran in. Threaded
     /// into the next command so LT is one continuous conversation, not a fresh session each
@@ -119,6 +134,7 @@ final class AgentRun {
     func start(prompt: String, cwd: String, sessionId: String?,
                uiPort: UInt16 = 0, uiToken: String = "", holdCommits: Bool = false) {
         guard !running else { return }
+        notified = false
         guard let node = AppModel.nodePath else {
             fail("node not found on PATH"); return
         }
@@ -294,6 +310,10 @@ final class AgentRun {
         }
         title = ok ? "Done" : (events.contains { $0.kind == .error } ? "Failed" : "Stopped")
         Diag.log("agent: ended ok=\(ok) events=\(events.count)")
+        // A clean, self-clearing acknowledgement is a quiet "done"; anything that will sit on
+        // screen waiting for you — an answer to read, or a failure — is a "come back". Same split
+        // the auto-dismiss below makes.
+        signalOutcome(ok && !wantsAnswer ? .done : .attention)
 
         // An acknowledged instruction clears itself. Only this case: a question's answer waits
         // for Ⓑ because you are reading it, and a failure waits because it is the one outcome
@@ -315,5 +335,14 @@ final class AgentRun {
         finished = true
         ok = false
         title = "Failed"
+        signalOutcome(.attention)
+    }
+
+    /// Fire the end-of-run notice exactly once. Both fail() and ended() route through here; only
+    /// one runs per start, and the flag makes "once" a guarantee rather than an assumption.
+    private func signalOutcome(_ notice: AgentNotice) {
+        guard !notified else { return }
+        notified = true
+        onNotify?(notice)
     }
 }

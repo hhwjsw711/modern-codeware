@@ -81,7 +81,8 @@ Per-handle and per-trigger localities are independently addressable
 | Event | Feedback |
 |---|---|
 | Slack DM | left handle, short |
-| Agent needs you | right handle, double |
+| Agent finished, waiting on you | right handle, firm double — **live** |
+| Agent finished, self-cleared | right handle, soft single — **live** |
 | PTT engaged | trigger detent on LT/RT |
 
 Haptics don't compete with TTS for the audio channel, which makes them the right

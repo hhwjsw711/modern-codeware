@@ -174,6 +174,15 @@ struct ModernCodewareApp: App {
                             model.free.tileFocusedWindow(tile)
                         }
                     }
+                    // Self-test hook: MCW_NOTIFY_TEST=done|attention fires the run-ended cue
+                    // through the real path (AgentRun.onNotify → the controller), so the wiring
+                    // and the two feels can be checked without waiting on a real agent run.
+                    if let which = ProcessInfo.processInfo.environment["MCW_NOTIFY_TEST"] {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 4.0) {
+                            model.agentRun.onNotify?(which == "done" ? .done : .attention)
+                            Diag.log("notify-test: fired \(which)")
+                        }
+                    }
                     // Self-test hook: MCW_HIDE_TEST=1 hides our own app after making it frontmost,
                     // then logs whether it actually went hidden. Deterministic on self for the same
                     // reason the tile test is — holding another app in front races the machine.
@@ -309,5 +318,9 @@ struct ModernCodewareApp: App {
                 MainActor.assumeIsolated { model.rightStick(x, y) }
             }
         )
+        // The controller is the thing that can reach you when you are not looking, so a finished
+        // run rumbles it. Wired here because this is the one place that holds both the run and the
+        // pad; AgentRun stays unaware there is a controller at all.
+        model.agentRun.onNotify = { [pad] notice in pad?.notify(notice) }
     }
 }
