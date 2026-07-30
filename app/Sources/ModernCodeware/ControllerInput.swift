@@ -280,6 +280,14 @@ final class ControllerInput {
         guard hapticEngines[key] == nil, let haptics = controller.haptics,
               haptics.supportedLocalities.contains(locality),
               let engine = haptics.createEngine(withLocality: locality) else { return }
+        // Keep it alive rather than let it idle-shut-down between uses, and bring it back if the
+        // media server resets. The notification engine can sit unused for minutes, which is
+        // exactly when a stopped engine turns the next play into a silent no-op.
+        engine.isAutoShutdownEnabled = false
+        engine.resetHandler = { [weak engine] in try? engine?.start() }
+        engine.stoppedHandler = { reason in
+            Diag.log("haptic: \(key) engine stopped — reason \(reason.rawValue)")
+        }
         try? engine.start()
         hapticEngines[key] = engine
     }
@@ -294,9 +302,18 @@ final class ControllerInput {
 
     private func play(_ events: [CHHapticEvent], on key: String) {
         guard let engine = hapticEngines[key] else { return }
-        guard let pattern = try? CHHapticPattern(events: events, parameters: []),
-              let player = try? engine.makePlayer(with: pattern) else { return }
-        try? player.start(atTime: CHHapticTimeImmediate)
+        // Start before every play. start() on a running engine is a cheap no-op; on one that has
+        // stopped — idle, app backgrounded, media reset — it is the difference between a buzz and
+        // silence. This is why the earlier "engine ready" log lied: the object was there, the
+        // engine was not running.
+        do {
+            try engine.start()
+            let pattern = try CHHapticPattern(events: events, parameters: [])
+            let player = try engine.makePlayer(with: pattern)
+            try player.start(atTime: CHHapticTimeImmediate)
+        } catch {
+            Diag.log("haptic: play on \(key) failed — \(error.localizedDescription)")
+        }
     }
 
     /// The PTT detent: one sharp tick under the trigger.
@@ -311,10 +328,10 @@ final class ControllerInput {
     /// that waits. Right handle because that is where "the agent" lives in the haptic vocabulary;
     /// the left is reserved for messages.
     func notify(_ notice: AgentNotice) {
-        // Logged because the motor is the one effect I cannot observe from a test — this line is
-        // the proof the path ran and the engine was live, short of feeling it.
-        Diag.log("haptic: notify \(notice) — rightHandle engine "
-                 + (hapticEngines["rightHandle"] != nil ? "ready" : "MISSING (no controller?)"))
+        // Logged because the motor is the one effect a test cannot observe. play() logs its own
+        // failure, so silence here plus no failure line means the pattern really was submitted.
+        Diag.log("haptic: notify \(notice)"
+                 + (hapticEngines["rightHandle"] == nil ? " — no rightHandle engine (controller?)" : ""))
         switch notice {
         case .done:
             play([transient(0, 0.5, 0.4)], on: "rightHandle")
