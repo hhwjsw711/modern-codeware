@@ -1382,7 +1382,22 @@ final class FreeMode {
     // MARK: Window tiling
 
     /// Where LT + a D-pad direction snaps the focused window.
-    enum Tile { case left, right, full, bottom }
+    enum Tile { case left, right, full }
+
+    /// ⌘H — hide the frontmost app. LT + ↓, alongside the tiling chords: ← left half, → right
+    /// half, ↑ fill, ↓ get it out of the way entirely. Works on our own app too, since when
+    /// Modern Codeware is frontmost it IS the frontmost application — the same uniformity the
+    /// tiling has, without a self-special-case, because NSRunningApplication.hide() handles both.
+    func hideFrontmostApp() {
+        // Literally ⌘H, not NSRunningApplication.hide() — that returned false and left the app on
+        // screen when tried on both another app and ourselves, whereas the keystroke hits the
+        // frontmost app's standard Hide menu item the same way the user pressing ⌘H would. It is
+        // also the same mechanism the rest of free mode uses to drive apps (⌘V paste, ⌘⌫ clear),
+        // so it inherits the explicit-flags handling those already needed.
+        let name = NSWorkspace.shared.frontmostApplication?.localizedName ?? "?"
+        postKey(4, flags: .maskCommand)   // 4 = kVK_ANSI_H
+        Diag.log("freemode: hide \(name) — ⌘H")
+    }
 
     /// Move and resize the frontmost app's focused window through the Accessibility API —
     /// left half, right half, or fill. `full` sets the window to the screen's *visible*
@@ -1420,8 +1435,6 @@ final class FreeMode {
         case .left:  target = CGRect(x: vf.minX, y: vf.minY, width: vf.width / 2, height: vf.height)
         case .right: target = CGRect(x: vf.midX, y: vf.minY, width: vf.width / 2, height: vf.height)
         case .full:  target = vf
-        // AX space is y-down, so the bottom half starts at the vertical midpoint.
-        case .bottom: target = CGRect(x: vf.minX, y: vf.midY, width: vf.width, height: vf.height / 2)
         }
         Diag.log("freemode: tile \(tile) \(app.localizedName ?? "?")")
 
@@ -1445,9 +1458,6 @@ final class FreeMode {
         case .left:  target = NSRect(x: vf.minX, y: vf.minY, width: vf.width / 2, height: vf.height)
         case .right: target = NSRect(x: vf.midX, y: vf.minY, width: vf.width / 2, height: vf.height)
         case .full:  target = vf
-        // NSWindow space is y-up, so the bottom half sits at the minimum y — the opposite end
-        // from the AX path above, for the same visual result.
-        case .bottom: target = NSRect(x: vf.minX, y: vf.minY, width: vf.width, height: vf.height / 2)
         }
         // Immediate, not animated — the AX path tiles other apps instantly, and an animated
         // own-window resize was the one that felt different.

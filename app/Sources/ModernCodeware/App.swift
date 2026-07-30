@@ -164,8 +164,7 @@ struct ModernCodewareApp: App {
                     // controller in hand. Env-gated, inert in normal use.
                     if let name = ProcessInfo.processInfo.environment["MCW_TILE_TEST"] {
                         let tile: FreeMode.Tile = switch name {
-                            case "left": .left; case "right": .right
-                            case "full": .full; default: .bottom
+                            case "left": .left; case "right": .right; default: .full
                         }
                         DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) {
                             // Force our own app frontmost so the tile routes through the own-window
@@ -173,6 +172,21 @@ struct ModernCodewareApp: App {
                             // app in front races whatever the machine is actually doing.
                             NSApp.activate(ignoringOtherApps: true)
                             model.free.tileFocusedWindow(tile)
+                        }
+                    }
+                    // Self-test hook: MCW_HIDE_TEST=1 hides our own app after making it frontmost,
+                    // then logs whether it actually went hidden. Deterministic on self for the same
+                    // reason the tile test is — holding another app in front races the machine.
+                    if let mode = ProcessInfo.processInfo.environment["MCW_HIDE_TEST"] {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 5.0) {
+                            // "self" activates our app first (deterministic self-hide); anything
+                            // else hides whatever the shell has left frontmost — the real path
+                            // LT+↓ takes on another app.
+                            if mode == "self" { NSApp.activate(ignoringOtherApps: true) }
+                            model.free.hideFrontmostApp()
+                            DispatchQueue.main.asyncAfter(deadline: .now() + 0.5) {
+                                Diag.log("hide-test: NSApp.isHidden=\(NSApp.isHidden)")
+                            }
                         }
                     } }
         }

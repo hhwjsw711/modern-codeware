@@ -621,8 +621,9 @@ final class AppModel {
             case .left:  free.tileFocusedWindow(.left);  macroDuringHold = true; return true
             case .right: free.tileFocusedWindow(.right); macroDuringHold = true; return true
             case .up:    free.tileFocusedWindow(.full);  macroDuringHold = true; return true
-            // ↓ completes the set: ← left half, → right half, ↑ fill, ↓ bottom half.
-            case .down:  free.tileFocusedWindow(.bottom); macroDuringHold = true; return true
+            // ↓ hides the frontmost app — ⌘H. The set is ← left half, → right half, ↑ fill,
+            // ↓ get it out of the way.
+            case .down:  free.hideFrontmostApp(); macroDuringHold = true; return true
             // LT + Ⓐ opens the target in a new tab. Plain Ⓐ follows through in the current one,
             // which is what it always should have done — the new tab used to happen by accident
             // because ambient Command leaked into the synthetic click.
