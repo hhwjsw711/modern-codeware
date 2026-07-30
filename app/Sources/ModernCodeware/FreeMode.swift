@@ -1063,7 +1063,34 @@ final class FreeMode {
         let name: String
         let bundleID: String
         let icon: NSImage?
+        var favourite = false
         static func == (a: Self, b: Self) -> Bool { a.id == b.id }
+    }
+
+    /// Favourited apps, by bundle id.
+    ///
+    /// Keyed on bundle id rather than pid because a pid changes every launch and the point of a
+    /// favourite is that it outlives one. Persisted for the same reason.
+    private(set) var favourites: Set<String> =
+        Set(UserDefaults.standard.stringArray(forKey: "switcher.favourites") ?? [])
+
+    /// Ⓨ while the switcher is up.
+    func toggleFavourite() {
+        guard let entry = switcherSelection else { return }
+        if favourites.contains(entry.bundleID) {
+            favourites.remove(entry.bundleID)
+        } else {
+            favourites.insert(entry.bundleID)
+        }
+        UserDefaults.standard.set(Array(favourites), forKey: "switcher.favourites")
+        Diag.log("freemode: \(favourites.contains(entry.bundleID) ? "favourited" : "unfavourited") "
+                 + "\(entry.name)")
+        // Rebuild so it moves to its new place immediately, and keep the highlight ON it rather
+        // than on whatever slid into that index — the thing you just acted on should not vanish
+        // from under the cursor.
+        let keep = entry.bundleID
+        buildSwitcher()
+        if let moved = switcher.firstIndex(where: { $0.bundleID == keep }) { switcherIndex = moved }
     }
 
     /// Empty when closed. ⌘-Tab's model: the bumpers move a highlight and nothing
@@ -1083,8 +1110,16 @@ final class FreeMode {
     /// that as a side effect — one activation, and it happens on the press that also
     /// brings us into the foreground path.
     func cycleApp(_ delta: Int) {
-        if switcher.isEmpty { buildSwitcher() }
-        guard !switcher.isEmpty else { return }
+        // Opening is not also a move. It used to seed the index to the frontmost app and then
+        // apply the delta, so the first press landed one past wherever you already were — which
+        // is the least useful place to start. Now a press opens at the leftmost entry, so the
+        // apps you favourited are immediately under the cursor and Ⓐ is one press away.
+        if switcher.isEmpty {
+            buildSwitcher()
+            switcherIndex = 0
+            Diag.log("freemode: switcher opened → \(switcherSelection?.name ?? "?")")
+            return
+        }
         switcherIndex = (switcherIndex + delta + switcher.count) % switcher.count
         Diag.log("freemode: switcher → \(switcherSelection?.name ?? "?")")
     }
@@ -1094,16 +1129,17 @@ final class FreeMode {
             .filter { $0.activationPolicy == .regular
                 && $0.bundleIdentifier != Bundle.main.bundleIdentifier
                 && $0.bundleIdentifier != nil }
-            .sorted {
-                ($0.localizedName ?? "").localizedCaseInsensitiveCompare($1.localizedName ?? "")
-                    == .orderedAscending
-            }
         switcher = apps.map {
             SwitcherEntry(id: $0.processIdentifier, name: $0.localizedName ?? "?",
-                          bundleID: $0.bundleIdentifier ?? "", icon: $0.icon)
+                          bundleID: $0.bundleIdentifier ?? "", icon: $0.icon,
+                          favourite: favourites.contains($0.bundleIdentifier ?? ""))
         }
-        let frontPID = NSWorkspace.shared.frontmostApplication?.processIdentifier
-        switcherIndex = switcher.firstIndex { $0.id == frontPID } ?? 0
+        // Favourites to the left, alphabetical within each group. The whole point is that the
+        // apps you actually switch to are the first thing under the cursor.
+        .sorted {
+            $0.favourite != $1.favourite ? $0.favourite
+                : $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+        }
     }
 
     /// Ⓐ while the switcher is up.

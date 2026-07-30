@@ -352,6 +352,18 @@ private struct FreeModeOverlay: View {
                         RoundedRectangle(cornerRadius: 13)
                             .stroke(on ? Color.white.opacity(0.85) : .clear, lineWidth: 2)
                     }
+                    .overlay(alignment: .topTrailing) {
+                        // Rides the corner of the icon, like the unread pip on a Slack avatar —
+                        // an established shape here rather than a new one to learn. Outlined in
+                        // black so it reads against a light app icon as well as a dark one.
+                        if entry.favourite {
+                            Image(systemName: "star.fill")
+                                .optical(12)
+                                .foregroundStyle(.yellow)
+                                .shadow(color: .black.opacity(0.9), radius: 1.5)
+                                .offset(x: 3, y: -3)
+                        }
+                    }
                 }
             }
             // The name of the highlighted app only. Captions under every icon turned the
@@ -362,6 +374,7 @@ private struct FreeModeOverlay: View {
                 hint("lb.rectangle.roundedbottom", "prev")
                 hint("rb.rectangle.roundedbottom", "next")
                 hint("a.circle.fill", "switch")
+                hint("y.circle.fill", "favourite")
                 hint("b.circle.fill", "cancel")
             }
         }
