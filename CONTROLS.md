@@ -24,6 +24,10 @@ the screen says.
 | **LB / RB** | Previous / next section (TTS + scroll navigation) |
 | **Left stick** | Scroll the reading surface — hero message, or the voice transcript when it is up |
 | **L3** | Right-click at the cursor — or start/stop a recording when a region is armed |
+| **Share (tap)** | Play / pause — works over any app, even mid-run |
+| **Share + D-pad ↑↓** | Volume up / down |
+| **Share + D-pad ←→** | Previous / next track |
+| **Share + ⓨ** | Mute |
 | **Ⓐ held (cursor)** | Left button stays down — sweep to select text, release to finish |
 | **Right stick** | Move the cursor by hand — accelerates the longer you hold one direction. Ⓐ clicks it, and the ring adopts what is nearest |
 | **R3** | Region capture: once to fix a corner, again to take it. A band shows the region while you compose it, and a thumbnail in the corner shows the result. |

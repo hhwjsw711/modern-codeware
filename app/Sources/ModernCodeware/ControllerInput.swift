@@ -18,6 +18,9 @@ enum PadIntent {
     case markCorner
     /// L3, the left stick pressed in. Right click.
     case rightClick
+    /// Share pressed / released. The one free button on the pad, so it is the media modifier:
+    /// held, the D-pad becomes volume and track control and Ⓨ mutes; a bare tap is play/pause.
+    case mediaModDown, mediaModUp
 
     /// Name → intent, for the MCW_PAD_TEST self-test hook. Lives here next to the cases so a
     /// new intent cannot be added without this noticing.
@@ -38,6 +41,8 @@ enum PadIntent {
         case "remove", "x": self = .remove
         case "markcorner", "r3": self = .markCorner
         case "rightclick", "l3": self = .rightClick
+        case "sharedown": self = .mediaModDown
+        case "shareup": self = .mediaModUp
         default: return nil
         }
     }
@@ -133,6 +138,18 @@ final class ControllerInput {
         guard let pad = controller.extendedGamepad else { return }
         connection(true)
 
+        // Env-gated: dump every button the framework actually exposes by name, so a new binding
+        // is designed against what is addressable rather than what a raw element count implies.
+        // The count says 26 buttons exist; it does not say which have a GCExtendedGamepad property
+        // or a physicalInputProfile key we can hang a handler on — and only those are bindable.
+        if ProcessInfo.processInfo.environment["MCW_PAD_PROBE"] != nil {
+            let profile = controller.physicalInputProfile
+            let all = profile.buttons.keys.sorted().joined(separator: ", ")
+            Diag.log("pad-probe: \(profile.buttons.count) button keys — \(all)")
+            Diag.log("pad-probe: buttonHome=\(pad.buttonHome != nil) "
+                     + "buttonOptions=\(pad.buttonOptions != nil)")
+        }
+
         // Edge-triggered on press only. Named elements, never `pad.buttons` —
         // that collection includes stick-derived pseudo-buttons, so iterating
         // it makes stick deflection register as button presses.
@@ -173,6 +190,17 @@ final class ControllerInput {
         onPress(pad.buttonOptions,  .freeMode)
         onPress(pad.leftShoulder,   .sectionPrev)
         onPress(pad.rightShoulder,  .sectionNext)
+        // Share is the only unbound button on the pad (probe: 26 buttons, Share and the
+        // system-intercepted guide the sole free ones), so it is where media control goes. It is
+        // reached through the physicalInputProfile rather than a GCExtendedGamepad property
+        // because the profile is where it is exposed — the key string is the one the probe printed.
+        if let share = controller.physicalInputProfile.buttons["Button Share"] {
+            share.pressedChangedHandler = { [weak self] _, _, pressed in
+                self?.emit(pressed ? .mediaModDown : .mediaModUp)
+            }
+        } else {
+            Diag.log("pad: no Share button on this controller — media control unavailable")
+        }
 
         // Analog triggers drive the indicator continuously; engagement is a
         // hysteretic threshold so it cannot chatter.

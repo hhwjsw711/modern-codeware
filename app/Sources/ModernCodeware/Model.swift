@@ -332,6 +332,10 @@ final class AppModel {
     /// transcript that arrives on release is discarded instead of fired at the agent as an
     /// empty command. Reset at the start of each hold.
     private var macroDuringHold = false
+    /// Share held, and whether a media sub-action fired during this hold — so a bare tap can be
+    /// told from a hold-and-do-something and mapped to play/pause.
+    private var mediaMode = false
+    private var mediaActedDuringHold = false
 
     func trigger(_ kind: PadTrigger, pressure: Float, engaged: Bool) {
         triggerPressure = pressure
@@ -518,6 +522,45 @@ final class AppModel {
     }
 
     func padIntent(_ intent: PadIntent) -> Bool {
+        // Share-held media control, checked FIRST and so ahead of every other owner. Pausing what
+        // is playing has to work over any app, any section, even mid-agent-run — the whole point of
+        // a media key is that it does not care what is in front — so nothing below gets to claim
+        // the button before this does. When Share is not held every case here is inert, so this
+        // costs the rest of the routing nothing.
+        switch intent {
+        case .mediaModDown:
+            mediaMode = true
+            mediaActedDuringHold = false
+            return true
+        case .mediaModUp:
+            // A bare tap — pressed and released with no sub-action in between — is play/pause, the
+            // one media action worth a press this short. Same tap-vs-hold test LT uses to tell a
+            // command from the tail of a chord.
+            if mediaMode, !mediaActedDuringHold {
+                MediaKey.post(MediaKey.playPause)
+                Diag.log("media: play/pause")
+            }
+            mediaMode = false
+            return true
+        default:
+            break
+        }
+        if mediaMode {
+            // ↑↓ is volume and ←→ is track — the vertical-is-level, horizontal-is-timeline mapping
+            // a steering wheel and most remotes already use, so it needs no learning. The D-pad
+            // repeat gives held-to-keep-raising on volume for free; it also means holding ←/→ skips
+            // repeatedly, which is a fair reading of "hold to skip more".
+            switch intent {
+            case .up:    MediaKey.post(MediaKey.soundUp);   Diag.log("media: volume up");   mediaActedDuringHold = true; return true
+            case .down:  MediaKey.post(MediaKey.soundDown); Diag.log("media: volume down"); mediaActedDuringHold = true; return true
+            case .left:  MediaKey.post(MediaKey.previous);  Diag.log("media: previous");    mediaActedDuringHold = true; return true
+            case .right: MediaKey.post(MediaKey.next);      Diag.log("media: next");        mediaActedDuringHold = true; return true
+            case .paste: MediaKey.post(MediaKey.mute);      Diag.log("media: mute");        mediaActedDuringHold = true; return true
+            // Share does not trap the other buttons: anything that is not a media sub-action falls
+            // through to its normal job, so you are never stuck in "media mode".
+            default: break
+            }
+        }
         // A settled transcript owns the face buttons wherever it appears — the same
         // rule a decision card follows. Without this, free mode swallowed Ⓐ/Ⓑ and
         // sent them to the AX target instead, so the Copy/Clear captions on screen
@@ -656,6 +699,9 @@ final class AppModel {
         // follows whatever comes forward, so this is ⌘-Tab for the couch.
         case .sectionPrev: free.cycleApp(-1)
         case .sectionNext: free.cycleApp(1)
+        // Handled at the top of padIntent, before this block is ever reached — listed only so the
+        // switch stays exhaustive and a future media intent cannot be silently dropped here.
+        case .mediaModDown, .mediaModUp: break
         }
         return true
     }
