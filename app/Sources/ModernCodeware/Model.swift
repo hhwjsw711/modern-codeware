@@ -449,12 +449,17 @@ final class AppModel {
     /// one stick do fine work and long travel.
     private enum Pointer {
         static let deadzone: Float = 0.16
-        /// Pixels per frame at full deflection, before any boost.
-        static let speed: CGFloat = 22
-        /// Multiplier once the ramp is full.
-        static let boost: CGFloat = 3.6
+        /// Pixels per frame at full deflection, before any boost. This is the number you feel
+        /// off the line, and it was set too high — 22 crossed a third of the screen in the first
+        /// half second, so the ramp had nothing left to add and the whole thing read as fast
+        /// rather than accelerating.
+        static let speed: CGFloat = 15
+        /// Multiplier once the ramp is full. Raised as the floor came down, so the top end is
+        /// unchanged: 15 * 5.2 is within a pixel per frame of the old 22 * 3.6. Only the approach
+        /// to it is slower, which is the whole point — the fast end was never the complaint.
+        static let boost: CGFloat = 5.2
         /// Seconds of sustained deflection to get there.
-        static let rampTime: Double = 0.55
+        static let rampTime: Double = 0.75
     }
 
     func rightStick(_ x: Float, _ y: Float) {
