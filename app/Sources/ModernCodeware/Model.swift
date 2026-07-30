@@ -320,21 +320,18 @@ final class AppModel {
         resetReadingScroll()
     }
 
-    /// Set when an LT hold was spent on a window-tiling chord rather than speech, so the
-    /// transcript that arrives on release is discarded instead of fired at the agent as an
-    /// empty command. Reset at the start of each hold.
-    private var macroDuringHold = false
     /// Share held, and whether a media sub-action fired during this hold — so a bare tap can be
     /// told from a hold-and-do-something and mapped to play/pause.
     private var mediaMode = false
     private var mediaActedDuringHold = false
+    /// Menu (☰) held — the window-and-app control modifier.
+    private var menuHeld = false
 
     func trigger(_ kind: PadTrigger, pressure: Float, engaged: Bool) {
         triggerPressure = pressure
         switch (kind, engaged) {
         case (.talk, true):
             if voiceMode != .command {
-                macroDuringHold = false
                 voiceMode = .command
                 voice?.beginDictation(isCommand: true)
             }
@@ -534,6 +531,12 @@ final class AppModel {
             }
             mediaMode = false
             return true
+        case .menuModDown:
+            menuHeld = true
+            return true
+        case .menuModUp:
+            menuHeld = false
+            return true
         default:
             break
         }
@@ -594,7 +597,6 @@ final class AppModel {
             // Ⓧ widens the list to everything installed, so an app that is not open yet is still
             // reachable without leaving the switcher.
             case .remove: free.toggleShowAll()
-            case .menu:   free.closeSwitcher(); exitFreeMode()
             default: break
             }
             return true
@@ -611,34 +613,29 @@ final class AppModel {
             default: break
             }
         }
-        // LT held turns the D-pad into window tiling for the frontmost window — ← left half,
-        // → right half, ↑ fill — and this runs BEFORE the free-mode guard, so it also tiles
-        // our own window when Modern Codeware itself is in front. A chord: the ring's own
-        // ←→↑↓ still work when LT is not held. The hold is marked used so its transcript is
-        // discarded rather than sent to the agent as an empty command on release.
-        if voiceMode == .command {
+        // Menu (☰) held turns the D-pad and face buttons into window-and-app control. Moved here
+        // off LT so the trigger is purely push-to-talk — the two used to be conflated, so holding
+        // LT to speak a command also armed window tiling. Runs BEFORE the free-mode guard, so it
+        // also acts on our own window when Modern Codeware is frontmost. A chord: the ring's own
+        // ←→↑↓ still work when Menu is not held.
+        if menuHeld {
             switch intent {
-            case .left:  free.tileFocusedWindow(.left);  macroDuringHold = true; return true
-            case .right: free.tileFocusedWindow(.right); macroDuringHold = true; return true
-            case .up:    free.tileFocusedWindow(.full);  macroDuringHold = true; return true
+            case .left:  free.tileFocusedWindow(.left);  return true
+            case .right: free.tileFocusedWindow(.right); return true
+            case .up:    free.tileFocusedWindow(.full);  return true
             // ↓ hides the frontmost app — ⌘H. The set is ← left half, → right half, ↑ fill,
             // ↓ get it out of the way.
-            case .down:  free.hideFrontmostApp(); macroDuringHold = true; return true
-            // LT + Ⓐ opens the target in a new tab. Plain Ⓐ follows through in the current one,
-            // which is what it always should have done — the new tab used to happen by accident
-            // because ambient Command leaked into the synthetic click.
+            case .down:  free.hideFrontmostApp(); return true
+            // Ⓧ quits the frontmost app — ⌘Q. Ⓧ is close/delete everywhere else, so under the
+            // modifier it is "close the whole app". This replaced the old clear-field macro, which
+            // shared this chord and had to give way.
+            case .remove: free.quitFrontmostApp(); return true
+            // Menu + Ⓐ opens the target in a new tab; Menu + Ⓨ sends Return (Send, in a composer)
+            // — both only meaningful over an app free mode is driving.
             case .select:
-                if free.active { free.pressNewTab(); macroDuringHold = true; return true }
-            // LT + Ⓧ empties the field, for when a whole dictated sentence was wrong and
-            // backspacing it character by character is not a reasonable ask.
-            case .remove:
-                if free.active { free.clearField(); macroDuringHold = true; return true }
-            // LT + Ⓨ is Return. A chord rather than a face button because Return in a composer is
-            // Send, and a bare button would put "message a colleague" one twitch from "move the
-            // ring". Ⓐ was the obvious candidate and is worse: Ⓐ means "activate what the ring is
-            // on" everywhere, and making it contextual is how a half-dictated sentence gets sent.
+                if free.active { free.pressNewTab(); return true }
             case .paste:
-                if free.active { free.sendReturn(); macroDuringHold = true; return true }
+                if free.active { free.sendReturn(); return true }
             default: break
             }
         }
@@ -667,7 +664,6 @@ final class AppModel {
             }
         }
         switch intent {
-        case .menu:  exitFreeMode()
         case .left:  free.move(.left)
         case .right: free.move(.right)
         case .up:    free.move(.up)
@@ -692,8 +688,8 @@ final class AppModel {
         case .sectionPrev: free.cycleApp(-1)
         case .sectionNext: free.cycleApp(1)
         // Handled at the top of padIntent, before this block is ever reached — listed only so the
-        // switch stays exhaustive and a future media intent cannot be silently dropped here.
-        case .mediaModDown, .mediaModUp: break
+        // switch stays exhaustive and a future modifier intent cannot be silently dropped here.
+        case .mediaModDown, .mediaModUp, .menuModDown, .menuModUp: break
         }
         return true
     }
@@ -844,15 +840,7 @@ final class AppModel {
         // most, since the text lands in someone else's document, and it also meant
         // the transcript cleared itself before you could read it back.
         guard wasCommand else { return }
-        // A hold spent tiling windows produces no command — drop whatever audio it caught
-        // rather than firing an empty prompt at the agent.
-        if macroDuringHold {
-            macroDuringHold = false
-            voice?.liveText = ""
-            return
-        }
-        // Nothing said (or only noise): also not a command. Guards the agent against an
-        // empty prompt regardless of how the hold ended.
+        // Nothing said (or only noise): not a command. Guards the agent against an empty prompt.
         guard !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else {
             voice?.liveText = ""
             return

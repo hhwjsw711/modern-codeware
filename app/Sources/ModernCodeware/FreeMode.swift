@@ -1399,6 +1399,20 @@ final class FreeMode {
         Diag.log("freemode: hide \(name) — ⌘H")
     }
 
+    /// Quit the frontmost app. Menu + Ⓧ, where Ⓧ already reads as close/delete everywhere else,
+    /// so Ⓧ-under-the-modifier is "close the whole thing".
+    ///
+    /// terminate() rather than a synthetic ⌘Q — the keystroke that worked for ⌘H did NOT quit on
+    /// ⌘Q in testing (the app stayed up with no save sheet), whereas terminate() sends the proper
+    /// quit request and, like ⌘Q, still lets an app with unsaved work put up its own save prompt
+    /// rather than being force-killed. (This is the opposite of hide, where the API was the
+    /// unreliable one — so each is on whichever mechanism actually works.)
+    func quitFrontmostApp() {
+        guard let app = NSWorkspace.shared.frontmostApplication else { return }
+        let ok = app.terminate()
+        Diag.log("freemode: quit \(app.localizedName ?? "?") — terminate \(ok)")
+    }
+
     /// Move and resize the frontmost app's focused window through the Accessibility API —
     /// left half, right half, or fill. `full` sets the window to the screen's *visible*
     /// frame (below the menu bar, inside the Dock), deliberately NOT macOS's native

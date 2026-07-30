@@ -17,9 +17,15 @@ the screen says.
 
 | Input | Action |
 |---|---|
-| **Menu ☰** | Home. Returns to app, fullscreen, always. Never contextual. |
-| **View ⧉** | Toggle between our app and the last one — the free-mode hop |
-| **LT** (hold) | Command speech → router. Auto-mutes active call while held. |
+| **View ⧉** | Toggle between our app and the last one — the free-mode hop. This is "home". |
+| **Menu ☰** (hold) | Window-and-app modifier — see the chords below. No longer a home button; View is. |
+| **☰ + D-pad ←→** | Tile the frontmost app to the left / right half |
+| **☰ + D-pad ↑** | Fill the screen (not native fullscreen) |
+| **☰ + D-pad ↓** | Hide the frontmost app |
+| **☰ + Ⓧ** | Quit the frontmost app |
+| **☰ + Ⓐ** | Open the target in a new tab (free mode) |
+| **☰ + Ⓨ** | Return / Send (free mode) |
+| **LT** (hold) | Command speech → router. Auto-mutes active call while held. (Windows moved to ☰.) |
 | **RT** (hold) | Dictate → focused field. Auto-mutes active call while held. |
 | **LB / RB** | Previous / next section (TTS + scroll navigation) |
 | **Left stick** | Scroll the reading surface — hero message, or the voice transcript when it is up |
@@ -32,7 +38,6 @@ the screen says.
 | **Right stick** | Move the cursor by hand — accelerates the longer you hold one direction. Ⓐ clicks it, and the ring adopts what is nearest |
 | **R3** | Region capture: once to fix a corner, again to take it. A band shows the region while you compose it, and a thumbnail in the corner shows the result. |
 | **R3 then L3** | Record that region instead. L3 again stops, copies the clip, and previews it. |
-| **Share** | Magnify last block (free binding — only exists on direct connection) |
 | **D-pad ↑↓** | Move selection between messages |
 | **D-pad ←→** | Previous / next agent session |
 | **LB + RB** | **Panic** — stop TTS, agent generation, and dictation at once |
@@ -92,7 +97,6 @@ Global bindings live; face buttons and radials do not.
 | D-pad ←→ | move within a repo shelf |
 | D-pad ↑↓ | change repo shelf |
 | LB / RB | cycle sections |
-| ☰ | jump Home |
 | LT / RT | push-to-talk, analog-tracked, with trigger haptics |
 | Left stick | scroll the reading surface; in free mode, scroll the focused element |
 | Ⓐ | confirm a transcript — copies, and in free mode also pastes |
@@ -100,17 +104,19 @@ Global bindings live; face buttons and radials do not.
 | Ⓨ | paste the clipboard into the other app (free mode) |
 | LB / RB | in free mode: open the app switcher and move the highlight |
 | View ⧉ | hop out to the last app, or back to ours |
-| LT + d-pad ←/→ | tile the app in front to the left / right half |
-| LT + d-pad ↑ | fill the screen (not native fullscreen) |
+| ☰ + d-pad ←/→ | tile the app in front to the left / right half |
+| ☰ + d-pad ↑ | fill the screen (not native fullscreen) |
+| ☰ + d-pad ↓ | hide the frontmost app |
+| ☰ + Ⓧ | quit the frontmost app |
 | Ⓧ | delete: a session on the Agents shelf (armed, second press confirms), backspace in a field |
-| LT + Ⓐ | open the target in a new tab |
-| LT + Ⓧ | clear the whole field (⌘A then delete) |
+| ☰ + Ⓐ | open the target in a new tab |
+| Share (tap) | play/pause; +D-pad volume & track; +Ⓨ mute |
 | Ⓨ (switcher open) | favourite the highlighted app — favourites sort left, and the switcher opens on them |
 | Ⓧ (switcher open) | show every installed app, dimmed, not just the running ones |
 | LT + speak (Agents) | run the task through Claude Code in the focused session's repo, resuming it |
 | Right stick | drive the pointer directly, bypassing AX targeting |
 
-Not yet: Ⓧ, the radial, R3 magnify, the panic chord.
+Not yet: the Ⓨ radial, R3 magnify, the panic chord.
 
 **The app switcher commits on Ⓐ, not on the bumper.** LB/RB open a ⌘-Tab-style strip
 and move a highlight; Ⓐ switches, Ⓑ cancels. Beyond matching how switchers behave, the
@@ -139,9 +145,11 @@ cannot end up named for something other than what it does.
 
 ## Notes
 
-- **Menu ☰ is the one button that always works**, no matter how lost you are. Not the
-  Xbox Home button — it's exposed as `Button Home` but may be system-intercepted;
-  verify before binding anything load-bearing to it.
+- **View ⧉ is the way home** — it toggles between our app and the last one, so it always
+  gets you back to Modern Codeware. Menu ☰ used to be home but is now the window-and-app
+  modifier; the two buttons flank Share, and having both mean "home" was redundant.
+- **The Xbox guide (`Button Home`) is unbound** — it's exposed but may be system-intercepted,
+  so nothing load-bearing hangs on it. Share is the only other free button, and it is media.
 - **Don't iterate `extendedGamepad.buttons` blindly.** It includes stick-derived
   pseudo-buttons (`Left Thumbstick Up/Down/Left/Right`), so stick deflection
   masquerades as button presses. Read named elements explicitly.

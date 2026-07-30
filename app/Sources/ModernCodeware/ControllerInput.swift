@@ -3,7 +3,12 @@ import CoreHaptics
 
 /// Semantic intents, not raw buttons — views never see GameController.
 enum PadIntent {
-    case left, right, up, down, select, back, menu, sectionPrev, sectionNext
+    case left, right, up, down, select, back, sectionPrev, sectionNext
+    /// Menu (☰), right of Share, pressed / released. The window-and-app modifier: held, the
+    /// D-pad tiles and hides, Ⓐ opens a new tab, Ⓨ sends Return, Ⓧ quits the app. Moved here off
+    /// LT so the trigger is purely push-to-talk, and this button no longer just re-opens our app —
+    /// the View button left of Share already toggles that.
+    case menuModDown, menuModUp
     /// Ⓨ. Free mode only: push the clipboard into whatever holds keyboard focus.
     case paste
     /// Ⓐ released. A click is a press AND a release; binding both is what turns the existing
@@ -32,7 +37,8 @@ enum PadIntent {
         case "down": self = .down
         case "select", "a": self = .select
         case "back", "b": self = .back
-        case "menu": self = .menu
+        case "menudown": self = .menuModDown
+        case "menuup": self = .menuModUp
         case "sectionprev", "lb": self = .sectionPrev
         case "sectionnext", "rb": self = .sectionNext
         case "paste", "y": self = .paste
@@ -184,7 +190,12 @@ final class ControllerInput {
         onPress(pad.buttonX,        .remove)
         onPress(pad.rightThumbstickButton, .markCorner)
         onPress(pad.leftThumbstickButton,  .rightClick)
-        onPress(pad.buttonMenu,     .menu)
+        // Menu (☰), right of Share — a held modifier now, not a one-shot. Its old job (bring our
+        // app forward) is gone: the View button left of Share already toggles that, so this was a
+        // second button doing the same thing.
+        pad.buttonMenu.pressedChangedHandler = { [weak self] _, _, pressed in
+            self?.emit(pressed ? .menuModDown : .menuModUp)
+        }
         // `buttonOptions` is the View button. Verified present on this pad — the probe
         // reported Button Share, Button Home and Button Options as distinct elements.
         onPress(pad.buttonOptions,  .freeMode)
