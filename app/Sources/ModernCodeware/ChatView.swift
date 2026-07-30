@@ -33,6 +33,14 @@ private struct Transcript: View {
         VStack(alignment: .leading, spacing: 0) {
             header
             GeometryReader { geo in
+                // Fade measured in POINTS, with the content inset past it — the same fix the
+                // Slack columns needed. Fractional stops (0.05/0.95) scale with the viewport, so
+                // on a tall window the band swallowed the first turn and the transcript opened
+                // already dimmed. Clearance is its own number rather than fade + a nudge, because
+                // tying them together means shortening the fade drags the first line back in.
+                let fade: CGFloat = 28
+                let clearance: CGFloat = 40
+                let band = fade / max(geo.size.height, 1)
                 // The same stick-driven reader the Slack thread uses, so scrolling a conversation
                 // feels identical wherever you are.
                 StickScroll(offset: model.readingScroll, height: geo.size.height,
@@ -43,14 +51,15 @@ private struct Transcript: View {
                             TurnRow(turn: turn)
                         }
                     }
+                    .padding(.top, clearance)
                     .padding(.trailing, 8)
                 }
                 .mask(
                     // Dissolve under the bars rather than being sliced by them.
                     LinearGradient(stops: [
                         .init(color: .clear, location: 0),
-                        .init(color: .black, location: 0.05),
-                        .init(color: .black, location: 0.95),
+                        .init(color: .black, location: band),
+                        .init(color: .black, location: 1 - band * 1.6),
                         .init(color: .clear, location: 1),
                     ], startPoint: .top, endPoint: .bottom)
                 )
