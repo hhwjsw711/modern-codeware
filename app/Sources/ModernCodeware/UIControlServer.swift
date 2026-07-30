@@ -94,7 +94,7 @@ final class UIControlServer {
                     return
                 }
                 let body = String(decoding: buf[bodyStart...], as: UTF8.self)
-                let response = self.route(head: head, body: body)
+                let response = await self.route(head: head, body: body)
                 conn.send(content: response, completion: .contentProcessed { _ in conn.cancel() })
             }
         }
@@ -108,7 +108,7 @@ final class UIControlServer {
         return 0
     }
 
-    private func route(head: String, body: String) -> Data {
+    private func route(head: String, body: String) async -> Data {
         guard let request = head.split(separator: "\r\n").first else {
             return Self.reply(400, ["error": "bad request"])
         }
@@ -142,7 +142,7 @@ final class UIControlServer {
             case "/type":       return try type(json)
             case "/key":        return try key(json)
             case "/scroll":     return try scroll(json)
-            case "/activate":   return activate(json)
+            case "/activate":   return await activate(json)
             case "/text":       return text()
             case "/screenshot": return screenshot()
             default:            return Self.reply(404, ["error": "no such route"])
@@ -280,15 +280,40 @@ final class UIControlServer {
         return Self.reply(200, ["scrolled": dy, "generation": free.snapshotGeneration])
     }
 
-    private func activate(_ json: [String: Any]) -> Data {
+    /// Bring an app forward and DO NOT RETURN until it is actually frontmost.
+    ///
+    /// Measured: returning immediately cost two whole turns on every app switch — the agent
+    /// looked, saw the previous app still in front, and had to activate again. At six seconds
+    /// of model time per turn that was twelve seconds of pure waste, which is worse than
+    /// holding this connection open for a few hundred milliseconds. Waiting here also means the
+    /// reply can state what is frontmost as a fact rather than a hope.
+    private func activate(_ json: [String: Any]) async -> Data {
         guard let app = json["app"] as? String else {
             return Self.reply(400, ["error": "need app"])
         }
         guard free.activate(appNamed: app) else {
             return Self.reply(404, ["error": "no app named '\(app)'"])
         }
-        return Self.reply(200, ["activated": app,
-                                "note": "give it a moment, then GET /targets"])
+        // Poll rather than trust a notification: a cold launch can take a second, and the
+        // workspace notification was measured not to fire reliably for every transition.
+        let deadline = Date().addingTimeInterval(4)
+        var frontmost = ""
+        while Date() < deadline {
+            frontmost = NSWorkspace.shared.frontmostApplication?.localizedName ?? ""
+            if frontmost.lowercased().contains(app.lowercased())
+                || app.lowercased().contains(frontmost.lowercased()), !frontmost.isEmpty {
+                // Give the window a beat to draw before anyone walks its tree, or the first
+                // snapshot catches a half-built UI.
+                try? await Task.sleep(for: .milliseconds(350))
+                free.refresh()
+                return Self.reply(200, ["activated": app, "frontmost": frontmost,
+                                        "ready": true])
+            }
+            try? await Task.sleep(for: .milliseconds(120))
+        }
+        // Timed out. Say so plainly instead of reporting success and letting the next call fail.
+        return Self.reply(200, ["activated": app, "frontmost": frontmost, "ready": false,
+                                "hint": "it did not come forward in 4s — check /state"])
     }
 
     /// What the screen SAYS, as opposed to what can be clicked on it. /targets cannot answer
