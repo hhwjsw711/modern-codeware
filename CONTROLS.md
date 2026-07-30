@@ -28,7 +28,10 @@ the screen says.
 | **☰ + Ⓨ** | Return / Send (free mode) |
 | **LT** (hold) | Command speech → router. Auto-mutes active call while held. (Windows moved to ☰.) |
 | **RT** (hold) | Dictate → focused field. Auto-mutes active call while held. |
-| **LB / RB** | Previous / next section (TTS + scroll navigation) |
+| **RB** | Next section — and in free mode, the app switcher (D-pad moves the highlight, Ⓐ commits) |
+| **LB** (tap) | Previous section |
+| **LB** (hold) | App-specific modifier — holding it shows this app's actions on screen |
+| **LB + Ⓐ/Ⓨ/Ⓧ/D-pad** | Whatever that means in the app in front. Slack: jump-to, reply-nearest, all-unreads, prev/next unread. Chrome: address bar, new/close tab, prev/next tab. Linear: palette, new issue |
 | **Left stick** | Scroll the reading surface — hero message, or the voice transcript when it is up |
 | **L3** | Right-click at the cursor — or start/stop a recording when a region is armed |
 | **Share (tap)** | Play / pause — works over any app, even mid-run |

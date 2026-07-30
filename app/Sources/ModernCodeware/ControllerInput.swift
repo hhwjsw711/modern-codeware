@@ -9,6 +9,10 @@ enum PadIntent {
     /// LT so the trigger is purely push-to-talk, and this button no longer just re-opens our app —
     /// the View button left of Share already toggles that.
     case menuModDown, menuModUp
+    /// LB pressed / released. Tap cycles a section as it always did; HELD it is the app-specific
+    /// modifier, so LB + a face button runs whatever that action means in the app in front. Same
+    /// tap-versus-hold shape Share already uses for media, which is what makes it safe to overload.
+    case appModDown, appModUp
     /// Ⓨ. Free mode only: push the clipboard into whatever holds keyboard focus.
     case paste
     /// Ⓐ released. A click is a press AND a release; binding both is what turns the existing
@@ -39,6 +43,8 @@ enum PadIntent {
         case "back", "b": self = .back
         case "menudown": self = .menuModDown
         case "menuup": self = .menuModUp
+        case "appdown": self = .appModDown
+        case "appup": self = .appModUp
         case "sectionprev", "lb": self = .sectionPrev
         case "sectionnext", "rb": self = .sectionNext
         case "paste", "y": self = .paste
@@ -226,7 +232,12 @@ final class ControllerInput {
         // `buttonOptions` is the View button. Verified present on this pad — the probe
         // reported Button Share, Button Home and Button Options as distinct elements.
         onPress(pad.buttonOptions,  .freeMode)
-        onPress(pad.leftShoulder,   .sectionPrev)
+        // LB is the app-actions modifier when held, and still a section step when tapped. RB alone
+        // now owns the app switcher, which freed LB for this — the switcher never needed both
+        // bumpers, since the D-pad already moves its highlight.
+        pad.leftShoulder.pressedChangedHandler = { [weak self] _, _, pressed in
+            self?.emit(pressed ? .appModDown : .appModUp)
+        }
         onPress(pad.rightShoulder,  .sectionNext)
         // Share is the only unbound button on the pad (probe: 26 buttons, Share and the
         // system-intercepted guide the sole free ones), so it is where media control goes. It is

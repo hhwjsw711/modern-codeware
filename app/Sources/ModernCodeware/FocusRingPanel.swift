@@ -40,6 +40,7 @@ final class FocusRingPanel {
                 trusted: Bool, voice: VoiceOverlayState?,
                 agentRun: AgentRun?, switcher: [FreeMode.SwitcherEntry],
                 switcherIndex: Int, switcherShowsAll: Bool, switcherPerRow: Int,
+                appActions: [(String, String)], appFlash: String,
                 captureCorner: CGPoint?, cursorPoint: CGPoint, shot: FreeMode.Shot?,
                 recording: FreeMode.Recording?,
                 scrolling: Bool, cursorMode: Bool,
@@ -59,6 +60,8 @@ final class FocusRingPanel {
         state.switcherIndex = switcherIndex
         state.switcherShowsAll = switcherShowsAll
         state.switcherPerRow = switcherPerRow
+        state.appActions = appActions
+        state.appFlash = appFlash
         state.captureCorner = captureCorner
         state.cursorPoint = cursorPoint
         state.shot = shot
@@ -109,6 +112,11 @@ final class OverlayState {
     var switcherIndex = 0
     var switcherShowsAll = false
     var switcherPerRow = 8
+    /// LB held: this app's chords, and the last result. On screen because a per-app chord that is
+    /// not shown is one you re-learn every week — CONTROLS is explicit that contextual buttons must
+    /// be labelled.
+    var appActions: [(String, String)] = []
+    var appFlash = ""
     /// A region capture in progress: the first corner, and where the pointer is now. Both are
     /// needed to draw the band, and a band is the whole difference between a usable region select
     /// and pressing a button twice on faith.
@@ -195,6 +203,7 @@ private struct FreeModeOverlay: View {
                     .frame(width: activeScreen.width, height: activeScreen.height)
                     .offset(x: activeScreen.minX, y: activeScreen.minY)
             }
+            appActionCard
             captureBand
             recordBand
             shotPreview
@@ -208,6 +217,44 @@ private struct FreeModeOverlay: View {
         // and fade in and out on these transitions rather than snapping.
         .animation(.cardArrival, value: agentRun?.running)
         .animation(.cardArrival, value: agentRun?.finished)
+    }
+
+    /// The app-actions cheat sheet, up only while LB is held.
+    ///
+    /// This is what makes a contextual chord safe: hold the modifier and the list appears, so a
+    /// binding you half-remember is one glance away. Press both quickly and you never see it, which
+    /// is the point — it teaches without slowing down someone who already knows.
+    @ViewBuilder private var appActionCard: some View {
+        if !state.appActions.isEmpty {
+            let stage = activeScreen
+            VStack(alignment: .leading, spacing: 9) {
+                Text(appName.uppercased())
+                    .optical(11, .bold).tracking(1.1).foregroundStyle(.tertiary)
+                ForEach(Array(state.appActions.enumerated()), id: \.offset) { _, entry in
+                    HStack(spacing: 9) {
+                        Image(systemName: entry.0).optical(15).frame(width: 19)
+                        Text(entry.1).optical(15, .medium)
+                    }
+                }
+                if !state.appFlash.isEmpty {
+                    Divider().overlay(.white.opacity(0.12))
+                    Text(state.appFlash)
+                        .optical(13, .semibold)
+                        .foregroundStyle(state.appFlash.hasPrefix("no ")
+                                         || state.appFlash == "nothing bound" ? .orange : .secondary)
+                }
+            }
+            .padding(.horizontal, 16).padding(.vertical, 14)
+            .background(.black.opacity(0.82), in: .rect(cornerRadius: 14))
+            .overlay {
+                RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.12), lineWidth: 1)
+            }
+            .fixedSize()
+            .transition(.card)
+            // Bottom-left: clear of the ring and the voice card, and on the same side as the bumper
+            // being held.
+            .position(x: stage.minX + 160, y: stage.maxY - 200)
+        }
     }
 
     // MARK: Region capture

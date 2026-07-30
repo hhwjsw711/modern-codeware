@@ -326,6 +326,14 @@ final class AppModel {
     private var mediaActedDuringHold = false
     /// Menu (☰) held — the window-and-app control modifier.
     private var menuHeld = false
+    /// LB held — the app-specific modifier. `appActedDuringHold` is what preserves the tap: a
+    /// press-and-release with nothing in between still steps a section, exactly as LB always did.
+    private(set) var appHeld = false
+    private var appActedDuringHold = false
+    /// A one-line result, shown briefly on the app-actions card. Exists because a spatial action
+    /// that finds nothing must SAY so — a chord that silently does nothing is indistinguishable
+    /// from a mis-press, which is the failure mode that wasted most of today.
+    private(set) var appFlash = ""
 
     /// ☰ + RT magnification. Lives here rather than in FreeMode because it is not about the
     /// accessibility tree at all — it changes how the screen is presented, not what is on it.
@@ -365,6 +373,30 @@ final class AppModel {
             if voiceMode != .dictate { voiceMode = .dictate; voice?.beginDictation() }
         case (.dictate, false):
             if voiceMode == .dictate { voiceMode = .idle; voice?.endDictation() }
+        }
+    }
+
+    /// Run one app-specific action.
+    ///
+    /// A keystroke is trusted outright — the app either understands it or it does not, and either
+    /// way nothing here can tell. A spatial hit is different: it CAN fail, and it must say so out
+    /// loud rather than leave the press looking like it did nothing.
+    private func appAction(_ action: AppAction) {
+        switch action {
+        case .key(let code, let mods, let label):
+            free.sendRawKey(code, flags: mods)
+            appFlash = label
+            Diag.log("app-action: \(label) → key in \(free.appName)")
+        case .nearest(let roles, let contains, let label):
+            if free.clickNearestCursor(roles: roles, contains: contains) {
+                appFlash = label
+                Diag.log("app-action: \(label) → hit in \(free.appName)")
+            } else {
+                appFlash = "no match for \(label)"
+                let roleList = roles.sorted().joined(separator: "/")
+                Diag.log("app-action: \(label) FOUND NOTHING in \(free.appName) "
+                         + "— roles \(roleList), contains \(contains ?? "any")")
+            }
         }
     }
 
@@ -544,6 +576,18 @@ final class AppModel {
             }
             mediaMode = false
             return true
+        case .appModDown:
+            appHeld = true
+            appActedDuringHold = false
+            appFlash = ""
+            return true
+        case .appModUp:
+            appHeld = false
+            // A bare tap keeps LB's old job. In free mode it does nothing: RB owns the switcher
+            // now, and LB is reserved for the chords above.
+            if !appActedDuringHold, !free.active { cycleSection(-1) }
+            appActedDuringHold = false
+            return true
         case .menuModDown:
             menuHeld = true
             return true
@@ -556,6 +600,23 @@ final class AppModel {
             return true
         default:
             break
+        }
+        // LB + button: whatever that means in the app in front. Ahead of every other claim because
+        // the whole point is that these beat the generic bindings while the modifier is down.
+        if appHeld, free.active {
+            if let action = AppActions.actions(for: free.frontmostBundleID)[intent] {
+                appActedDuringHold = true
+                appAction(action)
+                return true
+            }
+            // An unmapped button under the modifier is consumed rather than falling through: LB+Ⓑ
+            // should not quietly do the generic Ⓑ thing, because that is how a chord you
+            // misremembered turns into an action you did not want.
+            if [.select, .paste, .remove, .back, .up, .down, .left, .right].contains(intent) {
+                appActedDuringHold = true
+                appFlash = "nothing bound"
+                return true
+            }
         }
         if mediaMode {
             // ↑↓ is volume and ←→ is track — the vertical-is-level, horizontal-is-timeline mapping
@@ -706,7 +767,8 @@ final class AppModel {
         case .sectionNext: free.cycleApp(1)
         // Handled at the top of padIntent, before this block is ever reached — listed only so the
         // switch stays exhaustive and a future modifier intent cannot be silently dropped here.
-        case .mediaModDown, .mediaModUp, .menuModDown, .menuModUp: break
+        case .mediaModDown, .mediaModUp, .menuModDown, .menuModUp,
+             .appModDown, .appModUp: break
         }
         return true
     }

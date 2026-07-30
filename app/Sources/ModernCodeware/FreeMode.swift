@@ -230,6 +230,45 @@ final class FreeMode {
         e.post(tap: .cghidEventTap)
     }
 
+    /// Bundle id of whatever is in front, for looking up its per-app chords. Read at use rather
+    /// than cached: free mode follows the frontmost app, so a cached value is wrong the moment you
+    /// switch, which would run Slack's actions against Chrome.
+    var frontmostBundleID: String {
+        NSWorkspace.shared.frontmostApplication?.bundleIdentifier ?? ""
+    }
+
+    /// Send a keystroke by keycode. The per-app chords are mostly the app's own shortcuts, and this
+    /// is the whole implementation of that — no accessibility tree involved, so it works even where
+    /// the walk is truncated.
+    func sendRawKey(_ code: CGKeyCode, flags: CGEventFlags) {
+        postKey(code, flags: flags)
+    }
+
+    /// Click the nearest target to the cursor matching a role set, and optionally a label substring.
+    ///
+    /// Returns whether anything was hit, so the caller can say so. That return is the point: this is
+    /// the fragile kind of action — a label match breaks when an app relabels a control — and a
+    /// spatial miss has to be reported rather than looking like a press that did nothing.
+    func clickNearestCursor(roles: Set<String>, contains: String?) -> Bool {
+        let needle = contains?.lowercased()
+        let candidates = targets.enumerated().filter { _, t in
+            guard roles.contains(t.role) else { return false }
+            guard let needle else { return true }
+            return t.label.lowercased().contains(needle)
+        }
+        guard let best = candidates.min(by: {
+            hypot($0.element.frame.midX - cursor.x, $0.element.frame.midY - cursor.y)
+                < hypot($1.element.frame.midX - cursor.x, $1.element.frame.midY - cursor.y)
+        }) else { return false }
+        Diag.log("freemode: nearest '\(best.element.label.prefix(30))' "
+                 + "(\(best.element.role)) at \(Int(best.element.frame.midX)),"
+                 + "\(Int(best.element.frame.midY))")
+        focus = best.offset
+        previousFocusFrame = best.element.frame
+        click(best.element.frame)
+        return true
+    }
+
     /// Ⓐ while the cursor is being driven by hand.
     func clickCursor() {
         click(CGRect(x: cursor.x, y: cursor.y, width: 0, height: 0))
