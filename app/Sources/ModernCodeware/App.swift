@@ -45,6 +45,10 @@ struct ModernCodewareApp: App {
                             model.agentRun.start(prompt: prompt, cwd: cwd, sessionId: nil)
                         }
                     }
+                    // Self-test hook: MCW_MD_TEST logs the parsed block structure of a sample.
+                    if ProcessInfo.processInfo.environment["MCW_MD_TEST"] != nil {
+                        MarkdownDocument.selfTest()
+                    }
                     // Self-test hook: MCW_PAD_TEST=sectionNext,up,back fires synthetic pad
                     // intents through the REAL routing path, 700ms apart, logging what each one
                     // did. Exists because controller routing has now broken four separate times

@@ -180,7 +180,11 @@ private struct MentionRow: View {
                             .optical(12).foregroundStyle(.tertiary)
                     }
                 }
-                Text(item.text).optical(15).foregroundStyle(.secondary).lineLimit(1)
+                // Flattened, not block-rendered: a one-line preview wants bold and code spans
+                // to survive while headings and bullets collapse into prose. Blocks here would
+                // try to lay out a document inside a single row.
+                Text(MarkdownPreview.inline(item.text, limit: 140))
+                    .optical(15).foregroundStyle(.secondary).lineLimit(1)
             }
         }
         .padding(.horizontal, 18).padding(.vertical, 14)
@@ -255,7 +259,10 @@ private struct DMRow: View {
                 // Three states, not two: loaded-with-text, loaded-and-empty, and not yet
                 // asked. Collapsing the last two into "No messages" was the UI asserting
                 // something about Slack that we had not checked.
-                Text(dm.previewLoaded ? (dm.lastText.isEmpty ? "No messages" : dm.lastText) : "…")
+                Text(dm.previewLoaded
+                     ? (dm.lastText.isEmpty ? AttributedString("No messages")
+                                            : MarkdownPreview.inline(dm.lastText, limit: 140))
+                     : AttributedString("…"))
                     .optical(16)
                     .foregroundStyle(dm.lastText.isEmpty ? .tertiary : .secondary)
                     .lineLimit(1)
@@ -301,10 +308,9 @@ private struct MessageRow: View {
                 Text(message.mine ? "You" : model.slack.name(for: message.userID))
                     .optical(14, .semibold)
                     .foregroundStyle(message.mine ? .tertiary : .secondary)
-                Text(message.text)
-                    .optical(19)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .textSelection(.enabled)
+                // Slack messages carry markdown too — code spans, bullets, bold — and the
+                // same renderer handles them, so a thread and an answer read alike.
+                MarkdownView(text: message.text, size: 19)
             }
         }
     }

@@ -44,11 +44,11 @@ struct AgentRunView: View {
             // wrong here (it would take all offered height and make every answer tall).
             StickScroll(offset: scroll, height: maxTextHeight,
                         sizesToContent: true, extent: onExtent) {
-                Text(run.responseText)
-                    .optical(19, .medium)
+                // Rendered, not raw. An explanation arrives as markdown — numbered steps,
+                // headings, inline code — and showing the literal asterisks and hashes made
+                // the most-read surface in the app the least readable one.
+                MarkdownView(text: run.responseText, size: 19)
                     .foregroundStyle(.white)
-                    .frame(maxWidth: .infinity, alignment: .leading)
-                    .textSelection(.enabled)
             }
             Image(systemName: "b.circle.fill")
                 .symbolRenderingMode(.palette)
