@@ -40,7 +40,7 @@ final class FocusRingPanel {
                 trusted: Bool, voice: VoiceOverlayState?,
                 agentRun: AgentRun?, switcher: [FreeMode.SwitcherEntry],
                 switcherIndex: Int, switcherShowsAll: Bool, switcherPerRow: Int,
-                appActions: [(String, String)], appFlash: String,
+                appActions: [(String, String)], appFlash: String, paletteOpen: Bool,
                 captureCorner: CGPoint?, cursorPoint: CGPoint, shot: FreeMode.Shot?,
                 recording: FreeMode.Recording?,
                 scrolling: Bool, cursorMode: Bool,
@@ -62,6 +62,7 @@ final class FocusRingPanel {
         state.switcherPerRow = switcherPerRow
         state.appActions = appActions
         state.appFlash = appFlash
+        state.paletteOpen = paletteOpen
         state.captureCorner = captureCorner
         state.cursorPoint = cursorPoint
         state.shot = shot
@@ -117,6 +118,7 @@ final class OverlayState {
     /// be labelled.
     var appActions: [(String, String)] = []
     var appFlash = ""
+    var paletteOpen = false
     /// A region capture in progress: the first corner, and where the pointer is now. Both are
     /// needed to draw the band, and a band is the whole difference between a usable region select
     /// and pressing a button twice on faith.
@@ -187,7 +189,12 @@ private struct FreeModeOverlay: View {
     var body: some View {
         ZStack(alignment: .topLeading) {
             Color.clear
-            ring
+            // NO RING. It was a focus indicator for a focus the D-pad no longer moves — once the
+            // D-pad became the arrow keys, the box marked whatever the accessibility walk happened
+            // to adopt, which is not something anyone chose and not what Ⓐ acts on any more. Worse,
+            // it drew over an app's OWN selection: in Slack's jump-to it outlined one channel while
+            // Slack highlighted another. The tree itself stays for the agent's /targets and
+            // click-by-index; it is simply not drawn for the human.
             hud
             // Centred on the active display rather than stacked under the hint row: it
             // is a modal choice, and modal things belong where the eye already is.
@@ -408,40 +415,15 @@ private struct FreeModeOverlay: View {
         .fixedSize()
     }
 
-    // MARK: Focus ring
-
-    @ViewBuilder private var ring: some View {
-        if let target {
-            let r = toPanel(target.frame)
-            // Out of the way while you are reading. The ring exists to say what Ⓐ will
-            // hit; mid-scroll that is not the question, and a 3pt box over the text is.
-            // Hidden outright in cursor mode: the ring would name a target that Ⓐ is
-            // no longer going to hit.
-            let dim = (scrolling || cursorMode) ? 0.0 : 1.0
-            RoundedRectangle(cornerRadius: 7)
-                .stroke(.tint, lineWidth: 3)
-                .background { RoundedRectangle(cornerRadius: 7).fill(.tint.opacity(0.14)) }
-                .frame(width: r.width, height: r.height)
-                .position(x: r.midX, y: r.midY)
-                .shadow(color: .black.opacity(0.5), radius: 10)
-                .opacity(dim)
-                .animation(.spring(duration: 0.22, bounce: 0), value: target.id)
-                .animation(.easeOut(duration: 0.18), value: dim)
-
-            if !target.label.isEmpty {
-                Text(target.label)
-                    .optical(13, .semibold)
-                    .padding(.horizontal, 9).padding(.vertical, 5)
-                    .background(.black.opacity(0.8), in: .capsule)
-                    .foregroundStyle(.white)
-                    .fixedSize()
-                    .position(x: r.midX, y: max(14, r.minY - 14))
-                    .opacity(dim)
-                    .animation(.spring(duration: 0.22, bounce: 0), value: target.id)
-                    .animation(.easeOut(duration: 0.18), value: dim)
-            }
-        }
-    }
+    // MARK: Focus ring — removed
+    //
+    // There is no ring any more. It marked the accessibility target Ⓐ would press, and both halves
+    // of that stopped being true: the D-pad became the arrow keys, so nothing moves the target, and
+    // Ⓐ became a click at the pointer, so nothing presses it. What was left was a box around
+    // whatever the walk happened to adopt — chosen by nobody, acted on by nothing, and drawn OVER
+    // the app's own selection (in Slack's jump-to it outlined one channel while Slack highlighted
+    // another). `target` survives because the HUD uses it to pick which display to draw on, and the
+    // agent still needs the tree for /targets and click-by-index.
 
     // MARK: HUD
 

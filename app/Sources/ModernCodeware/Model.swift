@@ -334,6 +334,13 @@ final class AppModel {
     /// that finds nothing must SAY so — a chord that silently does nothing is indistinguishable
     /// from a mis-press, which is the failure mode that wasted most of today.
     private(set) var appFlash = ""
+    /// An app's own keyboard surface is open and owns the pad.
+    ///
+    /// While this is true the D-pad sends real arrow keys, Ⓐ sends Return and Ⓑ sends Escape — so a
+    /// jump-to is driven end to end from the controller: open it, arrow to the channel, commit. The
+    /// ring hides too, because it would be pointing at something behind the palette that Ⓐ is not
+    /// going to hit, which is exactly the confusion this fixes.
+    private(set) var paletteOpen = false
     /// The card appears only if the modifier is held a beat, so using a chord you already know
     /// never flashes a legend at you. Discoverability for the hesitant, invisible to the fluent.
     private(set) var appCardVisible = false
@@ -387,10 +394,15 @@ final class AppModel {
     /// loud rather than leave the press looking like it did nothing.
     private func appAction(_ action: AppAction) {
         switch action {
-        case .key(let code, let mods, let label):
+        case .key(let code, let mods, let label, let palette):
             free.sendRawKey(code, flags: mods)
             appFlash = label
-            Diag.log("app-action: \(label) → key in \(free.appName)")
+            if palette {
+                paletteOpen = true
+                Diag.log("app-action: \(label) → key in \(free.appName); palette owns the pad")
+            } else {
+                Diag.log("app-action: \(label) → key in \(free.appName)")
+            }
         case .nearest(let roles, let contains, let label):
             if free.clickNearestCursor(roles: roles, contains: contains) {
                 appFlash = label
@@ -402,6 +414,12 @@ final class AppModel {
                          + "— roles \(roleList), contains \(contains ?? "any")")
             }
         }
+    }
+
+    private func closePalette(_ why: String) {
+        guard paletteOpen else { return }
+        paletteOpen = false
+        Diag.log("app-action: palette \(why)")
     }
 
     func clearDraft() { draft = "" }
@@ -612,6 +630,24 @@ final class AppModel {
         default:
             break
         }
+        // A palette the pad opened owns the pad until it is answered. Ahead of the app-action block
+        // so Ⓐ commits the palette rather than re-running the chord that opened it.
+        if paletteOpen, free.active, !appHeld {
+            switch intent {
+            // Arrows are already what the D-pad sends in free mode, so they need no special case —
+            // Slack's switcher walks itself. Only the COMMIT differs, and only here.
+            //
+            // Ⓐ as Return is safe in a palette and nowhere else, which is the whole reason this
+            // mode is declared rather than assumed: Return in a composer is Send, and the LT+Ⓨ
+            // binding exists precisely so that "message a colleague" is never one bare press away.
+            // Inside a jump-to, Return selects a channel and cannot send anything to anyone.
+            case .select:
+                free.sendReturn(); closePalette("committed"); return true
+            case .back:
+                free.escape(); closePalette("cancelled"); return true
+            default: break
+            }
+        }
         // LB + button: whatever that means in the app in front. Ahead of every other claim because
         // the whole point is that these beat the generic bindings while the modifier is down.
         if appHeld, free.active {
@@ -766,9 +802,12 @@ final class AppModel {
         case .right: free.sendArrow(.right)
         case .up:    free.sendArrow(.up)
         case .down:  free.sendArrow(.down)
-        // Ⓐ acts on whatever is actually aiming: the pointer when it is being driven
-        // by hand, the ring otherwise.
-        case .select: free.cursorMode ? free.clickCursor() : free.press()
+        // Ⓐ clicks the POINTER, always. It used to press the ring's target when the cursor was
+        // idle, and that stopped making sense when the D-pad became the arrow keys: nothing moves
+        // the ring any more, so pressing it meant activating whatever the tree happened to adopt —
+        // invisible to the person holding the pad. The pointer is the one aiming device left, and it
+        // is on screen where you can see it.
+        case .select: free.clickCursor()
         // Ⓐ released with no drag under way. Only the cursor holds the button down, and that case
         // is claimed above — pressing the ring's target is one action, not a press and a release.
         case .selectEnd: break

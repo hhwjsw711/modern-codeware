@@ -215,7 +215,7 @@ struct ModernCodewareApp: App {
             String(model.free.scrolling), String(model.free.cursorMode),
             String(model.free.switcher.count), String(model.free.switcherIndex),
             String(model.free.switcherShowsAll),
-            String(model.appCardVisible), model.appFlash,
+            String(model.appCardVisible), model.appFlash, String(model.paletteOpen),
             // The band follows the pointer, so its position has to drive a push.
             String(describing: model.free.captureCorner), String(Int(model.free.cursor.x)),
             String(Int(model.free.cursor.y)),
@@ -266,6 +266,7 @@ struct ModernCodewareApp: App {
                     appActions: model.appCardVisible
                         ? AppActions.summary(for: model.free.frontmostBundleID) : [],
                     appFlash: model.appFlash,
+                    paletteOpen: model.paletteOpen,
                     captureCorner: model.free.captureCorner,
                     cursorPoint: model.free.cursor,
                     shot: model.free.shot,

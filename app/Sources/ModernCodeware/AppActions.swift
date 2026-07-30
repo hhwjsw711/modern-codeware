@@ -11,15 +11,23 @@ import CoreGraphics
 /// A spatial action — "the reply thread nearest my cursor" — cannot be a keystroke, so it exists too,
 /// but it is the exception rather than the pattern. Prefer `.key` wherever the app has one.
 enum AppAction {
-    /// Forward a keystroke the app already understands.
-    case key(CGKeyCode, CGEventFlags, String)
+    /// Forward a keystroke the app already understands. `palette` marks the ones that open a
+    /// keyboard-driven surface — a jump-to, a command palette, an address bar — after which the pad
+    /// must get out of the way: the D-pad becomes real arrow keys, Ⓐ becomes Return, and the ring
+    /// hides because it would be naming a target the app is no longer listening to.
+    ///
+    /// DECLARED rather than detected, because detection does not work here. Slack's focused element
+    /// reports as an AXGroup, so no role test distinguishes its open switcher from ordinary
+    /// content — and treating any focused element as text would break Chrome, whose AXWebArea is
+    /// always focused. The action knows what it opens; nothing else does.
+    case key(CGKeyCode, CGEventFlags, String, palette: Bool = false)
     /// Click the nearest element to the cursor matching these roles, and optionally a label
     /// substring. Powerful and fragile — see the loud-failure note in `Model.appAction`.
     case nearest(roles: Set<String>, contains: String?, String)
 
     var label: String {
         switch self {
-        case .key(_, _, let l): l
+        case .key(_, _, let l, _): l
         case .nearest(_, _, let l): l
         }
     }
@@ -43,7 +51,7 @@ enum AppActions {
         switch bundleID {
         case "com.tinyspeck.slackmacgap":
             return [
-                .select: .key(k, cmd, "jump to…"),
+                .select: .key(k, cmd, "jump to…", palette: true),
                 .remove: .key(a, cmdShift, "all unreads"),
                 // The one that cannot be a keystroke: Slack has no shortcut for "open the thread I
                 // am looking at", and it is the single most common thing to want.
@@ -54,7 +62,7 @@ enum AppActions {
             ]
         case "com.google.Chrome":
             return [
-                .select: .key(l, cmd, "address bar"),
+                .select: .key(l, cmd, "address bar", palette: true),
                 .paste: .key(t, cmd, "new tab"),
                 .remove: .key(w, cmd, "close tab"),
                 .left: .key(left, cmdAlt, "prev tab"),
@@ -62,7 +70,7 @@ enum AppActions {
             ]
         case "com.linear":
             return [
-                .select: .key(k, cmd, "command palette"),
+                .select: .key(k, cmd, "command palette", palette: true),
                 .paste: .key(c, [], "new issue"),
             ]
         default:

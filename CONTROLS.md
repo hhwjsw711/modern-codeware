@@ -50,7 +50,7 @@ the screen says.
 
 | Input | Action |
 |---|---|
-| **Ⓐ** | Confirm / send / approve / select |
+| **Ⓐ** | Confirm / select. In free mode: click at the pointer — or Return while an app's palette is open |
 | **Ⓑ** | Back, dismiss, and stop TTS |
 | **Ⓧ** | **Stop the agent.** Dedicated, unambiguous, always the same. |
 | **Ⓨ** | Context radial |
