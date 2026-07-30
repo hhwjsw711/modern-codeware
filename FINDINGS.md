@@ -371,3 +371,22 @@ design, so nothing executes.
 **Product implication:** users who live in the desktop app will commonly have a
 logged-out CLI, exactly as happened here. First-run detection needs to be prominent
 with a specific message, or it looks like the app is broken.
+
+## The 900-target cap was hiding the visible UI, not excess UI (2026-07-30)
+
+Chrome, Messages and Finder all walked to exactly 901 targets and truncated. The cap was by
+COUNT and the walk is depth-first, so in an app with a large off-screen tree — Chrome's scrolled-out
+DOM is thousands of nodes — the 900 slots filled with elements no display showed, before the walk
+reached the toolbar and page controls actually on screen. Free mode was not seeing "too much"; it
+was spending its budget on the wrong things and going blind to the right ones.
+
+Culling to the visible desktop fixed both the blindness and the walk time. An element whose frame no
+display contains is one the pointer cannot reach, so it earns no slot; and because a container clips
+its children, an off-screen container's whole subtree is pruned rather than walked leaf-by-leaf —
+which is where the time went. Measured, culled vs capped: Chrome 155 vs 901 (walk 238ms), Messages
+64 vs 901, Finder 455 vs 901, none capping. Slack, which never capped, held at 227 (was ~230) with
+its walk halved to ~93ms as off-screen channel rows dropped out. Every returned target verified
+inside the desktop union — zero off-screen leaks — and menu-bar items at y=15 survive.
+
+Focus is added after the cull and unconditionally, so a field scrolled a hair off the top edge is
+still targetable; frameless containers still descend, since their children carry the frames.

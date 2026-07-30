@@ -353,19 +353,26 @@ final class FreeMode {
         guard !scanning else { return }
         scanning = true
         let pid = app.processIdentifier
+        // The visible desktop, snapshot here because reading NSScreen needs the main actor, and
+        // handed to the walk so it can cull. An element no display contains is one the pointer
+        // cannot reach — spending a walk slot on it is what made Chrome, Messages and Finder blind
+        // past 900 nodes, because off-screen DOM filled the cap before the visible UI was reached.
+        let visible = Self.pointerBounds
         Task.detached(priority: .userInitiated) {
             let started = Date()
-            let found = Self.scan(pid: pid)
+            let found = Self.scan(pid: pid, visible: visible)
             let ms = Int(Date().timeIntervalSince(started) * 1000)
             await MainActor.run { self.adopt(found, walkMs: ms) }
         }
     }
 
     /// The walk, with no actor affinity. Everything it calls is `nonisolated`.
-    nonisolated private static func scan(pid: pid_t) -> [Target] {
+    nonisolated private static func scan(pid: pid_t, visible: CGRect) -> [Target] {
         let root = AXUIElementCreateApplication(pid)
         var found: [Target] = []
-        walk(root, depth: 0, into: &found)
+        walk(root, depth: 0, visible: visible, into: &found)
+        // Focus is added AFTER the cull and unconditionally: a field scrolled a hair off the top
+        // edge is still the thing you are typing into, so the cull must never be what loses it.
         addFocusedElement(of: root, to: &found)
         return found
     }
@@ -461,8 +468,8 @@ final class FreeMode {
         out.append(target)
     }
 
-    nonisolated private static func walk(_ element: AXUIElement, depth: Int, inWeb: Bool = false,
-                      into out: inout [Target]) {
+    nonisolated private static func walk(_ element: AXUIElement, depth: Int, visible: CGRect,
+                      inWeb: Bool = false, into out: inout [Target]) {
         // Raised with the filter: admitting interactive roles outright finds far more
         // than the AXPress gate did, and Chrome measured 498 pressable nodes alone.
         // Truncation is logged rather than silent — a capped walk that looks complete
@@ -475,14 +482,21 @@ final class FreeMode {
         if depth > 60 { return }
         let role = Self.string(element, kAXRoleAttribute) ?? ""
         let web = inWeb || role == "AXWebArea"
+        let frame = Self.frame(element)
+        // Off-screen and its subtree with it. A container clips its children, so a container no
+        // display contains has children no display contains — and this prune, not the target
+        // skip below, is what makes the walk FASTER: Chrome's off-screen DOM is thousands of
+        // nodes, and descending into it to reject each one leaf-by-leaf is most of the walk time.
+        // Only when a real frame says so: a frameless group (many AXGroups report none) still
+        // descends, because its children carry the frames that decide.
+        if let frame, !frame.intersects(visible) { return }
         // An interactive role is admitted on the role alone. Requiring AXPress as
         // well was wrong in both directions: Slack's message composer and its DM
         // rows do not advertise it, so they were unreachable — the two things Noah
         // could not select — while Chromium advertises it on DOM nodes and then
         // no-ops it. Everything here is clicked by position anyway, so what matters
         // is that the element is interactive and has a frame, not what it claims.
-        if let frame = Self.frame(element),
-           Self.actionable.contains(role) || Self.canPress(element) {
+        if let frame, Self.actionable.contains(role) || Self.canPress(element) {
             // Many Electron elements have no title at all; the role is a poor
             // label but an empty ring caption is worse.
             let text = Self.label(element)
@@ -492,7 +506,7 @@ final class FreeMode {
                               inWebArea: web))
         }
         for child in Self.children(element) {
-            walk(child, depth: depth + 1, inWeb: web, into: &out)
+            walk(child, depth: depth + 1, visible: visible, inWeb: web, into: &out)
         }
     }
 
