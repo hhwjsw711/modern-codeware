@@ -22,6 +22,7 @@ the screen says.
 | **☰ + D-pad ←→** | Tile the frontmost app to the left / right half |
 | **☰ + D-pad ↑** | Fill the screen (not native fullscreen) |
 | **☰ + D-pad ↓** | Hide the frontmost app |
+| **☰ + RT** | Magnify at the cursor — pull to zoom in, release RT to hold, release ☰ to spring back. Needs macOS scroll-zoom (see Zoom.swift) |
 | **☰ + Ⓧ** | Quit the frontmost app |
 | **☰ + Ⓐ** | Open the target in a new tab (free mode) |
 | **☰ + Ⓨ** | Return / Send (free mode) |

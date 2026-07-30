@@ -327,8 +327,21 @@ final class AppModel {
     /// Menu (☰) held — the window-and-app control modifier.
     private var menuHeld = false
 
+    /// ☰ + RT magnification. Lives here rather than in FreeMode because it is not about the
+    /// accessibility tree at all — it changes how the screen is presented, not what is on it.
+    let zoom = Zoom()
+
     func trigger(_ kind: PadTrigger, pressure: Float, engaged: Bool) {
         triggerPressure = pressure
+        // ☰ + RT magnifies instead of dictating. Ahead of the switch because it has to claim RT
+        // outright: starting a dictation nobody asked for while you are leaning in to read
+        // something would be worse than the zoom simply not working. Keeping the claim while
+        // `zoom.active` is what makes releasing the trigger PARK the magnification rather than fall
+        // through and end a dictation that never began.
+        if kind == .dictate, menuHeld || zoom.active {
+            zoom.drive(pressure: pressure)
+            return
+        }
         switch (kind, engaged) {
         case (.talk, true):
             if voiceMode != .command {
@@ -536,6 +549,10 @@ final class AppModel {
             return true
         case .menuModUp:
             menuHeld = false
+            // Releasing the modifier is what ends the magnification — that is the ephemerality:
+            // there is no zoomed state to get stranded in, because the thing holding it open is a
+            // button under your thumb.
+            zoom.reset()
             return true
         default:
             break
