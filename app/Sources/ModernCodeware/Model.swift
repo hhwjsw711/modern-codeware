@@ -178,6 +178,11 @@ final class AppModel {
     private var rightX: Float = 0
     private var rightY: Float = 0
     private var cursorDriver: Timer?
+    /// Ramp progress 0…1, its heading, and what the gesture has covered so far.
+    private var ramp: Double = 0
+    private var rampHeading: CGPoint = .zero
+    private var cursorTravel: CGFloat = 0
+    private var cursorGestureStart = Date()
     private var scroller: Timer?
     private var stickRepeat: Timer?
     /// Parsed markdown, keyed by session. Built once per load so navigating never
@@ -427,35 +432,84 @@ final class AppModel {
     /// Routed while free mode is active: the pad drives the other app, not our
     /// shelves. Exiting is the one thing that must always work, so ☰ is handled
     /// before anything else.
-    /// Right stick → pointer. Deflection sets speed rather than position, so small
-    /// pushes are precise and full deflection crosses the screen; squared so the low end
-    /// stays fine-grained without making the top end sluggish.
+    /// How stick deflection becomes pointer speed.
+    ///
+    /// TWO SEPARATE MECHANISMS, which is the standard shape for this and worth naming because
+    /// they are easy to confuse for one knob. The CURVE maps how far the stick is pushed to how
+    /// fast the pointer moves; squaring it is what keeps small pushes fine, so nearby things stay
+    /// selectable. The RAMP multiplies that speed the longer the stick is held one way, which is
+    /// what makes crossing a 4K desktop quick. Games ship both, and these are their names:
+    /// Fortnite exposes Look Input Curve alongside Boost and Boost Ramp Time, and Call of Duty
+    /// and Apex call the second one aim acceleration.
+    ///
+    /// One curve cannot do both jobs, which is the reason for the split rather than a steeper
+    /// exponent. Steep enough to cross 3840px in under a second makes the stick's upper travel
+    /// useless for pointing; gentle enough to point well makes crossing the screen a two-second
+    /// push. Separating "how hard am I pushing" from "how long have I been pushing" is what lets
+    /// one stick do fine work and long travel.
+    private enum Pointer {
+        static let deadzone: Float = 0.16
+        /// Pixels per frame at full deflection, before any boost.
+        static let speed: CGFloat = 22
+        /// Multiplier once the ramp is full.
+        static let boost: CGFloat = 3.6
+        /// Seconds of sustained deflection to get there.
+        static let rampTime: Double = 0.55
+    }
+
     func rightStick(_ x: Float, _ y: Float) {
         rightX = x
         rightY = y
-        let deadzone: Float = 0.16
-        let live = abs(x) > deadzone || abs(y) > deadzone
-        guard live else {
-            cursorDriver?.invalidate()
-            cursorDriver = nil
-            return
-        }
+        let live = abs(x) > Pointer.deadzone || abs(y) > Pointer.deadzone
+        guard live else { endCursorGesture(); return }
         // No free-mode gate: the right stick moves the pointer over any app, ours included,
         // so pointing works the same whether or not free mode is engaged.
         guard cursorDriver == nil else { return }
+        ramp = 0
+        rampHeading = .zero
+        cursorTravel = 0
+        cursorGestureStart = Date()
         cursorDriver = Timer.scheduledTimer(withTimeInterval: 1.0 / 60, repeats: true) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
                 let dx = self.rightX, dy = self.rightY
-                guard abs(dx) > deadzone || abs(dy) > deadzone else {
-                    self.cursorDriver?.invalidate(); self.cursorDriver = nil; return
+                guard abs(dx) > Pointer.deadzone || abs(dy) > Pointer.deadzone else {
+                    self.endCursorGesture(); return
                 }
-                let speed: CGFloat = 22
-                self.free.moveCursor(dx: CGFloat(dx * abs(dx)) * speed,
-                                     // Stick up is +1; screen y grows downward.
-                                     dy: CGFloat(-dy * abs(dy)) * speed)
+                // Reversing starts the ramp over. The ramp exists to reward a sustained push one
+                // way, and carrying accumulated speed through a direction change is exactly how a
+                // pointer overshoots what you turned back toward.
+                let heading = CGPoint(x: CGFloat(dx), y: CGFloat(dy))
+                let sameWay = self.rampHeading == .zero
+                    || self.rampHeading.x * heading.x + self.rampHeading.y * heading.y > 0
+                self.ramp = sameWay ? min(self.ramp + (1.0 / 60) / Pointer.rampTime, 1) : 0
+                self.rampHeading = heading
+                // Squared rather than linear so the onset is gentle: a deliberate short push
+                // finishes before the boost is worth anything, which is what protects the
+                // precision the curve is there to provide.
+                let boost = 1 + (Pointer.boost - 1) * CGFloat(self.ramp * self.ramp)
+                let vx = CGFloat(dx * abs(dx)) * Pointer.speed * boost
+                // Stick up is +1; screen y grows downward.
+                let vy = CGFloat(-dy * abs(dy)) * Pointer.speed * boost
+                self.cursorTravel += (vx * vx + vy * vy).squareRoot()
+                self.free.moveCursor(dx: vx, dy: vy)
             }
         }
+    }
+
+    /// Stop driving, and say what the gesture did. The summary is the only way the ramp is
+    /// observable from outside — every frame of it would flood the log, and a peak multiplier with
+    /// a distance is what the numbers actually need to be judged on.
+    private func endCursorGesture() {
+        guard cursorDriver != nil else { return }
+        cursorDriver?.invalidate()
+        cursorDriver = nil
+        let held = Date().timeIntervalSince(cursorGestureStart)
+        let peak = 1 + (Pointer.boost - 1) * CGFloat(ramp * ramp)
+        Diag.log(String(format: "cursor: %.2fs held, ramp %.2f, peak %.1fx, travelled %.0fpx",
+                        held, ramp, peak, cursorTravel))
+        ramp = 0
+        rampHeading = .zero
     }
 
     func padIntent(_ intent: PadIntent) -> Bool {

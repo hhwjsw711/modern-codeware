@@ -46,6 +46,25 @@ struct ModernCodewareApp: App {
                             model.agentRun.start(prompt: prompt, cwd: cwd, sessionId: nil)
                         }
                     }
+                    // Self-test hook: MCW_STICK_TEST=1.0x0.0x1.5 holds the right stick at
+                    // that deflection for that many seconds, so the acceleration ramp can be
+                    // measured without a thumb. The gesture summary in the log is the result.
+                    if let spec = ProcessInfo.processInfo.environment["MCW_STICK_TEST"] {
+                        let n = spec.split(separator: "x").compactMap { Double($0) }
+                        if n.count == 3 {
+                            let ticks = Int(n[2] * 60)
+                            for i in 0...ticks {
+                                DispatchQueue.main.asyncAfter(
+                                    deadline: .now() + 3.0 + Double(i) / 60) {
+                                    // The last tick releases, which is what ends the gesture and
+                                    // prints the summary.
+                                    let done = i == ticks
+                                    model.rightStick(done ? 0 : Float(n[0]),
+                                                     done ? 0 : Float(n[1]))
+                                }
+                            }
+                        }
+                    }
                     // Self-test hook: MCW_MD_TEST logs the parsed block structure of a sample.
                     if ProcessInfo.processInfo.environment["MCW_MD_TEST"] != nil {
                         MarkdownDocument.selfTest()
