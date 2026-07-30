@@ -100,6 +100,7 @@ Global bindings live; face buttons and radials do not.
 | LT + Ⓐ | open the target in a new tab |
 | LT + Ⓧ | clear the whole field (⌘A then delete) |
 | Ⓨ (switcher open) | favourite the highlighted app — favourites sort left, and the switcher opens on them |
+| Ⓧ (switcher open) | show every installed app, dimmed, not just the running ones |
 | LT + speak (Agents) | run the task through Claude Code in the focused session's repo, resuming it |
 | Right stick | drive the pointer directly, bypassing AX targeting |
 

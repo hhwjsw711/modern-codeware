@@ -118,6 +118,7 @@ struct ModernCodewareApp: App {
             String(model.free.trusted), String(model.free.dismissed),
             String(model.free.scrolling), String(model.free.cursorMode),
             String(model.free.switcher.count), String(model.free.switcherIndex),
+            String(model.free.switcherShowsAll),
             String(model.free.active),
         ]
         let voiceKey: [String] = [
@@ -157,6 +158,7 @@ struct ModernCodewareApp: App {
                     agentRun: model.agentRun,
                     switcher: model.free.switcher,
                     switcherIndex: model.free.switcherIndex,
+                    switcherShowsAll: model.free.switcherShowsAll,
                     scrolling: model.free.scrolling,
                     cursorMode: model.free.cursorMode,
                     agentScroll: model.readingScroll,

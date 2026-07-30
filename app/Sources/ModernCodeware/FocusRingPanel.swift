@@ -39,7 +39,7 @@ final class FocusRingPanel {
     func update(active: Bool, target: FreeMode.Target?, appName: String, targetCount: Int,
                 trusted: Bool, voice: VoiceOverlayState?,
                 agentRun: AgentRun?, switcher: [FreeMode.SwitcherEntry],
-                switcherIndex: Int, scrolling: Bool, cursorMode: Bool,
+                switcherIndex: Int, switcherShowsAll: Bool, scrolling: Bool, cursorMode: Bool,
                 agentScroll: CGFloat, onAgentExtent: ((CGFloat) -> Void)?) {
         let desktop = Self.desktop
         panel?.setFrame(desktop, display: false)
@@ -54,6 +54,7 @@ final class FocusRingPanel {
         state.voice = voice
         state.switcher = switcher
         state.switcherIndex = switcherIndex
+        state.switcherShowsAll = switcherShowsAll
         state.scrolling = scrolling
         state.cursorMode = cursorMode
         state.agentScroll = agentScroll
@@ -97,6 +98,7 @@ final class OverlayState {
     var agentRun: AgentRun?
     var switcher: [FreeMode.SwitcherEntry] = []
     var switcherIndex = 0
+    var switcherShowsAll = false
     var scrolling = false
     var cursorMode = false
     /// Left-stick offset for the agent card, and a callback so the card can report how tall
@@ -140,6 +142,7 @@ private struct FreeModeOverlay: View {
     private var voice: VoiceOverlayState? { state.voice }
     private var switcher: [FreeMode.SwitcherEntry] { state.switcher }
     private var switcherIndex: Int { state.switcherIndex }
+    private var showsAll: Bool { state.switcherShowsAll }
     private var scrolling: Bool { state.scrolling }
     private var cursorMode: Bool { state.cursorMode }
     private var agentScroll: CGFloat { state.agentScroll }
@@ -352,16 +355,26 @@ private struct FreeModeOverlay: View {
                         RoundedRectangle(cornerRadius: 13)
                             .stroke(on ? Color.white.opacity(0.85) : .clear, lineWidth: 2)
                     }
+                    // Installed-but-not-running reads as available rather than active. Dimmed
+                    // instead of badged: the distinction is "is this already open", and weight is
+                    // how that is said without adding another glyph to decode.
+                    .opacity(entry.installed ? 0.45 : 1)
                     .overlay(alignment: .topTrailing) {
                         // Rides the corner of the icon, like the unread pip on a Slack avatar —
                         // an established shape here rather than a new one to learn. Outlined in
                         // black so it reads against a light app icon as well as a dark one.
                         if entry.favourite {
+                            // A badge, not a glowing glyph. The first version put a black shadow
+                            // behind the star so it would read on a pale app icon, which is a
+                            // glow — Apple's own pattern for marking an icon is an opaque
+                            // container with the symbol inside, so contrast comes from the
+                            // backing shape rather than from light bleeding off the glyph.
                             Image(systemName: "star.fill")
-                                .optical(12)
-                                .foregroundStyle(.yellow)
-                                .shadow(color: .black.opacity(0.9), radius: 1.5)
-                                .offset(x: 3, y: -3)
+                                .optical(9)
+                                .foregroundStyle(.black.opacity(0.85))
+                                .padding(4)
+                                .background(Circle().fill(.yellow))
+                                .offset(x: 5, y: -5)
                         }
                     }
                 }
@@ -375,6 +388,7 @@ private struct FreeModeOverlay: View {
                 hint("rb.rectangle.roundedbottom", "next")
                 hint("a.circle.fill", "switch")
                 hint("y.circle.fill", "favourite")
+                hint("x.circle.fill", showsAll ? "running only" : "show all")
                 hint("b.circle.fill", "cancel")
             }
         }

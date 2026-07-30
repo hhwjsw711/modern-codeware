@@ -493,6 +493,9 @@ final class AppModel {
             // this block already owns every intent for that duration, so it does not collide
             // with Ⓨ-as-paste out in an app.
             case .paste: free.toggleFavourite()
+            // Ⓧ widens the list to everything installed, so an app that is not open yet is still
+            // reachable without leaving the switcher.
+            case .remove: free.toggleShowAll()
             case .menu:   free.closeSwitcher(); exitFreeMode()
             default: break
             }

@@ -178,8 +178,18 @@ final class FreeMode {
 
     /// Ⓐ while the cursor is being driven by hand.
     func clickCursor() {
-        Diag.log("freemode: click at cursor")
         click(CGRect(x: cursor.x, y: cursor.y, width: 0, height: 0))
+        // Adopt whatever is nearest as the selection. Clicking somewhere is a statement about
+        // where you are working, so the ring should agree with the pointer afterwards rather than
+        // still sitting wherever the D-pad left it — and Ⓑ, Ⓨ and the AX press all read that
+        // selection.
+        if let i = nearestIndex(to: CGRect(x: cursor.x, y: cursor.y, width: 1, height: 1)) {
+            focus = i
+            previousFocusFrame = targets[i].frame
+            Diag.log("freemode: click at cursor → adopted '\(targets[i].label.prefix(24))'")
+        } else {
+            Diag.log("freemode: click at cursor")
+        }
     }
 
     /// Any D-pad input means "go back to targets".
@@ -540,11 +550,23 @@ final class FreeMode {
     /// scrollbar value works for native scroll areas and not for web content, while
     /// a wheel event works for both because it is what a real mouse sends.
     func scroll(by delta: Int) {
-        // `anchor`, not `focused`: Ⓑ hides the ring, it does not forget where you were.
-        // Reading `focused` here meant hiding the highlight also killed scrolling.
-        guard let target = anchor else { return }
+        // Where the pointer is, if the pointer is what you are using.
+        //
+        // A wheel event is delivered by cursor position, so the cursor is already a complete
+        // address — nothing has to be selected first. Requiring an element meant pointing at a
+        // pane and then D-padding through a gallery of targets to find one inside it before the
+        // stick would scroll there, which is backwards: you had already said where you meant.
+        //
+        // Outside cursor mode it stays `anchor`, NOT `focused`: Ⓑ hides the ring, it does not
+        // forget where you were, and reading `focused` there once killed scrolling outright.
+        let point: CGPoint
+        if cursorMode {
+            point = cursor
+        } else {
+            guard let target = anchor else { return }
+            point = CGPoint(x: target.frame.midX, y: target.frame.midY)
+        }
         markScrolling()
-        let point = CGPoint(x: target.frame.midX, y: target.frame.midY)
         let source = CGEventSource(stateID: .combinedSessionState)
         CGWarpMouseCursorPosition(point)
         guard let event = CGEvent(scrollWheelEvent2Source: source, units: .pixel,
@@ -1064,7 +1086,55 @@ final class FreeMode {
         let bundleID: String
         let icon: NSImage?
         var favourite = false
+        /// Installed but not currently running. Shown dimmed, and committing one launches it.
+        var installed = false
         static func == (a: Self, b: Self) -> Bool { a.id == b.id }
+    }
+
+    /// Ⓧ in the switcher: also list apps that are installed but not running.
+    ///
+    /// Off by default because the running set is short and immediately useful, while every
+    /// installed app is a long list you mostly do not want. Opt in when the thing you need is not
+    /// open yet.
+    private(set) var switcherShowsAll = false
+
+    func toggleShowAll() {
+        switcherShowsAll.toggle()
+        let keep = switcherSelection?.bundleID
+        buildSwitcher()
+        // Hold the highlight on whatever was selected, since the list length just changed under
+        // it and an index means something different now.
+        if let keep, let moved = switcher.firstIndex(where: { $0.bundleID == keep }) {
+            switcherIndex = moved
+        }
+        Diag.log("freemode: switcher \(switcherShowsAll ? "showing all installed" : "running only")"
+                 + " — \(switcher.count) entries")
+    }
+
+    /// Installed apps that are not currently running, for the show-all list.
+    ///
+    /// Read from the two Applications directories rather than via Spotlight: `mdfind` needs an
+    /// index this process cannot always read — measured, it returned nothing even for apps that
+    /// plainly exist — and a directory listing cannot be wrong about what is on disk.
+    private static func installedApps(excluding running: Set<String>) -> [(name: String, bundleID: String, icon: NSImage?)] {
+        let dirs = ["/Applications", "/System/Applications",
+                    NSHomeDirectory() + "/Applications"]
+        var out: [(String, String, NSImage?)] = []
+        var seen = Set<String>()
+        for dir in dirs {
+            let items = (try? FileManager.default.contentsOfDirectory(atPath: dir)) ?? []
+            for item in items where item.hasSuffix(".app") {
+                let path = dir + "/" + item
+                guard let bundle = Bundle(path: path),
+                      let id = bundle.bundleIdentifier,
+                      !running.contains(id), !seen.contains(id) else { continue }
+                seen.insert(id)
+                let name = String(item.dropLast(4))
+                out.append((name, id, NSWorkspace.shared.icon(forFile: path)))
+            }
+        }
+        return out.sorted { $0.0.localizedCaseInsensitiveCompare($1.0) == .orderedAscending }
+            .map { (name: $0.0, bundleID: $0.1, icon: $0.2) }
     }
 
     /// Favourited apps, by bundle id.
@@ -1134,11 +1204,21 @@ final class FreeMode {
                           bundleID: $0.bundleIdentifier ?? "", icon: $0.icon,
                           favourite: favourites.contains($0.bundleIdentifier ?? ""))
         }
-        // Favourites to the left, alphabetical within each group. The whole point is that the
-        // apps you actually switch to are the first thing under the cursor.
-        .sorted {
-            $0.favourite != $1.favourite ? $0.favourite
-                : $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
+        if switcherShowsAll {
+            let running = Set(switcher.map(\.bundleID))
+            // pid 0 is a safe synthetic id: nothing running owns it, and these entries are
+            // addressed by bundle id when committed anyway.
+            switcher += Self.installedApps(excluding: running).map {
+                SwitcherEntry(id: 0, name: $0.name, bundleID: $0.bundleID, icon: $0.icon,
+                              favourite: favourites.contains($0.bundleID), installed: true)
+            }
+        }
+        // Favourites left, then running, then merely installed — three groups in the order you
+        // are likely to want them, alphabetical within each.
+        switcher.sort {
+            if $0.favourite != $1.favourite { return $0.favourite }
+            if $0.installed != $1.installed { return !$0.installed }
+            return $0.name.localizedCaseInsensitiveCompare($1.name) == .orderedAscending
         }
     }
 
