@@ -73,3 +73,21 @@ else
   echo "           Create an Apple Development certificate to avoid this."
 fi
 echo "built $APP"
+
+# Install to /Applications, so the app exists where macOS looks for apps: Launchpad, ⌘-Space,
+# the Dock. Built in the repo and never installed, it was invisible to Spotlight — `mdfind`
+# returned nothing — and the only way to start it was `open` with a full path.
+#
+# Copied AFTER signing, deliberately. The TCC grant is keyed on the signature, so a copy of an
+# already-signed bundle carries the same identity; re-signing the installed copy separately
+# would mint a second one for what is meant to be the same app.
+#
+# rsync --delete rather than cp -R: a file removed from the source — a renamed icon, a deleted
+# sidecar script — otherwise lingers in the installed copy and keeps working long after it is
+# gone, which is a genuinely confusing way to debug.
+INSTALLED="/Applications/$(basename "$APP")"
+if rsync -a --delete "$APP/" "$INSTALLED/" 2>/dev/null; then
+  echo "installed $INSTALLED"
+else
+  echo "  WARNING: could not install to /Applications — launching from the repo still works."
+fi
