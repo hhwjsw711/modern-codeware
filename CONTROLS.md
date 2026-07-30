@@ -75,19 +75,28 @@ Re-run last prompt · Magnify last block · Open in Chrome
 
 ## Haptics
 
-Per-handle and per-trigger localities are independently addressable
-(verified — see FINDINGS).
+**Nothing here is currently felt on this hardware.** The controller *reports* per-handle
+and per-trigger localities as supported, engines start, and patterns submit with no error —
+but no rumble reaches the motors, and the LT/RT trigger detent that once worked no longer
+does either. Reported-supported is not the same as works, and this table records intent, not
+observed behaviour. Do not mark any row live again without someone feeling it.
 
-| Event | Feedback |
-|---|---|
-| Slack DM | left handle, short |
-| Agent finished, waiting on you | right handle, firm double — **live** |
-| Agent finished, self-cleared | right handle, soft single — **live** |
-| PTT engaged | trigger detent on LT/RT |
+| Event | Feedback | State |
+|---|---|---|
+| Agent finished, waiting on you | right handle, firm double | wired, not felt |
+| Agent finished, self-cleared | right handle, soft single | wired, not felt |
+| PTT engaged | trigger detent on LT/RT | wired, regressed — see below |
+| Slack DM | left handle, short | not built |
 
-Haptics don't compete with TTS for the audio channel, which makes them the right
-notification medium here. Earcons are second choice; **spoken** notifications are
-reserved for one case only — an agent blocked and waiting.
+The trigger detent is the load-bearing clue: it is the one haptic that used to work. It
+predates the notification engines, so the likely cause is contention — four `CHHapticEngine`s
+(LT, RT, left handle, right handle) now exist on one controller, and creating the later ones
+may invalidate the earlier. Reverting the two handle engines is the first thing to try, and
+would confirm or kill that theory outright.
+
+Haptics don't compete with TTS for the audio channel, which is why they were chosen. If the
+motors turn out to be unreachable on Xbox pads over this API, an **earcon** is the fallback
+that serves the same across-the-room purpose.
 
 ## Implemented so far
 
