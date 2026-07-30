@@ -548,16 +548,222 @@ final class FreeMode {
         DispatchQueue.main.asyncAfter(deadline: .now() + 0.3) { self.refresh() }
     }
 
-    // MARK: Agent plans
+    // MARK: Agent control surface
 
-    /// Targets as they were when the plan was built. Steps index into this, never into
-    /// the live list — the tree is re-walked every 1.5s and reorders, so a live index
-    /// would point somewhere else by the time the step ran.
+    /// A frozen copy of `targets`, plus the generation that identifies it.
+    ///
+    /// The agent addresses targets by index, and a *live* index is meaningless here: the
+    /// tree is re-walked every 1.5s and re-sorted into reading order, so by the time a
+    /// decision arrives the list has moved. Freezing is the same fix the deleted plan
+    /// executor used; the difference is that the generation is now part of the protocol, so
+    /// a stale index is refused rather than silently landing on whatever moved into place.
+    private(set) var snapshot: [Target] = []
+    private(set) var snapshotGeneration = 0
+
+    /// Freeze the current tree for the agent. Polling stops while a snapshot is held, so
+    /// the thing the agent was told about does not change underneath it.
+    @discardableResult
+    func freezeSnapshot() -> (targets: [Target], generation: Int) {
+        refresh()
+        stopPolling()
+        snapshot = targets
+        snapshotGeneration += 1
+        Diag.log("agent-ui: snapshot \(snapshotGeneration) — \(snapshot.count) targets in \(appName)")
+        return (snapshot, snapshotGeneration)
+    }
+
+    /// Anything that changes the screen invalidates the snapshot: the agent must look again
+    /// before it can act again.
+    private func invalidateSnapshot() {
+        snapshot = []
+        snapshotGeneration += 1
+        if active { startPolling() }
+    }
+
+    enum ControlError: Error {
+        case staleSnapshot(current: Int)
+        case noSuchTarget(count: Int)
+        case ambiguous([(index: Int, label: String, role: String)])
+        case notTrusted
+        case blockedPendingConfirmation(String)
+    }
+
+    /// Click a target from the frozen snapshot. Refuses a stale generation outright.
+    func clickSnapshot(index: Int, generation: Int) throws {
+        guard checkTrust(prompt: false) else { throw ControlError.notTrusted }
+        guard generation == snapshotGeneration else {
+            throw ControlError.staleSnapshot(current: snapshotGeneration)
+        }
+        guard snapshot.indices.contains(index) else {
+            throw ControlError.noSuchTarget(count: snapshot.count)
+        }
+        let target = snapshot[index]
+        Diag.log("agent-ui: click [\(index)] \(target.role) '\(target.label)'")
+        click(target.frame)
+        invalidateSnapshot()
+    }
+
+    /// Resolve a human label to exactly one snapshot index.
+    ///
+    /// More than one match is an error rather than a best guess — Noah works with two
+    /// Alexes, and picking the wrong one sends a message to the wrong person. The decision
+    /// is made here rather than by the model, because a model's claim that it picked right
+    /// is exactly the claim that cannot be checked.
+    func resolve(label query: String) throws -> Int {
+        let needle = query.lowercased()
+        let hits = snapshot.enumerated().filter { $0.element.label.lowercased().contains(needle) }
+        if hits.isEmpty { throw ControlError.noSuchTarget(count: snapshot.count) }
+        if hits.count > 1 {
+            // Exact match wins over substrings: "Alex" among "Alex" and "Alexandra" is not
+            // ambiguous, but among two different Alexes it is.
+            let exact = hits.filter { $0.element.label.lowercased() == needle }
+            if exact.count == 1 { return exact[0].offset }
+            throw ControlError.ambiguous(hits.map {
+                (index: $0.offset, label: $0.element.label, role: $0.element.role)
+            })
+        }
+        return hits[0].offset
+    }
+
+    /// Click a raw screen point — the escape hatch for anything AX cannot see, the same
+    /// gap the right-stick pointer exists for.
+    func clickPoint(x: CGFloat, y: CGFloat) throws {
+        guard checkTrust(prompt: false) else { throw ControlError.notTrusted }
+        Diag.log("agent-ui: click point \(Int(x)),\(Int(y))")
+        click(CGRect(x: x, y: y, width: 0, height: 0))
+        invalidateSnapshot()
+    }
+
+    /// Type text into whatever holds keyboard focus, borrowing the clipboard and putting it
+    /// back. Clipboard + ⌘V is not a shortcut: AX insertion does not work on Electron —
+    /// Slack's focused element is an `AXGroup` with `AXValue settable: false` — so this is
+    /// the only path that works generally.
+    func insert(_ text: String) {
+        let pasteboard = NSPasteboard.general
+        let saved = pasteboard.string(forType: .string)
+        pasteboard.clearContents()
+        pasteboard.setString(text, forType: .string)
+        postPaste()
+        Diag.log("agent-ui: typed \(text.count) chars into \(appName)")
+        // Restore once the paste has been consumed, so we do not eat what was there.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) {
+            if let saved {
+                pasteboard.clearContents()
+                pasteboard.setString(saved, forType: .string)
+            }
+        }
+        invalidateSnapshot()
+    }
+
+    /// Press a named key with optional modifiers.
+    func sendKey(_ name: String, mods: [String]) throws {
+        guard checkTrust(prompt: false) else { throw ControlError.notTrusted }
+        guard let code = Self.keyCodes[name.lowercased()] else {
+            throw ControlError.noSuchTarget(count: 0)
+        }
+        var flags: CGEventFlags = []
+        for m in mods.map({ $0.lowercased() }) {
+            switch m {
+            case "cmd", "command": flags.insert(.maskCommand)
+            case "shift":          flags.insert(.maskShift)
+            case "opt", "option", "alt": flags.insert(.maskAlternate)
+            case "ctrl", "control": flags.insert(.maskControl)
+            default: break
+            }
+        }
+        Diag.log("agent-ui: key \(mods.joined(separator: "+"))\(mods.isEmpty ? "" : "+")\(name)")
+        postKey(code, flags: flags)
+        invalidateSnapshot()
+    }
+
+    /// Scroll at a snapshot target, or wherever the pointer already is.
+    func scrollAt(index: Int?, by dy: Int) throws {
+        guard checkTrust(prompt: false) else { throw ControlError.notTrusted }
+        let point: CGPoint
+        if let index {
+            guard snapshot.indices.contains(index) else {
+                throw ControlError.noSuchTarget(count: snapshot.count)
+            }
+            point = CGPoint(x: snapshot[index].frame.midX, y: snapshot[index].frame.midY)
+        } else {
+            point = Self.pointerNow
+        }
+        CGWarpMouseCursorPosition(point)
+        let source = CGEventSource(stateID: .combinedSessionState)
+        guard let event = CGEvent(scrollWheelEvent2Source: source, units: .pixel,
+                                  wheelCount: 1, wheel1: Int32(dy), wheel2: 0, wheel3: 0)
+        else { return }
+        // Wheel events are delivered by cursor position, so this has to match the warp.
+        event.location = point
+        event.post(tap: .cghidEventTap)
+        Diag.log("agent-ui: scroll \(dy)")
+        invalidateSnapshot()
+    }
+
+    /// Bring an app forward by display name or bundle id. Name lookup first, because "open
+    /// Slack" is what gets said — bundle ids are not spoken.
+    func activate(appNamed name: String) -> Bool {
+        if name.contains("."), NSWorkspace.shared
+            .urlForApplication(withBundleIdentifier: name) != nil {
+            activate(bundleID: name)
+            return true
+        }
+        let candidates = ["/Applications/\(name).app", "/System/Applications/\(name).app"]
+        for path in candidates where FileManager.default.fileExists(atPath: path) {
+            let config = NSWorkspace.OpenConfiguration()
+            config.activates = true
+            NSWorkspace.shared.openApplication(at: URL(fileURLWithPath: path),
+                                               configuration: config) { _, _ in
+                Task { @MainActor in
+                    try? await Task.sleep(for: .milliseconds(900))
+                    self.refresh()
+                }
+            }
+            Diag.log("agent-ui: activate \(name)")
+            invalidateSnapshot()
+            return true
+        }
+        // Already running under a different display name (e.g. "Google Chrome" vs "Chrome").
+        if let running = NSWorkspace.shared.runningApplications.first(where: {
+            ($0.localizedName ?? "").lowercased() == name.lowercased()
+        }), let bundle = running.bundleIdentifier {
+            activate(bundleID: bundle)
+            return true
+        }
+        Diag.log("agent-ui: no app named '\(name)'")
+        return false
+    }
+
+    /// A PNG of the whole desktop, for the cases AX genuinely cannot describe — canvas,
+    /// images, custom-drawn controls. Returns nil when Screen Recording is not granted,
+    /// which is a real state and is logged rather than guessed at.
+    func captureScreen() -> URL? {
+        let url = FileManager.default.temporaryDirectory
+            .appending(path: "mcw-screen-\(snapshotGeneration).png")
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
+        p.arguments = ["-x", url.path]
+        do { try p.run() } catch {
+            Diag.log("agent-ui: screencapture failed to launch — \(error.localizedDescription)")
+            return nil
+        }
+        p.waitUntilExit()
+        let attrs = try? FileManager.default.attributesOfItem(atPath: url.path)
+        let size = (attrs?[.size] as? Int) ?? 0
+        guard p.terminationStatus == 0, size > 0 else {
+            Diag.log("agent-ui: screenshot BLOCKED — no Screen Recording permission for this app")
+            return nil
+        }
+        Diag.log("agent-ui: screenshot ok (\(size) bytes)")
+        return url
+    }
 
     private static let keyCodes: [String: CGKeyCode] = [
         "enter": 36, "return": 36, "tab": 48, "escape": 53, "esc": 53,
         "delete": 51, "backspace": 51, "space": 49, "up": 126, "down": 125,
         "left": 123, "right": 124,
+        // Letters, for the chords that matter: ⌘A select-all before replacing a field.
+        "a": 0, "c": 8, "v": 9, "x": 7, "z": 6, "s": 1, "f": 3, "l": 37, "t": 17, "w": 13,
     ]
 
     private func postKey(_ code: CGKeyCode, flags: CGEventFlags = []) {

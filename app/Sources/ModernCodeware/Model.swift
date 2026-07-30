@@ -191,6 +191,10 @@ final class AppModel {
     let slack = SlackClient()
     let linear = LinearClient()
     let agentRun = AgentRun()
+    /// The agent's hands. Constructed eagerly but not *listening* until the first spoken task
+    /// calls `start()` — see `dispatchAgent`. `@ObservationIgnored` because `lazy` and the
+    /// `@Observable` macro cannot coexist, and nothing observes this anyway.
+    @ObservationIgnored lazy var uiControl = UIControlServer(free: free)
     /// Linear's own selection, for the same reason GitHub and Slack keep theirs.
     var linearGroupIndex = 0
     var linearItemIndex = 0
@@ -540,8 +544,27 @@ final class AppModel {
             ?? current?.cwd
             ?? groups.first?.sessions.first?.cwd
             ?? NSHomeDirectory()
+        // Started lazily: the control API only needs to exist once something might drive it,
+        // and a socket nothing has asked for is a socket that should not be open.
+        uiControl.start()
+        // Whether to hold committing actions is read from the words, in code — not left to
+        // the model, for the same reason navMatch is not. "Wait till I confirm" has to mean it
+        // even when the model would rather be helpful.
+        uiControl.holdCommits = Self.asksForConfirmation(text)
+        // NOTE: the port and token are not yet handed to the run — that edit to AgentRun is
+        // pending. The server is live and driveable by hand in the meantime.
         agentRun.start(prompt: text, cwd: cwd, sessionId: agentRun.lastSessionId)
         voice?.liveText = ""
+    }
+
+    /// Phrases that mean "stage it, do not commit it". Substring matching on purpose: these
+    /// arrive mid-sentence — "…and tell him hi but wait till I confirm".
+    static func asksForConfirmation(_ text: String) -> Bool {
+        let t = text.lowercased()
+        return ["wait till i confirm", "wait until i confirm", "wait for me to confirm",
+                "confirm first", "let me confirm", "let me check", "let me review",
+                "don't send", "dont send", "do not send", "ask me first",
+                "before you send", "check with me"].contains { t.contains($0) }
     }
 
     func handleTranscript(_ text: String, wasCommand: Bool) {
