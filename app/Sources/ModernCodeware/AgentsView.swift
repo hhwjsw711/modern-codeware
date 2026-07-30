@@ -489,6 +489,7 @@ private struct Shelves: View {
                     ForEach(Array(model.groups.enumerated()), id: \.element.id) { gi, group in
                         Shelf(group: group,
                               cardPreview: { model.cardPreview(for: $0) },
+                              armedForDelete: model.armedForDelete,
                               groupIndex: gi,
                               activeGroup: model.groupIndex,
                               activeItem: model.itemIndex)
@@ -532,6 +533,7 @@ private struct Shelf: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let group: ProjectGroup
     let cardPreview: (Session) -> AttributedString
+    let armedForDelete: String?
     let groupIndex: Int
     let activeGroup: Int
     let activeItem: Int
@@ -557,6 +559,7 @@ private struct Shelf: View {
                     HStack(spacing: 14) {
                         ForEach(Array(group.sessions.enumerated()), id: \.element.id) { i, s in
                             SessionCard(session: s, focused: isActive && i == activeItem,
+                                        armed: armedForDelete == s.sessionId,
                                         cardText: cardPreview(s))
                                 .id(s.id)
                         }
@@ -660,6 +663,9 @@ private struct SessionCard: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     let session: Session
     let focused: Bool
+    /// Armed by a first Ⓧ. Says so on the card, because a delete you cannot see coming is a trap
+    /// — and the only cue otherwise would be a session vanishing.
+    var armed: Bool = false
     let cardText: AttributedString
 
     var body: some View {
@@ -692,20 +698,30 @@ private struct SessionCard: View {
                     .lineLimit(3).multilineTextAlignment(.leading)
             }
             Spacer(minLength: 0)
-            Text(session.activity)
-                .optical(11).foregroundStyle(.tertiary)
+            if armed {
+                HStack(spacing: 5) {
+                    Image(systemName: "x.circle.fill").optical(11)
+                    Text("Ⓧ again to delete").optical(11, .semibold)
+                }
+                .foregroundStyle(.red)
+            } else {
+                Text(session.activity)
+                    .optical(11).foregroundStyle(.tertiary)
+            }
         }
         .padding(16)
         .frame(width: 248, height: 168, alignment: .topLeading)
         .background(.background.secondary, in: .rect(cornerRadius: 18))
         .overlay {
             RoundedRectangle(cornerRadius: 18)
-                .stroke(focused ? AnyShapeStyle(.tint) : AnyShapeStyle(.separator),
-                        lineWidth: focused ? 2.5 : 1)
+                .stroke(armed ? AnyShapeStyle(.red)
+                              : (focused ? AnyShapeStyle(.tint) : AnyShapeStyle(.separator)),
+                        lineWidth: armed || focused ? 2.5 : 1)
         }
         .shadow(color: .black.opacity(focused ? 0.55 : 0), radius: focused ? 16 : 0, y: 12)
         .scaleEffect(focused && !reduceMotion ? 1.07 : 1.0)
         .animation(reduceMotion ? .easeOut(duration: 0.12) : .focusScale, value: focused)
+        .animation(.focusScale, value: armed)
     }
 }
 

@@ -185,6 +185,7 @@ struct ModernCodewareApp: App {
                 case .select: model.openSelection()
                 case .paste:  model.openDMInSlack()
                 case .freeMode: model.toggleFreeMode()
+                case .remove:   model.deleteFocused()
                 case .back:   model.dismissTranscript()
                 default: break
                 }

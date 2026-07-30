@@ -199,6 +199,13 @@ final class AppModel {
     /// `@Observable` macro cannot coexist, and nothing observes this anyway.
     @ObservationIgnored lazy var uiControl = UIControlServer(free: free)
     /// Linear's own selection, for the same reason GitHub and Slack keep theirs.
+    /// Session armed for deletion by a first Ⓧ. A second Ⓧ on the same session deletes it.
+    ///
+    /// Two presses because this is the one irreversible thing in the app — the transcript is
+    /// removed from disk, not archived. One press would put permanent data loss a thumb-twitch
+    /// away on a device with no undo and no keyboard.
+    var armedForDelete: String?
+
     var linearGroupIndex = 0
     var linearItemIndex = 0
     /// Which DM the ring is on. Its own index for the same reason GitHub has one:
@@ -544,6 +551,8 @@ final class AppModel {
         case .back:  free.back()
         case .paste: free.pasteClipboard()
         case .freeMode: exitFreeMode()
+        // Ⓧ deletes only on our own shelf; out here it would mean deleting someone else's thing.
+        case .remove: break
         // In free mode the bumpers switch apps rather than our sections — the ring
         // follows whatever comes forward, so this is ⌘-Tab for the couch.
         case .sectionPrev: free.cycleApp(-1)
@@ -614,6 +623,43 @@ final class AppModel {
                     worst = max(worst, ms)
                     Diag.log("stall: main thread unavailable \(ms)ms (worst \(worst)ms, \(count) so far)")
                 }
+            }
+        }
+    }
+
+    /// Ⓧ on the Agents shelf. First press arms, second deletes.
+    ///
+    /// Only on Agents: a session is ours to delete, while a Slack DM, a PR or a Linear issue
+    /// belongs to a service and to other people. Deleting those from a couch is not a feature.
+    func deleteFocused() {
+        guard section == .agents, let session = current else { return }
+        guard armedForDelete == session.sessionId else {
+            armedForDelete = session.sessionId
+            Diag.log("session: armed \(session.sessionId.prefix(8)) — Ⓧ again to delete")
+            // Disarms itself. An arming that persists is a trap: you press Ⓧ, wander off, come
+            // back, press Ⓧ meaning to arm, and delete instead.
+            let armed = session.sessionId
+            DispatchQueue.main.asyncAfter(deadline: .now() + 4) {
+                if self.armedForDelete == armed { self.armedForDelete = nil }
+            }
+            return
+        }
+        armedForDelete = nil
+        let id = session.sessionId
+        Diag.log("session: deleting \(id.prefix(8)) — \(session.title.prefix(40))")
+        Task {
+            do {
+                guard let script = Bundle.main.resourceURL?
+                    .appending(path: "sidecar/delete-session.mjs") else { return }
+                let payload = try JSONSerialization.data(withJSONObject: ["sessionId": id])
+                _ = try await Self.run(script: script, stdin: payload)
+                // Drop it locally rather than reloading everything: a full reload re-reads every
+                // transcript, and the shelf would visibly rebuild under the cursor.
+                sessions.removeAll { $0.sessionId == id }
+                regroup()
+                Diag.log("session: deleted \(id.prefix(8))")
+            } catch {
+                Diag.log("session: delete failed — \(error.localizedDescription)")
             }
         }
     }

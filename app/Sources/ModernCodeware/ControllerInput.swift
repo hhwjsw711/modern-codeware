@@ -8,6 +8,8 @@ enum PadIntent {
     case paste
     /// View (⧉), left of the Xbox button. Toggles between our app and the last one.
     case freeMode
+    /// Ⓧ. Delete what is focused — armed by a first press, done by a second.
+    case remove
 
     /// Name → intent, for the MCW_PAD_TEST self-test hook. Lives here next to the cases so a
     /// new intent cannot be added without this noticing.
@@ -24,6 +26,7 @@ enum PadIntent {
         case "sectionnext", "rb": self = .sectionNext
         case "paste", "y": self = .paste
         case "freemode", "view": self = .freeMode
+        case "remove", "x": self = .remove
         default: return nil
         }
     }
@@ -147,6 +150,7 @@ final class ControllerInput {
         onPress(pad.buttonA,        .select)
         onPress(pad.buttonB,        .back)
         onPress(pad.buttonY,        .paste)
+        onPress(pad.buttonX,        .remove)
         onPress(pad.buttonMenu,     .menu)
         // `buttonOptions` is the View button. Verified present on this pad — the probe
         // reported Button Share, Button Home and Button Options as distinct elements.
