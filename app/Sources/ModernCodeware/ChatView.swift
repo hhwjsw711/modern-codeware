@@ -40,6 +40,12 @@ private struct Transcript: View {
                 // tying them together means shortening the fade drags the first line back in.
                 let fade: CGFloat = 28
                 let clearance: CGFloat = 40
+                // The footer bar floats OVER this content rather than sitting below it, so the
+                // last turns were behind it with no way to scroll them clear. Padding the content
+                // is what lets them come up: it lengthens the scrollable extent, so the bottom of
+                // the conversation can reach the middle of the screen instead of stopping under
+                // the glass. 132 is the value the shelves already use for the same bar.
+                let footerClearance: CGFloat = 132
                 let band = fade / max(geo.size.height, 1)
                 // The same stick-driven reader the Slack thread uses, so scrolling a conversation
                 // feels identical wherever you are.
@@ -52,6 +58,7 @@ private struct Transcript: View {
                         }
                     }
                     .padding(.top, clearance)
+                    .padding(.bottom, footerClearance)
                     .padding(.trailing, 8)
                 }
                 .mask(
