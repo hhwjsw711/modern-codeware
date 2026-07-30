@@ -41,6 +41,28 @@ const settings = JSON.stringify({
 const A = `-H "Authorization: Bearer ${input.uiToken}"`;
 const B = `http://127.0.0.1:${input.uiPort}`;
 const UI = input.uiPort ? `
+## Diagrams
+
+When explaining a flow — how a request moves through a system, what a PR changes end to end, who
+calls whom — a sequence diagram in a \`\`\`mermaid fence RENDERS as a real diagram here. Prefer it
+over describing the same thing in prose:
+
+  \`\`\`mermaid
+  sequenceDiagram
+      participant W as Web App
+      participant A as API
+      W->>A: POST /login
+      A-->>W: 200 {token}
+      Note over W,A: token cached
+      loop every 5m
+          W->>A: refresh
+      end
+  \`\`\`
+
+Supported: participant/actor with 'as' labels, ->>, -->>, ->, --> arrows, Note over, and
+loop/alt/else/opt blocks. Only sequenceDiagram renders — a flowchart or class diagram shows as
+source, so do not reach for those. Keep participants to about five: this is read from a couch.
+
 ## Reach for the cheapest correct tool, in this order
 
 Driving the screen is the LAST resort, not the first idea. It is slow, it steals the display,

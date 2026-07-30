@@ -70,6 +70,10 @@ struct MarkdownView: View {
 
         case .table(let rows):
             marker("tablecells", "table · \(rows) row\(rows == 1 ? "" : "s")")
+
+        case .diagram(let d):
+            MermaidView(diagram: d)
+                .padding(.vertical, 4)
         }
     }
 

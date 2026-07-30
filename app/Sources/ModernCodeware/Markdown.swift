@@ -17,6 +17,10 @@ enum MarkdownBlock: Identifiable {
     case quote(AttributedString)
     case rule
     case table(rows: Int)
+    /// A parsed mermaid sequence diagram. Parsed at BLOCK time, not render time: if it does not
+    /// parse it stays a code block, so an unsupported diagram type shows readable source instead
+    /// of an empty space where a picture should be.
+    case diagram(MermaidSequence)
 
     var id: String {
         switch self {
@@ -27,6 +31,7 @@ enum MarkdownBlock: Identifiable {
         case .quote(let t): "q-\(String(t.characters.prefix(24)))"
         case .rule: "rule"
         case .table(let r): "table-\(r)"
+        case .diagram(let d): "diagram-\(d.participants.count)-\(d.rows.count)"
         }
     }
 }
@@ -73,7 +78,7 @@ enum MarkdownDocument {
             // comment in a shell snippet became a heading.
             if line.hasPrefix("```") {
                 if var open = fence {
-                    out.append(.code(language: open.language, lines: open.lines))
+                    out.append(Self.block(language: open.language, lines: open.lines))
                     open.lines.removeAll()
                     fence = nil
                 } else {
@@ -124,10 +129,20 @@ enum MarkdownDocument {
 
         // A document can end mid-fence when a reply is truncated; keep what was collected
         // rather than dropping it.
-        if let open = fence { out.append(.code(language: open.language, lines: open.lines)) }
+        if let open = fence { out.append(Self.block(language: open.language, lines: open.lines)) }
         flushParagraph()
         flushTable()
         return out
+    }
+
+    /// A fence becomes a diagram if it parses as one, and a code block otherwise. The decision
+    /// happens here so the fallback is structural rather than something the view has to handle.
+    private static func block(language: String, lines: [String]) -> MarkdownBlock {
+        if language.lowercased() == "mermaid",
+           let diagram = MermaidSequence.parse(lines.joined(separator: "\n")) {
+            return .diagram(diagram)
+        }
+        return .code(language: language, lines: lines)
     }
 
     /// Inline spans only. Block syntax has already been consumed by the caller, and links
@@ -237,6 +252,29 @@ extension MarkdownDocument {
 
         See [the docs](https://git-scm.com/docs) for detail.
 
+        ```mermaid
+        sequenceDiagram
+            participant U as User
+            participant C as Client App
+            participant A as Auth Server
+            participant R as Resource Server
+        
+            U->>C: Click "Login with Provider"
+            C->>A: Redirect to /authorize (client_id, redirect_uri, scope, state)
+            A->>U: Show consent screen
+            U->>A: Approve access
+            A-->>C: Redirect back with authorization code
+            C->>A: POST /token (code, client_secret)
+            A-->>C: Access token (+ refresh token)
+            C->>R: Request user data (Bearer token)
+            R-->>C: Return protected resource
+        ```
+
+        ```mermaid
+        graph TD
+          A-->B
+        ```
+
         ```swift
         let unterminated = true
         """
@@ -249,6 +287,10 @@ extension MarkdownDocument {
             case .quote(let t):          Diag.log("md: QUOTE — \(String(t.characters.prefix(34)))")
             case .rule:                  Diag.log("md: RULE")
             case .table(let r):          Diag.log("md: TABLE \(r) rows")
+            case .diagram(let d):
+                Diag.log("md: DIAGRAM \(d.participants.count) participants "
+                         + "[\(d.participants.map(\.label).joined(separator: ", "))], "
+                         + "\(d.rows.count) rows, \(d.bands.count) bands")
             }
         }
     }
