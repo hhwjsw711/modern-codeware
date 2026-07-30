@@ -219,41 +219,44 @@ private struct FreeModeOverlay: View {
         .animation(.cardArrival, value: agentRun?.finished)
     }
 
-    /// The app-actions cheat sheet, up only while LB is held.
+    /// This app's chords, along the bottom.
     ///
-    /// This is what makes a contextual chord safe: hold the modifier and the list appears, so a
-    /// binding you half-remember is one glance away. Press both quickly and you never see it, which
-    /// is the point — it teaches without slowing down someone who already knows.
+    /// A row rather than the tall card it started as, and pinned to the bottom bar rather than
+    /// floating mid-screen: it is a legend, and a legend belongs at an edge where it covers nothing
+    /// you are reading. Same black-pill treatment as the permission notice and the voice card, so
+    /// the console keeps one visual language for "the app is telling you something".
+    ///
+    /// Delayed, not instant — see `appCardVisible`. A chord you know never summons it.
     @ViewBuilder private var appActionCard: some View {
         if !state.appActions.isEmpty {
             let stage = activeScreen
-            VStack(alignment: .leading, spacing: 9) {
+            HStack(spacing: 16) {
                 Text(appName.uppercased())
                     .optical(11, .bold).tracking(1.1).foregroundStyle(.tertiary)
                 ForEach(Array(state.appActions.enumerated()), id: \.offset) { _, entry in
-                    HStack(spacing: 9) {
-                        Image(systemName: entry.0).optical(15).frame(width: 19)
-                        Text(entry.1).optical(15, .medium)
+                    HStack(spacing: 6) {
+                        Image(systemName: entry.0).optical(14)
+                        Text(entry.1).optical(13, .medium).foregroundStyle(.secondary)
                     }
                 }
                 if !state.appFlash.isEmpty {
-                    Divider().overlay(.white.opacity(0.12))
                     Text(state.appFlash)
                         .optical(13, .semibold)
                         .foregroundStyle(state.appFlash.hasPrefix("no ")
-                                         || state.appFlash == "nothing bound" ? .orange : .secondary)
+                                         || state.appFlash == "nothing bound" ? .orange : .white)
                 }
             }
-            .padding(.horizontal, 16).padding(.vertical, 14)
-            .background(.black.opacity(0.82), in: .rect(cornerRadius: 14))
-            .overlay {
-                RoundedRectangle(cornerRadius: 14).stroke(.white.opacity(0.12), lineWidth: 1)
-            }
+            .padding(.horizontal, 18).padding(.vertical, 11)
+            .background(.black.opacity(0.85), in: .capsule)
+            .overlay { Capsule().stroke(.white.opacity(0.12), lineWidth: 1) }
+            .foregroundStyle(.white)
             .fixedSize()
             .transition(.card)
-            // Bottom-left: clear of the ring and the voice card, and on the same side as the bumper
-            // being held.
-            .position(x: stage.minX + 160, y: stage.maxY - 200)
+            // Bottom-anchored in a stage-sized box, the same technique the HUD uses to pin its
+            // top — `.position` would centre the row and put half of it off the screen edge.
+            .frame(width: stage.width, height: stage.height, alignment: .bottom)
+            .padding(.bottom, 54)
+            .offset(x: stage.minX, y: stage.minY)
         }
     }
 

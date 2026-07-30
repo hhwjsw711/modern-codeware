@@ -230,6 +230,16 @@ final class FreeMode {
         e.post(tap: .cghidEventTap)
     }
 
+    /// The four arrow keys. What the D-pad sends in free mode — see the note at its binding for
+    /// why this replaced spatial ring movement.
+    func sendArrow(_ direction: Direction) {
+        let code: CGKeyCode = switch direction {
+            case .left: 123; case .right: 124; case .down: 125; case .up: 126
+        }
+        postKey(code)
+        Diag.log("freemode: arrow \(direction) → \(appName)")
+    }
+
     /// Bundle id of whatever is in front, for looking up its per-app chords. Read at use rather
     /// than cached: free mode follows the frontmost app, so a cached value is wrong the moment you
     /// switch, which would run Slack's actions against Chrome.

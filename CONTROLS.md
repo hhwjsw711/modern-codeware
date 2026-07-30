@@ -42,8 +42,8 @@ the screen says.
 | **Right stick** | Move the cursor by hand — accelerates the longer you hold one direction. Ⓐ clicks it, and the ring adopts what is nearest |
 | **R3** | Region capture: once to fix a corner, again to take it. A band shows the region while you compose it, and a thumbnail in the corner shows the result. |
 | **R3 then L3** | Record that region instead. L3 again stops, copies the clip, and previews it. |
-| **D-pad ↑↓** | Move selection between messages |
-| **D-pad ←→** | Previous / next agent session |
+| **D-pad** (our app) | ↑↓ change shelf, ←→ move within it |
+| **D-pad** (free mode) | **The arrow keys.** Apps are built for them; the ring's spatial guess only approximated it |
 | **LB + RB** | **Panic** — stop TTS, agent generation, and dictation at once |
 
 ## Face buttons — default context

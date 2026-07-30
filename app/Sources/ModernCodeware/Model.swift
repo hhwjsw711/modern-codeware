@@ -334,6 +334,10 @@ final class AppModel {
     /// that finds nothing must SAY so — a chord that silently does nothing is indistinguishable
     /// from a mis-press, which is the failure mode that wasted most of today.
     private(set) var appFlash = ""
+    /// The card appears only if the modifier is held a beat, so using a chord you already know
+    /// never flashes a legend at you. Discoverability for the hesitant, invisible to the fluent.
+    private(set) var appCardVisible = false
+    private var appCardTimer: Timer?
 
     /// ☰ + RT magnification. Lives here rather than in FreeMode because it is not about the
     /// accessibility tree at all — it changes how the screen is presented, not what is on it.
@@ -580,9 +584,16 @@ final class AppModel {
             appHeld = true
             appActedDuringHold = false
             appFlash = ""
+            appCardTimer?.invalidate()
+            appCardTimer = Timer.scheduledTimer(withTimeInterval: 0.4, repeats: false) { _ in
+                MainActor.assumeIsolated { self.appCardVisible = true }
+            }
             return true
         case .appModUp:
             appHeld = false
+            appCardTimer?.invalidate()
+            appCardTimer = nil
+            appCardVisible = false
             // A bare tap keeps LB's old job. In free mode it does nothing: RB owns the switcher
             // now, and LB is reserved for the chords above.
             if !appActedDuringHold, !free.active { cycleSection(-1) }
@@ -732,20 +743,29 @@ final class AppModel {
         guard free.active else { return false }
         // In a text field the D-pad moves the caret instead of the ring. Ⓑ and the right-stick
         // cursor are both still exits, so this is a mode you can leave.
-        if free.editingText {
-            switch intent {
-            case .left:  free.moveCaret(.left);  return true
-            case .right: free.moveCaret(.right); return true
-            case .up:    free.moveCaret(.up);    return true
-            case .down:  free.moveCaret(.down);  return true
-            default: break
-            }
-        }
         switch intent {
-        case .left:  free.move(.left)
-        case .right: free.move(.right)
-        case .up:    free.move(.up)
-        case .down:  free.move(.down)
+        // THE D-PAD IS THE ARROW KEYS, not a mover for our own ring.
+        //
+        // Apps are built for arrows: ↑↓ walks Slack's messages in the order Slack intends, with
+        // Slack's own focus visible in Slack's own idiom. Our spatial ring only ever approximated
+        // that, and it inherited every weakness of the accessibility tree — Chrome, Messages and
+        // Finder all truncate past 900 targets, a Chrome walk costs ~900ms with two displays, and
+        // Slack's composer does not advertise itself as pressable at all. Arrow keys have none of
+        // those failure modes.
+        //
+        // What the ring was for is covered better from both sides: the right-stick cursor reaches
+        // ANYTHING by position with no tree involved, and the LB chords handle the per-app jumps
+        // that would otherwise need navigating to (Slack's jump-to is ⌘K, not a journey). The tree
+        // itself stays — the AGENT needs it for /targets and click-by-index — it is just no longer
+        // what the human's D-pad drives.
+        //
+        // This also subsumes the old text-field special case, which sent these same four keycodes:
+        // in a field an arrow moves the caret because that is what an arrow does there. One binding,
+        // no mode to be in or get out of.
+        case .left:  free.sendArrow(.left)
+        case .right: free.sendArrow(.right)
+        case .up:    free.sendArrow(.up)
+        case .down:  free.sendArrow(.down)
         // Ⓐ acts on whatever is actually aiming: the pointer when it is being driven
         // by hand, the ring otherwise.
         case .select: free.cursorMode ? free.clickCursor() : free.press()
