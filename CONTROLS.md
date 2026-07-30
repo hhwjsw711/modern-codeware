@@ -96,6 +96,9 @@ Global bindings live; face buttons and radials do not.
 | View ⧉ | hop out to the last app, or back to ours |
 | LT + d-pad ←/→ | tile the app in front to the left / right half |
 | LT + d-pad ↑ | fill the screen (not native fullscreen) |
+| Ⓧ | delete: a session on the Agents shelf (armed, second press confirms), backspace in a field |
+| LT + Ⓐ | open the target in a new tab |
+| LT + Ⓧ | clear the whole field (⌘A then delete) |
 | LT + speak (Agents) | run the task through Claude Code in the focused session's repo, resuming it |
 | Right stick | drive the pointer directly, bypassing AX targeting |
 

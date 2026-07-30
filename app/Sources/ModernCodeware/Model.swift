@@ -524,6 +524,10 @@ final class AppModel {
             // because ambient Command leaked into the synthetic click.
             case .select:
                 if free.active { free.pressNewTab(); macroDuringHold = true; return true }
+            // LT + Ⓧ empties the field, for when a whole dictated sentence was wrong and
+            // backspacing it character by character is not a reasonable ask.
+            case .remove:
+                if free.active { free.clearField(); macroDuringHold = true; return true }
             default: break
             }
         }
@@ -551,8 +555,10 @@ final class AppModel {
         case .back:  free.back()
         case .paste: free.pasteClipboard()
         case .freeMode: exitFreeMode()
-        // Ⓧ deletes only on our own shelf; out here it would mean deleting someone else's thing.
-        case .remove: break
+        // Ⓧ is "delete" here too — the object is the character before the caret rather than a
+        // session. Deleting someone else's DM or PR is still not a thing, but a backspace in a
+        // field you are dictating into is exactly what Ⓧ should do.
+        case .remove: free.sendBackspace()
         // In free mode the bumpers switch apps rather than our sections — the ring
         // follows whatever comes forward, so this is ⌘-Tab for the couch.
         case .sectionPrev: free.cycleApp(-1)

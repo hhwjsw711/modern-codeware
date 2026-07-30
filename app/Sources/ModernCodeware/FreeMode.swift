@@ -728,6 +728,23 @@ final class FreeMode {
     }
 
     /// Press a named key with optional modifiers.
+    /// Ⓧ out in another app: delete backwards, like the key it is standing in for.
+    ///
+    /// Ⓧ means "delete what is in front of you" everywhere; only the object changes. On our own
+    /// shelf that object is a session, and out here it is the character before the caret — the
+    /// one correction a dictated sentence always needs, with no keyboard to reach for.
+    func sendBackspace() {
+        postKey(51)
+    }
+
+    /// LT + Ⓧ: clear the whole field. ⌘A then delete, because an empty composer is two
+    /// operations and doing only the first leaves the text selected and still there.
+    func clearField() {
+        Diag.log("freemode: clear field")
+        postKey(0, flags: .maskCommand)   // ⌘A
+        postKey(51)
+    }
+
     func sendKey(_ name: String, mods: [String]) throws {
         guard checkTrust(prompt: false) else { throw ControlError.notTrusted }
         guard let code = Self.keyCodes[name.lowercased()] else {
