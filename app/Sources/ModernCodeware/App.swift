@@ -119,6 +119,9 @@ struct ModernCodewareApp: App {
             String(model.free.scrolling), String(model.free.cursorMode),
             String(model.free.switcher.count), String(model.free.switcherIndex),
             String(model.free.switcherShowsAll),
+            // The band follows the pointer, so its position has to drive a push.
+            String(describing: model.free.captureCorner), String(Int(model.free.cursor.x)),
+            String(Int(model.free.cursor.y)),
             String(model.free.active),
         ]
         let voiceKey: [String] = [
@@ -160,6 +163,8 @@ struct ModernCodewareApp: App {
                     switcherIndex: model.free.switcherIndex,
                     switcherShowsAll: model.free.switcherShowsAll,
                     switcherPerRow: model.free.switcherPerRow,
+                    captureCorner: model.free.captureCorner,
+                    cursorPoint: model.free.cursor,
                     scrolling: model.free.scrolling,
                     cursorMode: model.free.cursorMode,
                     agentScroll: model.readingScroll,
@@ -191,6 +196,7 @@ struct ModernCodewareApp: App {
                 case .remove:   model.deleteFocused()
                 // Region capture only means something over another app, where the cursor lives.
                 case .markCorner: break
+                case .rightClick: break
                 case .back:   model.dismissTranscript()
                 default: break
                 }

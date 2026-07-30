@@ -40,6 +40,7 @@ final class FocusRingPanel {
                 trusted: Bool, voice: VoiceOverlayState?,
                 agentRun: AgentRun?, switcher: [FreeMode.SwitcherEntry],
                 switcherIndex: Int, switcherShowsAll: Bool, switcherPerRow: Int,
+                captureCorner: CGPoint?, cursorPoint: CGPoint,
                 scrolling: Bool, cursorMode: Bool,
                 agentScroll: CGFloat, onAgentExtent: ((CGFloat) -> Void)?) {
         let desktop = Self.desktop
@@ -57,6 +58,8 @@ final class FocusRingPanel {
         state.switcherIndex = switcherIndex
         state.switcherShowsAll = switcherShowsAll
         state.switcherPerRow = switcherPerRow
+        state.captureCorner = captureCorner
+        state.cursorPoint = cursorPoint
         state.scrolling = scrolling
         state.cursorMode = cursorMode
         state.agentScroll = agentScroll
@@ -102,6 +105,11 @@ final class OverlayState {
     var switcherIndex = 0
     var switcherShowsAll = false
     var switcherPerRow = 8
+    /// A region capture in progress: the first corner, and where the pointer is now. Both are
+    /// needed to draw the band, and a band is the whole difference between a usable region select
+    /// and pressing a button twice on faith.
+    var captureCorner: CGPoint?
+    var cursorPoint: CGPoint = .zero
     var scrolling = false
     var cursorMode = false
     /// Left-stick offset for the agent card, and a callback so the card can report how tall
@@ -152,6 +160,8 @@ private struct FreeModeOverlay: View {
     private var scrolling: Bool { state.scrolling }
     private var cursorMode: Bool { state.cursorMode }
     private var agentScroll: CGFloat { state.agentScroll }
+    private var captureCorner: CGPoint? { state.captureCorner }
+    private var cursorPoint: CGPoint { state.cursorPoint }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
@@ -172,6 +182,7 @@ private struct FreeModeOverlay: View {
                     .frame(width: activeScreen.width, height: activeScreen.height)
                     .offset(x: activeScreen.minX, y: activeScreen.minY)
             }
+            captureBand
             agentOverlay
         }
         .ignoresSafeArea()
@@ -180,6 +191,37 @@ private struct FreeModeOverlay: View {
         // and fade in and out on these transitions rather than snapping.
         .animation(.cardArrival, value: agentRun?.running)
         .animation(.cardArrival, value: agentRun?.finished)
+    }
+
+    // MARK: Region capture
+
+    /// The rubber band, drawn while a region capture is half-made.
+    ///
+    /// Pressing R3 twice with no feedback was pressing a button on faith — you could not see what
+    /// would be captured, which is most of what a region selector is for. This is the same idea as
+    /// the system's own ⌘⇧4: a live rectangle from the fixed corner to wherever the pointer is,
+    /// with its size shown, so the shot is composed before it is taken rather than after.
+    @ViewBuilder private var captureBand: some View {
+        if let corner = captureCorner {
+            let a = toPanel(CGRect(x: corner.x, y: corner.y, width: 0, height: 0))
+            let b = toPanel(CGRect(x: cursorPoint.x, y: cursorPoint.y, width: 0, height: 0))
+            let r = CGRect(x: min(a.minX, b.minX), y: min(a.minY, b.minY),
+                           width: abs(b.minX - a.minX), height: abs(b.minY - a.minY))
+            Rectangle()
+                .stroke(.white, style: StrokeStyle(lineWidth: 1.5, dash: [6, 4]))
+                .background(Rectangle().fill(.white.opacity(0.10)))
+                .frame(width: max(r.width, 1), height: max(r.height, 1))
+                .position(x: r.midX, y: r.midY)
+            // Dimensions, pinned just outside the band so it never sits on top of what is being
+            // framed.
+            Text("\(Int(abs(cursorPoint.x - corner.x))) × \(Int(abs(cursorPoint.y - corner.y)))")
+                .optical(13, .semibold).monospacedDigit()
+                .padding(.horizontal, 8).padding(.vertical, 4)
+                .background(.black.opacity(0.8), in: .capsule)
+                .foregroundStyle(.white)
+                .fixedSize()
+                .position(x: r.midX, y: max(r.minY - 16, 12))
+        }
     }
 
     // MARK: Agent
@@ -383,7 +425,14 @@ private struct FreeModeOverlay: View {
                 // container should be as big as its contents need and no bigger.
                 .frame(height: CGFloat(min(rows.count, 5)) * 74)
                 .onChange(of: switcherIndex) { _, i in
-                    withAnimation(.focusMove) { proxy.scrollTo(i, anchor: .center) }
+                    // No anchor: scroll the MINIMUM needed to reveal the tile.
+                    //
+                    // `.center` scrolled on every single press, because centring a tile that is
+                    // already visible still moves the view — so stepping right along row one
+                    // dragged the grid down under the highlight and it became impossible to tell
+                    // where the selection was. Minimal scrolling leaves the view alone until the
+                    // selection actually leaves it.
+                    withAnimation(.focusMove) { proxy.scrollTo(i) }
                 }
             }
             // The name of the highlighted app only. Captions under every icon turned the

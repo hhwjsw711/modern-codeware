@@ -138,7 +138,9 @@ final class FreeMode {
     /// again. A timeout would mean the pointer stops being the thing Ⓐ acts on partway
     /// through aiming, which is the sort of mode ambiguity that makes a control untrusted.
     private(set) var cursorMode = false
-    private var cursor: CGPoint = .zero
+    /// Readable so the overlay can draw the region band against it. The band has to follow the
+    /// pointer live, which means the pointer's position is no longer private business.
+    private(set) var cursor: CGPoint = .zero
     /// When the pointer last actually moved. Distinct from `cursorMode`, which latches — this is
     /// what "mid-gesture" really means, and it clears itself when the stick is let go.
     private var lastCursorMove = Date.distantPast
@@ -793,6 +795,34 @@ final class FreeMode {
 
     func sendBackspace() {
         postKey(51)
+    }
+
+    /// Right click at the cursor, or at the ring if the pointer is not driving.
+    ///
+    /// On L3 rather than an LT chord: it is a click VARIANT, so it belongs on a stick press next to
+    /// the other one, and the LT family is already spoken for. A context menu is most of what makes
+    /// a browser usable — copy link, open image, back — and there was no way to raise one.
+    func rightClick() {
+        let point: CGPoint
+        if cursorMode {
+            point = cursor
+        } else if let t = anchor {
+            point = CGPoint(x: t.frame.midX, y: t.frame.midY)
+        } else { return }
+        Diag.log("freemode: right click at \(Int(point.x)),\(Int(point.y))")
+        let source = CGEventSource(stateID: .combinedSessionState)
+        CGWarpMouseCursorPosition(point)
+        for type in [CGEventType.mouseMoved, .rightMouseDown, .rightMouseUp] {
+            guard let e = CGEvent(mouseEventSource: source, mouseType: type,
+                                  mouseCursorPosition: point, mouseButton: .right)
+            else { continue }
+            // Explicit empty flags, for the same reason the left click needs them: an inherited
+            // Command would turn this into something else entirely.
+            e.flags = []
+            e.post(tap: .cghidEventTap)
+        }
+        // A menu changes the tree completely, so re-read rather than keep a stale target list.
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.4) { self.refresh() }
     }
 
     /// LT + Ⓧ: clear the whole field. ⌘A then delete, because an empty composer is two

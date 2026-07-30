@@ -13,6 +13,8 @@ enum PadIntent {
     /// R3, the right stick pressed in. Marks a screenshot corner — the stick that aims is the
     /// stick that commits, so no other button has to be learned for it.
     case markCorner
+    /// L3, the left stick pressed in. Right click.
+    case rightClick
 
     /// Name → intent, for the MCW_PAD_TEST self-test hook. Lives here next to the cases so a
     /// new intent cannot be added without this noticing.
@@ -31,6 +33,7 @@ enum PadIntent {
         case "freemode", "view": self = .freeMode
         case "remove", "x": self = .remove
         case "markcorner", "r3": self = .markCorner
+        case "rightclick", "l3": self = .rightClick
         default: return nil
         }
     }
@@ -156,6 +159,7 @@ final class ControllerInput {
         onPress(pad.buttonY,        .paste)
         onPress(pad.buttonX,        .remove)
         onPress(pad.rightThumbstickButton, .markCorner)
+        onPress(pad.leftThumbstickButton,  .rightClick)
         onPress(pad.buttonMenu,     .menu)
         // `buttonOptions` is the View button. Verified present on this pad — the probe
         // reported Button Share, Button Home and Button Options as distinct elements.
