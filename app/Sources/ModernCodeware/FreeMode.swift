@@ -1096,6 +1096,9 @@ final class FreeMode {
     /// Off by default because the running set is short and immediately useful, while every
     /// installed app is a long list you mostly do not want. Opt in when the thing you need is not
     /// open yet.
+    /// Per-OPEN, not per-session. It never reset, so a single Ⓧ made every subsequent open show
+    /// all 124 installed apps — which reads as the default being wrong rather than as a mode
+    /// left on. "Show me everything, this time" is the useful scope.
     private(set) var switcherShowsAll = false
 
     func toggleShowAll() {
@@ -1226,6 +1229,7 @@ final class FreeMode {
     func commitSwitcher() {
         guard let entry = switcherSelection else { return }
         switcher = []
+        switcherShowsAll = false
         Diag.log("freemode: switching to \(entry.name)")
         // Same path as section handoff, which works from the background where
         // NSRunningApplication.activate() does not.
@@ -1236,6 +1240,7 @@ final class FreeMode {
     func closeSwitcher() {
         guard !switcher.isEmpty else { return }
         switcher = []
+        switcherShowsAll = false
         Diag.log("freemode: switcher cancelled")
     }
 

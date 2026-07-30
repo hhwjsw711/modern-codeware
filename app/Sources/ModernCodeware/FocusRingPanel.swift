@@ -143,6 +143,9 @@ private struct FreeModeOverlay: View {
     private var switcher: [FreeMode.SwitcherEntry] { state.switcher }
     private var switcherIndex: Int { state.switcherIndex }
     private var showsAll: Bool { state.switcherShowsAll }
+    private var switcherSelection: FreeMode.SwitcherEntry? {
+        switcher.indices.contains(switcherIndex) ? switcher[switcherIndex] : nil
+    }
     private var scrolling: Bool { state.scrolling }
     private var cursorMode: Bool { state.cursorMode }
     private var agentScroll: CGFloat { state.agentScroll }
@@ -334,54 +337,46 @@ private struct FreeModeOverlay: View {
     /// switcher behaves, activating per press did not work at all — macOS ignores
     /// activation requests from an app that is not frontmost, which ours never is out
     /// here.
+    /// Icons wrap onto rows and scroll vertically.
+    ///
+    /// One HStack of every entry ran straight off both edges of the screen once Ⓧ could add 124
+    /// installed apps — and an off-screen selection is unreachable, not merely ugly. Rows are
+    /// capped by width so the strip stays inside the display, and the whole grid scrolls to keep
+    /// the highlight visible rather than silently hiding it.
     private var switcherStrip: some View {
-        VStack(spacing: 10) {
-            HStack(spacing: 10) {
-                ForEach(Array(switcher.enumerated()), id: \.element.id) { index, entry in
-                    let on = index == switcherIndex
-                    Group {
-                        if let icon = entry.icon {
-                            Image(nsImage: icon).resizable().frame(width: 46, height: 46)
-                        } else {
-                            Image(systemName: "app.dashed").optical(30)
+        // 64pt tile plus 10pt spacing. Derived from the display so a wider screen genuinely uses
+        // the room instead of wrapping at an arbitrary count.
+        let perRow = max(Int((activeScreen.width * 0.78) / 74), 4)
+        // Index carried alongside the entry: an installed app has pid 0, so identity has to be
+        // positional or every dimmed tile would look selected at once.
+        let indexed = Array(switcher.enumerated())
+        let rows = stride(from: 0, to: indexed.count, by: perRow).map { start in
+            Array(indexed[start..<min(start + perRow, indexed.count)])
+        }
+        return VStack(spacing: 10) {
+            ScrollViewReader { proxy in
+                ScrollView(.vertical) {
+                    VStack(spacing: 10) {
+                        ForEach(Array(rows.enumerated()), id: \.offset) { _, row in
+                            HStack(spacing: 10) {
+                                ForEach(row, id: \.offset) { i, entry in
+                                    tile(entry, index: i)
+                                }
+                            }
                         }
                     }
-                    .padding(9)
-                    .background {
-                        RoundedRectangle(cornerRadius: 13)
-                            .fill(on ? Color.white.opacity(0.22) : .clear)
-                    }
-                    .overlay {
-                        RoundedRectangle(cornerRadius: 13)
-                            .stroke(on ? Color.white.opacity(0.85) : .clear, lineWidth: 2)
-                    }
-                    // Installed-but-not-running reads as available rather than active. Dimmed
-                    // instead of badged: the distinction is "is this already open", and weight is
-                    // how that is said without adding another glyph to decode.
-                    .opacity(entry.installed ? 0.45 : 1)
-                    .overlay(alignment: .topTrailing) {
-                        // Rides the corner of the icon, like the unread pip on a Slack avatar —
-                        // an established shape here rather than a new one to learn. Outlined in
-                        // black so it reads against a light app icon as well as a dark one.
-                        if entry.favourite {
-                            // A badge, not a glowing glyph. The first version put a black shadow
-                            // behind the star so it would read on a pale app icon, which is a
-                            // glow — Apple's own pattern for marking an icon is an opaque
-                            // container with the symbol inside, so contrast comes from the
-                            // backing shape rather than from light bleeding off the glyph.
-                            Image(systemName: "star.fill")
-                                .optical(9)
-                                .foregroundStyle(.black.opacity(0.85))
-                                .padding(4)
-                                .background(Circle().fill(.yellow))
-                                .offset(x: 5, y: -5)
-                        }
-                    }
+                    .padding(.vertical, 2)
+                }
+                .scrollIndicators(.never)
+                // Five rows of icons is already a lot to scan at ten feet; past that it scrolls.
+                .frame(maxHeight: 5 * 74)
+                .onChange(of: switcherIndex) { _, i in
+                    withAnimation(.focusMove) { proxy.scrollTo(i, anchor: .center) }
                 }
             }
             // The name of the highlighted app only. Captions under every icon turned the
             // strip into a wall of text at 10 feet.
-            Text(switcher.indices.contains(switcherIndex) ? switcher[switcherIndex].name : "")
+            Text(switcherSelection?.name ?? "")
                 .optical(16, .semibold)
             HStack(spacing: 16) {
                 hint("lb.rectangle.roundedbottom", "prev")
@@ -397,7 +392,46 @@ private struct FreeModeOverlay: View {
         // navigation-layer rule — this is a switcher, not content — and over another
         // app it samples that app, which is what makes it read as floating above it.
         .thickChrome(corner: 26)
-        .fixedSize()
+        .frame(maxWidth: activeScreen.width * 0.86)
+    }
+
+    /// One app icon, with its focus ring, favourite badge and dimming.
+    private func tile(_ entry: FreeMode.SwitcherEntry, index: Int) -> some View {
+        let on = index == switcherIndex
+        return Group {
+            if let icon = entry.icon {
+                Image(nsImage: icon).resizable().frame(width: 46, height: 46)
+            } else {
+                Image(systemName: "app.dashed").optical(30)
+            }
+        }
+        .padding(9)
+        .background {
+            RoundedRectangle(cornerRadius: 13)
+                .fill(on ? Color.white.opacity(0.22) : .clear)
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 13)
+                .stroke(on ? Color.white.opacity(0.85) : .clear, lineWidth: 2)
+        }
+        // Installed-but-not-running reads as available rather than active. Dimmed instead of
+        // badged: the distinction is "is this already open", and weight says that without adding
+        // another glyph to decode.
+        .opacity(entry.installed ? 0.45 : 1)
+        .overlay(alignment: .topTrailing) {
+            if entry.favourite {
+                // A badge, not a glowing glyph. Contrast comes from the backing shape rather
+                // than from light bleeding off the symbol, which is what a shadow behind a
+                // yellow star amounted to.
+                Image(systemName: "star.fill")
+                    .optical(9)
+                    .foregroundStyle(.black.opacity(0.85))
+                    .padding(4)
+                    .background(Circle().fill(.yellow))
+                    .offset(x: 5, y: -5)
+            }
+        }
+        .id(index)
     }
 
     private func hint(_ symbol: String, _ label: String) -> some View {
