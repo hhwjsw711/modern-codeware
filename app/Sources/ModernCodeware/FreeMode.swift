@@ -1476,12 +1476,9 @@ final class FreeMode {
     private func axFrame(of window: AXUIElement) -> CGRect? {
         var posRef: CFTypeRef?, sizeRef: CFTypeRef?
         guard AXUIElementCopyAttributeValue(window, kAXPositionAttribute as CFString, &posRef) == .success,
-              AXUIElementCopyAttributeValue(window, kAXSizeAttribute as CFString, &sizeRef) == .success,
-              let posRef, let sizeRef else { return nil }
-        var p = CGPoint.zero, s = CGSize.zero
-        AXValueGetValue(posRef as! AXValue, .cgPoint, &p)
-        AXValueGetValue(sizeRef as! AXValue, .cgSize, &s)
-        return CGRect(origin: p, size: s)
+              AXUIElementCopyAttributeValue(window, kAXSizeAttribute as CFString, &sizeRef) == .success
+              else { return nil }
+        return Self.rect(pos: posRef, size: sizeRef)
     }
 
     /// The screen the window mostly sits on, chosen by its centre. Falls back to nil so
@@ -1726,12 +1723,32 @@ final class FreeMode {
         return list.contains(kAXPressAction as String)
     }
     nonisolated private static func frame(_ element: AXUIElement) -> CGRect? {
-        guard let p = copy(element, kAXPositionAttribute as String),
-              let s = copy(element, kAXSizeAttribute as String) else { return nil }
-        var origin = CGPoint.zero, size = CGSize.zero
-        AXValueGetValue(p as! AXValue, .cgPoint, &origin)
-        AXValueGetValue(s as! AXValue, .cgSize, &size)
-        guard size.width > 2, size.height > 2 else { return nil }
-        return CGRect(origin: origin, size: size)
+        guard let r = rect(pos: copy(element, kAXPositionAttribute as String),
+                           size: copy(element, kAXSizeAttribute as String)) else { return nil }
+        // Below a couple of points is a zero-ish frame not worth a ring; the walk relies on this.
+        guard r.width > 2, r.height > 2 else { return nil }
+        return r
+    }
+
+    /// Decode an AXPosition + AXSize pair into a rect, type-checking before every cast.
+    ///
+    /// These casts were forced — `as! AXValue` — so one misbehaving app that returned an
+    /// unexpected type for either attribute would crash the whole overlay. An accessibility walk
+    /// reads these attributes off every node of every app it is pointed at, which is exactly the
+    /// breadth that eventually meets a value shaped wrong, so it must degrade to "no frame" rather
+    /// than take the process down. `AXValueGetValue` is checked too: it returns false on a type
+    /// mismatch instead of filling the struct.
+    nonisolated private static func rect(pos: CFTypeRef?, size: CFTypeRef?) -> CGRect? {
+        // The typeID checks are the guard; after them the casts cannot fail, which is what makes
+        // them safe rather than the "in practice" safety a bare `as!` would rely on. (`as?` is a
+        // compile error on CF types — it always succeeds — so the explicit typeID check is how the
+        // intent is expressed.)
+        guard let pos, let size,
+              CFGetTypeID(pos) == AXValueGetTypeID(), CFGetTypeID(size) == AXValueGetTypeID()
+              else { return nil }
+        var origin = CGPoint.zero, s = CGSize.zero
+        guard AXValueGetValue(pos as! AXValue, .cgPoint, &origin),
+              AXValueGetValue(size as! AXValue, .cgSize, &s) else { return nil }
+        return CGRect(origin: origin, size: s)
     }
 }
