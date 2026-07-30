@@ -453,6 +453,20 @@ final class AppModel {
         // rule a decision card follows. Without this, free mode swallowed Ⓐ/Ⓑ and
         // sent them to the AX target instead, so the Copy/Clear captions on screen
         // were describing something that could not happen.
+        //
+        // A live or finished agent run owns Ⓑ before anything else does: it is the frontmost
+        // thing on screen, and the caption says "dismiss". This block was deleted by accident
+        // in a6dd70a — the cut for the dead plan path ran one hunk too far and took it with
+        // it — which is why Ⓑ stopped closing the card.
+        if agentRun.running || agentRun.finished {
+            if intent == .back {
+                // Cancel AND clear. Cancelling alone left a "Stopped" card sitting there, so
+                // the press appeared to do nothing when it had in fact killed the run.
+                if agentRun.running { agentRun.cancel() }
+                agentRun.dismiss()
+            }
+            return true
+        }
         // The switcher owns Ⓐ/Ⓑ while it is up, for the same reason a decision card
         // does: it is a choice already on screen, and nothing else should happen until
         // it is answered or dismissed.

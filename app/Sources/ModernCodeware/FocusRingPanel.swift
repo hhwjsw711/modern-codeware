@@ -193,7 +193,15 @@ private struct FreeModeOverlay: View {
                         // waveform directly below Claude instead of letting two independent
                         // top-anchored overlays draw on top of each other.
                         VStack(spacing: 10) {
-                            AgentRunView(run: run)
+                            // An instruction that succeeded gets an acknowledgement, not a
+                            // card: you watched it happen, so restating it is one more thing
+                            // to dismiss. A question — or any failure — still shows the full
+                            // reply, because there the text is the whole point.
+                            if run.wantsAnswer || !run.ok {
+                                AgentRunView(run: run)
+                            } else {
+                                doneChip
+                            }
                             if let voice, voice.isVisible {
                                 voiceOverlay(voice)
                             }
@@ -206,6 +214,21 @@ private struct FreeModeOverlay: View {
             .frame(width: stage.width, height: stage.height, alignment: .top)
             .offset(x: stage.minX, y: stage.minY)
         }
+    }
+
+    /// The instruction acknowledgement: the thinking chip becomes this, then leaves on its own.
+    /// Same shape and position as the chip it replaces, so it reads as that chip settling
+    /// rather than as a new thing arriving to be dealt with.
+    private var doneChip: some View {
+        HStack(spacing: 9) {
+            ClaudeMark(size: 15)
+            Text("done").optical(14, .medium)
+            Image(systemName: "checkmark").optical(12, .semibold).foregroundStyle(.green)
+        }
+        .padding(.horizontal, 16).padding(.vertical, 10)
+        .background(.black.opacity(0.85), in: .capsule)
+        .foregroundStyle(.white)
+        .fixedSize()
     }
 
     // MARK: Focus ring

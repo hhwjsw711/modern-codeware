@@ -32,6 +32,18 @@ final class AgentRun {
     private(set) var lastSessionId: String?
     private(set) var lastCwd: String?
 
+    /// Whether this run's reply is worth reading, or just worth acknowledging.
+    ///
+    /// An instruction ("open Slack and tell Alex hi") has no answer — you watched it happen,
+    /// and a card restating it is one more thing to dismiss. A question ("what is failing on
+    /// that PR") is the opposite: the reply IS the point. So a question shows the card and an
+    /// instruction shows a brief Done that leaves on its own.
+    ///
+    /// Decided from the utterance rather than from the reply, because the reply always looks
+    /// like prose whatever was asked — and decided in code, not by the model, for the same
+    /// reason as every other gate here.
+    private(set) var wantsAnswer = false
+
     /// The agent's final message — the last thing it said, which is the answer worth showing.
     /// The tool calls and intermediate chatter are not surfaced: what changed, in one place.
     var responseText: String {
@@ -45,6 +57,25 @@ final class AgentRun {
     private var lineBuffer = Data()
 
     static let claudePath: String? = AppModel.loginShellPath(of: "claude")
+
+    /// Does this utterance ask for information back?
+    ///
+    /// Leading interrogative, or an explicit request to be told something. Deliberately narrow:
+    /// a false negative costs one glance at a Done chip, while a false positive puts a card in
+    /// front of you that has to be dismissed — so the bias is toward staying quiet.
+    static func isQuestion(_ text: String) -> Bool {
+        let t = text.lowercased().trimmingCharacters(in: .whitespacesAndNewlines)
+        if t.hasSuffix("?") { return true }
+        let openers = ["what", "why", "how", "when", "who", "where", "which", "whose",
+                       "is ", "are ", "was ", "were ", "does ", "do ", "did ", "can ",
+                       "could ", "should ", "will ", "any ", "am i", "have i", "has "]
+        if openers.contains(where: { t.hasPrefix($0) }) { return true }
+        // "tell me…", "summarise…", "show me…" are questions wearing an imperative.
+        let asks = ["tell me", "show me", "summarise", "summarize", "explain",
+                    "describe", "list ", "check whether", "check if", "find out",
+                    "look up", "read me", "what's", "whats"]
+        return asks.contains { t.contains($0) }
+    }
 
     /// The environment the CLI needs, which a GUI launch does not provide.
     ///
@@ -86,6 +117,8 @@ final class AgentRun {
         title = prompt
         running = true
         currentCwd = cwd
+        wantsAnswer = Self.isQuestion(prompt)
+        runID += 1
         Diag.log("agent: start in \(cwd)\(sessionId.map { " resume \($0)" } ?? "")")
 
         // uiPort/uiToken are the agent's hands on other apps. A zero port means the control
@@ -135,15 +168,28 @@ final class AgentRun {
 
     /// Ⓑ. Terminating the node process carries SIGTERM to the CLI, so the agent actually
     /// stops rather than finishing its turn unseen.
+    /// Ⓑ while a run is live. Terminating is asynchronous, so `ended` fires a moment later —
+    /// and it used to set `finished = true`, which brought the card straight back and made the
+    /// press look like it had done nothing. The flag tells `ended` this run was dismissed on
+    /// purpose and has nothing left to show.
+    private var dismissedByUser = false
+
+    /// Bumped every run. The auto-dismiss timer carries the value it was scheduled under, so a
+    /// new run started inside the delay window cannot have its card cleared by the old timer.
+    private var runID = 0
+
     func cancel() {
         guard running else { return }
         Diag.log("agent: cancelled")
+        dismissedByUser = true
         process?.terminate()
     }
 
     /// Clear a finished run off the screen. Only when nothing is in flight.
+    /// Clear the card. Deliberately does NOT require the run to be stopped: Ⓑ cancels first,
+    /// and terminate is asynchronous, so requiring `!running` meant the very press that killed
+    /// a run could not also clear its card.
     func dismiss() {
-        guard !running else { return }
         events = []
         finished = false
         title = ""
@@ -191,6 +237,16 @@ final class AgentRun {
     private func ended(status: Int32, err: String) {
         process = nil
         running = false
+        // Dismissed on purpose: stay cleared instead of resurrecting the card to report a
+        // "Stopped" outcome nobody asked to see.
+        if dismissedByUser {
+            dismissedByUser = false
+            events = []
+            finished = false
+            title = ""
+            Diag.log("agent: ended (dismissed)")
+            return
+        }
         finished = true
         // A clean exit with a done event already set `ok`. A crash with nothing parsed
         // still needs to say so rather than look like a silent success.
@@ -200,6 +256,18 @@ final class AgentRun {
         }
         title = ok ? "Done" : (events.contains { $0.kind == .error } ? "Failed" : "Stopped")
         Diag.log("agent: ended ok=\(ok) events=\(events.count)")
+
+        // An acknowledged instruction clears itself. Only this case: a question's answer waits
+        // for Ⓑ because you are reading it, and a failure waits because it is the one outcome
+        // you must not miss. 1.6s is long enough to register and short enough not to nag.
+        if ok, !wantsAnswer {
+            let generation = runID
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
+                guard let self, self.runID == generation, !self.running else { return }
+                Diag.log("agent: acknowledgement cleared itself")
+                self.dismiss()
+            }
+        }
     }
 
     private func fail(_ message: String) {
