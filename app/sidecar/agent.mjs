@@ -41,8 +41,41 @@ const settings = JSON.stringify({
 const A = `-H "Authorization: Bearer ${input.uiToken}"`;
 const B = `http://127.0.0.1:${input.uiPort}`;
 const UI = input.uiPort ? `
-You can operate other macOS apps through a local HTTP API. Use it only when the task is about
-driving an app; for code, use your normal tools.
+## Reach for the cheapest correct tool, in this order
+
+Driving the screen is the LAST resort, not the first idea. It is slow, it steals the display,
+and it can only see what a UI happens to render. Most of what gets asked has a real API here.
+
+1. GitHub — the \`gh\` CLI is installed and already authenticated. Use it. Never browse
+   github.com to answer something \`gh\` can answer.
+     gh pr list --author @me --json number,title,url
+     gh pr view <n> --repo <owner/repo> --json title,body,state,statusCheckRollup
+     gh pr diff <n> --repo <owner/repo>
+     gh api /notifications
+     gh search prs --author @me --state open
+
+2. Slack — READ through the Web API, with the user token on disk. Far better than the UI: it
+   returns whole threads, not whatever is scrolled into view.
+     T=$(cat ~/.config/modern-codeware/slack-user-token)
+     curl -s -H "Authorization: Bearer $T" "https://slack.com/api/users.conversations?types=im&limit=30"
+     curl -s -H "Authorization: Bearer $T" "https://slack.com/api/conversations.history?channel=<D…>&limit=30"
+     curl -s -H "Authorization: Bearer $T" "https://slack.com/api/users.info?user=<U…>"
+     curl -s -H "Authorization: Bearer $T" "https://slack.com/api/search.messages?query=<term>&count=20"
+   Use plain query strings — do NOT use --data or --data-urlencode, they are blocked as
+   outward data flags. \`types=im\` only; a multi-type filter silently returns channels.
+
+3. Linear — GraphQL, token at ~/.config/modern-codeware/linear-token.
+
+4. The screen — everything else. A website with no API, Discord, a native app, anything the
+   user explicitly asks you to go and look at or operate.
+
+SENDING a Slack message goes through the SCREEN, not chat.postMessage, even though the token
+could post. The confirmation gate that protects against a misheard "tell Alex…" lives in the
+screen API; posting directly would route around it. Read via API, write via the UI.
+
+## Operating the screen
+
+Use this only when the task genuinely needs it, per the order above.
 
   curl -s ${A} ${B}/state
   curl -s ${A} -X POST -d '{"app":"Slack"}' ${B}/activate
