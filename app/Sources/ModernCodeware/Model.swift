@@ -544,16 +544,17 @@ final class AppModel {
             ?? current?.cwd
             ?? groups.first?.sessions.first?.cwd
             ?? NSHomeDirectory()
-        // Started lazily: the control API only needs to exist once something might drive it,
-        // and a socket nothing has asked for is a socket that should not be open.
+        // Idempotent, and normally already running from launch. Kept here as a backstop for
+        // the case where startup ordering changes — a run that silently loses its hands is
+        // hard to spot, because the agent will just reach for osascript instead.
         uiControl.start()
         // Whether to hold committing actions is read from the words, in code — not left to
         // the model, for the same reason navMatch is not. "Wait till I confirm" has to mean it
         // even when the model would rather be helpful.
         uiControl.holdCommits = Self.asksForConfirmation(text)
-        // NOTE: the port and token are not yet handed to the run — that edit to AgentRun is
-        // pending. The server is live and driveable by hand in the meantime.
-        agentRun.start(prompt: text, cwd: cwd, sessionId: agentRun.lastSessionId)
+        agentRun.start(prompt: text, cwd: cwd, sessionId: agentRun.lastSessionId,
+                       uiPort: uiControl.port, uiToken: uiControl.token,
+                       holdCommits: uiControl.holdCommits)
         voice?.liveText = ""
     }
 

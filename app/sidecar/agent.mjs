@@ -32,6 +32,41 @@ const settings = JSON.stringify({
   },
 });
 
+// Appended only when the control server actually came up. Describing tools that cannot be
+// called is how a model ends up confidently reporting work it never did — and this whole
+// section is worthless if the port is zero.
+//
+// Deliberately the ONLY system prompt this sends: coding runs are already verified working
+// without one, so nothing general is introduced here.
+const A = `-H "Authorization: Bearer ${input.uiToken}"`;
+const B = `http://127.0.0.1:${input.uiPort}`;
+const UI = input.uiPort ? `
+You can operate other macOS apps through a local HTTP API. Use it only when the task is about
+driving an app; for code, use your normal tools.
+
+  curl -s ${A} ${B}/state
+  curl -s ${A} -X POST -d '{"app":"Slack"}' ${B}/activate
+  curl -s ${A} ${B}/targets
+  curl -s ${A} -X POST -d '{"i":12,"generation":3}' ${B}/click
+  curl -s ${A} -X POST -d '{"label":"Alex","generation":3}' ${B}/click
+  curl -s ${A} -X POST -d '{"text":"hi","expectApp":"Slack"}' ${B}/type
+  curl -s ${A} -X POST -d '{"name":"enter","expectApp":"Slack"}' ${B}/key
+  curl -s ${A} -X POST -d '{"dy":-400}' ${B}/scroll
+
+These rules are enforced by the API, not advice — it will refuse you:
+- GET /targets before clicking and pass its "generation". Anything that changes the screen
+  invalidates it, so after every click/type/key you must GET /targets again.
+- Pass "expectApp" on /type and /key. It refuses when the wrong app is frontmost, which is
+  what stops text landing in someone else's window.
+- A label matching more than one target returns 409 with candidates. Do NOT choose one. Stop,
+  and end your turn asking which — the next thing said continues this same conversation.
+- Replacing a field: click it, /key {"name":"a","mods":["cmd"]}, then /type.
+- Clicking needs the app frontmost. Activate, wait a beat, then GET /targets.${input.holdCommits ? `
+
+You were asked to CONFIRM BEFORE SENDING. Stage everything, then STOP: do not press Return
+and do not click Send. End your turn stating exactly what is staged and waiting.` : ""}
+` : "";
+
 const args = [
   "-p", input.prompt,
   "--output-format", "stream-json",
@@ -39,6 +74,7 @@ const args = [
   "--permission-mode", "bypassPermissions",
   "--settings", settings,
 ];
+if (UI) args.push("--append-system-prompt", UI);
 // Resume the session shown on screen when given one, so "now add tests" continues the
 // actual conversation instead of starting cold.
 if (input.sessionId) args.push("--resume", input.sessionId);

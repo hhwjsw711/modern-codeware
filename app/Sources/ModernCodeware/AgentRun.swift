@@ -67,7 +67,8 @@ final class AgentRun {
 
     /// Start a task in `cwd`, optionally resuming `sessionId`. No-op if one is already
     /// running — a single couch drives one agent at a time.
-    func start(prompt: String, cwd: String, sessionId: String?) {
+    func start(prompt: String, cwd: String, sessionId: String?,
+               uiPort: UInt16 = 0, uiToken: String = "", holdCommits: Bool = false) {
         guard !running else { return }
         guard let node = AppModel.nodePath else {
             fail("node not found on PATH"); return
@@ -87,9 +88,14 @@ final class AgentRun {
         currentCwd = cwd
         Diag.log("agent: start in \(cwd)\(sessionId.map { " resume \($0)" } ?? "")")
 
+        // uiPort/uiToken are the agent's hands on other apps. A zero port means the control
+        // server never came up, and the sidecar then omits the UI section from its prompt
+        // rather than advertising a tool that cannot be called — describing capabilities that
+        // do not exist is how a model ends up reporting work it never did.
         let payload: [String: Any] = [
             "prompt": prompt, "cwd": cwd, "claudePath": claude,
             "sessionId": sessionId as Any,
+            "uiPort": Int(uiPort), "uiToken": uiToken, "holdCommits": holdCommits,
         ].compactMapValues { $0 is NSNull ? nil : $0 }
 
         let p = Process()

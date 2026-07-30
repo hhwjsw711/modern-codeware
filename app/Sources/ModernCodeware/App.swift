@@ -20,6 +20,13 @@ struct ModernCodewareApp: App {
                     // is in front rather than living in the app window. Transparent when there
                     // is nothing to show, and it ignores the mouse, so it never gets in the way.
                     ring.show(); pushRing()
+                    // At launch, NOT at first dispatch. NWListener publishes its port
+                    // asynchronously, so starting it inside dispatchAgent meant the first run
+                    // read port 0, the sidecar omitted the entire UI section, and the agent
+                    // quietly reached for osascript instead — measured: a run that "worked"
+                    // without ever calling the API. Starting here means the port is live long
+                    // before anything can be spoken.
+                    model.uiControl.start()
                     voice.onTranscript = { text, wasCommand in
                         MainActor.assumeIsolated {
                             model.handleTranscript(text, wasCommand: wasCommand)
