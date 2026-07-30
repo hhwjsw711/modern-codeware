@@ -75,34 +75,33 @@ Re-run last prompt · Magnify last block · Open in Chrome
 
 ## Haptics
 
-**Two suspected causes found and fixed; awaiting a thumb to confirm.** Both are recorded
-because either alone would explain "it used to buzz and now it doesn't".
+**Haptics do not work on this hardware. The cue is a sound instead.**
 
-1. **Engine contention.** Four `CHHapticEngine`s existed on one controller (LT, RT, and two
-   handle motors added for notifications) where two had worked for months. A controller
-   appears to support one live engine at a time, so each `createEngine` likely invalidated
-   the previous — leaving only the last created alive and every earlier key holding a corpse
-   that accepts patterns and drives nothing. Back to exactly two; notifications reuse RT.
-2. **Stale engines across a reconnect.** `prepareHaptics` skips a key it already holds, so
-   when the pad slept or Bluetooth blipped, `attach` kept engines bound to a dead connection.
-   They start and play without error and move no motor — silent until app relaunch, with no
-   sign of why. Engines are now torn down and rebuilt on every (re)connect.
+Measured, standalone and outside the app so nothing of ours could be blamed: an Xbox Wireless
+Controller on Bluetooth LE reports every locality as supported (`all`, `handles`, both handles,
+both triggers), creates engines, starts them, and accepts patterns with **no error** — and moves
+no motor. Twelve combinations were tried (each locality × continuous 1.2s at full intensity ×
+transient burst) and **none were felt**. Continuous was included specifically because Xbox motors
+are eccentric-mass and need spin-up time, so a transient tick can be undetectable even when
+delivered perfectly. It was not that either.
+
+So the API returning success proves nothing here, which is the trap that made an earlier version
+of this table claim the cue was live. **Do not mark a haptic row working without someone feeling
+it.** Two fixes made along the way were real and are kept — engines are rebuilt on reconnect
+rather than left bound to a dead connection, and only two engines exist rather than four — but
+neither made the pad buzz.
 
 | Event | Feedback | State |
 |---|---|---|
-| PTT engaged | trigger detent on LT/RT | fixed? needs confirming |
-| Agent finished, waiting on you | RT trigger, firm double | fixed? needs confirming |
-| Agent finished, self-cleared | RT trigger, soft single | fixed? needs confirming |
-| Slack DM | left handle | not built — and blocked on the above |
+| Agent finished, waiting on you | `Submarine`, full volume | **live** — verified isPlaying |
+| Agent finished, self-cleared | `Tink`, 60% volume | **live** — verified isPlaying |
+| PTT engaged | trigger detent on LT/RT | wired; silent on this pad |
+| Slack DM | — | not built |
 
-Notifications play on the RT trigger, not a handle motor: reusing a live engine cannot contend
-with the detents, and a dead detent costs more than a missed notification. The honest limit is
-that a trigger is felt by the finger resting on it — this is a cue for a pad in your hands, not
-one across the room. Carrying further is an earcon's job.
-
-Haptics don't compete with TTS for the audio channel, which is why they were chosen. If the
-motors turn out to be unreachable on Xbox pads over this API, an **earcon** is the fallback
-that serves the same across-the-room purpose.
+Distinct sounds rather than one at two volumes: across a room timbre survives where loudness
+does not. The cost is real and was the reason haptics were preferred — this competes with TTS for
+the audio channel — so both sounds are short, and the two are replaced rather than layered,
+because a cue you cannot confirm is worse than no cue.
 
 ## Implemented so far
 

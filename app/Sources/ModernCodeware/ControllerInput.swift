@@ -344,26 +344,9 @@ final class ControllerInput {
     /// failure) — the same split the screen makes between the card that auto-dismisses and the one
     /// that waits. Right handle because that is where "the agent" lives in the haptic vocabulary;
     /// the left is reserved for messages.
-    /// A run-ended notification, played on the RT trigger engine.
-    ///
-    /// RT rather than a handle motor because reusing an existing engine cannot contend with the
-    /// detents, and a dead detent costs more than a missed notification. The honest limitation:
-    /// trigger haptics are felt by the finger resting on the trigger, so this is a cue for a
-    /// controller in your hands, not one across the room. If it needs to carry further, that is an
-    /// earcon's job, not this one's — a quieter buzz nobody feels would just be a lie.
-    ///
-    /// `.done` is a single soft bump, `.attention` a firm double: the same split the screen makes
-    /// between the card that clears itself and the one that waits.
-    func notify(_ notice: AgentNotice) {
-        // The motor is the one effect a test cannot observe, so this line plus the absence of a
-        // play() failure is as close to proof as the log gets.
-        Diag.log("haptic: notify \(notice)"
-                 + (hapticEngines["RT"] == nil ? " — no RT engine (controller connected?)" : ""))
-        switch notice {
-        case .done:
-            play([transient(0, 0.5, 0.4)], on: "RT")
-        case .attention:
-            play([transient(0, 0.95, 0.7), transient(0.14, 0.95, 0.7)], on: "RT")
-        }
-    }
+    // No notify() here any more. A run-ended rumble was tried and removed: this pad reports every
+    // haptic locality as supported, starts engines and accepts patterns with no error, and moves
+    // no motor — twelve locality/waveform combinations, verified standalone, none felt. The cue
+    // lives in Earcon now. The trigger detent above is kept because it costs nothing and would
+    // work on hardware that does drive haptics, but it should be assumed silent here too.
 }
