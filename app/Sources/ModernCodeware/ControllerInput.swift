@@ -125,7 +125,19 @@ final class ControllerInput {
         }
         NotificationCenter.default.addObserver(
             forName: .GCControllerDidDisconnect, object: nil, queue: .main
-        ) { [weak self] _ in self?.connection(false) }
+        ) { [weak self] note in
+            // LOGGED, because its absence cost a whole debugging session. Reconnects were
+            // logged and disconnects were not, so a pad that dropped left no trace — and every
+            // binding then looks broken at once: the switcher does not open, Share does nothing,
+            // the triggers do not buzz. Three symptoms, one invisible cause. A dead pad should be
+            // the first line you find, not something inferred from silence.
+            let name = (note.object as? GCController)?.vendorName ?? "controller"
+            let battery = (note.object as? GCController)?.battery
+            let level = battery.map { "\(Int($0.batteryLevel * 100))%" } ?? "unknown"
+            Diag.log("pad: DISCONNECTED — \(name), battery \(level). "
+                     + "Every binding is dead until it comes back.")
+            self?.connection(false)
+        }
 
         GCController.controllers().forEach(attach)
         GCController.startWirelessControllerDiscovery {}

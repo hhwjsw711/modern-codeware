@@ -80,7 +80,15 @@ Re-run last prompt · Magnify last block · Open in Chrome
 
 ## Haptics
 
-**Haptics need USB-C. Over Bluetooth LE they are silent — and silent without any error.**
+**Haptics need USB-C — but BATTERY is an uncontrolled variable in that finding.**
+
+The original test compared Bluetooth (silent) against USB-C (all twelve patterns felt) and
+concluded the transport was the cause. USB-C also CHARGES the pad, and Xbox controllers cut
+rumble when the battery is low. The pad has since reported `battery 0% / state unknown` and
+dropped its connection four times in one day, which is what a dying battery looks like. So the
+honest position is: **USB-C works, Bluetooth did not, and I cannot yet say which of transport
+or charge is responsible.** Retest on Bluetooth with a full charge before trusting the
+transport explanation below.
 
 This cost a long debugging session, so it is worth stating exactly. On BLE this pad reports every
 locality as supported (`all`, `handles`, both handles, both triggers), creates engines, starts
