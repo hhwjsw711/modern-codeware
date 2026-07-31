@@ -85,6 +85,14 @@ final class ControllerInput {
     private let releaseAt: Float = 0.35
     private var engaged: Set<String> = []
     private var hapticEngines: [String: CHHapticEngine] = [:]
+    /// The physical profile, RETAINED.
+    ///
+    /// Share has no GCExtendedGamepad property, so it can only be reached through this profile —
+    /// and binding to `controller.physicalInputProfile.buttons[...]` inline meant the handler was
+    /// attached to whatever that expression returned, with nothing keeping it alive. Media control
+    /// worked for a day and then stopped with the binding still in the source, which is what a
+    /// dropped reference looks like from the outside. Holding it makes the lifetime explicit.
+    private var profile: GCPhysicalInputProfile?
 
     /// Held-direction repeat, keyboard style: fire once, pause, then stream.
     ///
@@ -243,10 +251,13 @@ final class ControllerInput {
         // system-intercepted guide the sole free ones), so it is where media control goes. It is
         // reached through the physicalInputProfile rather than a GCExtendedGamepad property
         // because the profile is where it is exposed — the key string is the one the probe printed.
-        if let share = controller.physicalInputProfile.buttons["Button Share"] {
+        profile = controller.physicalInputProfile
+        if let share = profile?.buttons["Button Share"] {
             share.pressedChangedHandler = { [weak self] _, _, pressed in
+                Diag.log("pad: Share \(pressed ? "down" : "up")")
                 self?.emit(pressed ? .mediaModDown : .mediaModUp)
             }
+            Diag.log("pad: Share bound")
         } else {
             Diag.log("pad: no Share button on this controller — media control unavailable")
         }

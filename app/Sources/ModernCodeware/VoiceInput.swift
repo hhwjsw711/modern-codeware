@@ -133,6 +133,13 @@ final class VoiceInput {
     private func startMetering() {
         guard !running, !micDenied else { return }
         let input = engine.inputNode
+        // Pick the mic BEFORE reading the format — the format belongs to the device, so querying it
+        // first would describe hardware we are about to stop using. See AudioDevices for why this
+        // exists at all: capturing from Bluetooth headphones that are also the speakers drops them
+        // into 16 kHz call mode and leaves them there.
+        if let device = AudioDevices.captureDevice() {
+            AudioDevices.pin(engine, to: device)
+        }
         let micFormat = input.inputFormat(forBus: 0)
         guard micFormat.channelCount > 0, micFormat.sampleRate > 0,
               let target = AVAudioFormat(commonFormat: .pcmFormatFloat32,
