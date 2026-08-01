@@ -139,7 +139,13 @@ final class ControllerInput {
             self?.connection(false)
         }
 
-        GCController.controllers().forEach(attach)
+        // Say whether a pad was there at launch. Silence at startup previously meant either "no
+        // controller" or "everything fine and nobody pressed anything", which are opposite
+        // problems that looked identical in the log.
+        let found = GCController.controllers()
+        Diag.log("pad: \(found.count) controller(s) at launch"
+                 + (found.isEmpty ? " — every binding is dead until one connects" : ""))
+        found.forEach(attach)
         GCController.startWirelessControllerDiscovery {}
     }
 
@@ -271,6 +277,11 @@ final class ControllerInput {
         // symmetry is the reason to pick it over another chord — LB holds app actions, RB holds
         // media, and there is nothing new to remember.
         pad.rightShoulder.pressedChangedHandler = { [weak self] _, _, pressed in
+            // Logged unconditionally. The physical press is the ONE link a synthetic intent cannot
+            // exercise — MCW_PAD_TEST injects the intent and skips the binding entirely — so
+            // without this line a report of "still broken" cannot be told apart from "the build
+            // never ran" or "the pad was asleep". One press should now be unambiguous.
+            Diag.log("pad: RB \(pressed ? "down" : "up")")
             self?.emit(pressed ? .mediaModDown : .mediaModUp)
         }
         // Share is the only unbound button on the pad (probe: 26 buttons, Share and the
