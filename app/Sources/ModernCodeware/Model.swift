@@ -651,14 +651,14 @@ final class AppModel {
             mediaActedDuringHold = false
             return true
         case .mediaModUp:
-            // A bare tap — pressed and released with no sub-action in between — is play/pause, the
-            // one media action worth a press this short. Same tap-vs-hold test LT uses to tell a
-            // command from the tail of a chord.
-            if mediaMode, !mediaActedDuringHold {
-                MediaKey.post(MediaKey.playPause)
-                Diag.log("media: play/pause")
-            }
+            // A bare tap keeps RB's original job — next section, or the app switcher in free mode.
+            // Play/pause moved onto RB+Ⓐ below, because a tap is now load-bearing for navigation
+            // and silently stealing it would break the one binding people use most.
+            let wasTap = mediaMode && !mediaActedDuringHold
             mediaMode = false
+            if wasTap {
+                if free.active { free.cycleApp(1) } else { cycleSection(1) }
+            }
             return true
         case .appModDown:
             appHeld = true
@@ -747,6 +747,8 @@ final class AppModel {
             case .left:  MediaKey.post(MediaKey.previous);  Diag.log("media: previous");    mediaActedDuringHold = true; return true
             case .right: MediaKey.post(MediaKey.next);      Diag.log("media: next");        mediaActedDuringHold = true; return true
             case .paste: MediaKey.post(MediaKey.mute);      Diag.log("media: mute");        mediaActedDuringHold = true; return true
+            // Play/pause, displaced from the bare tap now that RB's tap still navigates.
+            case .select: MediaKey.post(MediaKey.playPause); Diag.log("media: play/pause"); mediaActedDuringHold = true; return true
             // Share does not trap the other buttons: anything that is not a media sub-action falls
             // through to its normal job, so you are never stuck in "media mode".
             default: break

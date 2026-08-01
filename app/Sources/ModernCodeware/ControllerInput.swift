@@ -258,7 +258,21 @@ final class ControllerInput {
         pad.leftShoulder.pressedChangedHandler = { [weak self] _, _, pressed in
             self?.emit(pressed ? .appModDown : .appModUp)
         }
-        onPress(pad.rightShoulder,  .sectionNext)
+        // RB IS THE MEDIA MODIFIER NOW, because Share is unreachable.
+        //
+        // Share was the right button on paper — the one thing on the pad with no other job — and it
+        // worked for 164 real presses. Then it stopped, and it stops at the OS: with this app killed
+        // entirely, a bare process saw Ⓐ, Ⓑ, Menu, View and the triggers arrive while Share produced
+        // NOTHING across a two-minute window of deliberate pressing. Nothing readable in
+        // com.apple.GameController explains it, and no screenshots appear, so it is not the capture
+        // binding either. A button the OS silently keeps is not a button we can build on.
+        //
+        // RB mirrors LB exactly: tap is the section step it always was, hold is a modifier. That
+        // symmetry is the reason to pick it over another chord — LB holds app actions, RB holds
+        // media, and there is nothing new to remember.
+        pad.rightShoulder.pressedChangedHandler = { [weak self] _, _, pressed in
+            self?.emit(pressed ? .mediaModDown : .mediaModUp)
+        }
         // Share is the only unbound button on the pad (probe: 26 buttons, Share and the
         // system-intercepted guide the sole free ones), so it is where media control goes. It is
         // reached through the physicalInputProfile rather than a GCExtendedGamepad property

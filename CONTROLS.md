@@ -29,16 +29,17 @@ the screen says.
 | **LT** (hold) | Command speech → router. Auto-mutes active call while held. (Windows moved to ☰.) |
 | **RT** (hold) | Dictate → focused field. Auto-mutes active call while held. |
 | **RT + Ⓐ** | Toggle *rewrite in my voice* for THIS dictation only. Off by default, every time. Ⓐ again turns it back off |
-| **RB** | Next section — and in free mode, the app switcher (D-pad moves the highlight, Ⓐ commits) |
 | **LB** (tap) | Previous section |
 | **LB** (hold) | App-specific modifier — holding it shows this app's actions on screen |
 | **LB + Ⓐ/Ⓨ/Ⓧ/D-pad** | Whatever that means in the app in front. Slack: jump-to, reply-nearest, all-unreads, prev/next unread. Chrome: address bar, new/close tab, prev/next tab. Linear: palette, new issue |
 | **Left stick** | Scroll the reading surface — hero message, or the voice transcript when it is up |
 | **L3** | Right-click at the cursor — or start/stop a recording when a region is armed |
-| **Share (tap)** | Play / pause — works over any app, even mid-run |
-| **Share + D-pad ↑↓** | Volume up / down |
-| **Share + D-pad ←→** | Previous / next track |
-| **Share + ⓨ** | Mute |
+| **RB** (tap) | Next section — and in free mode, the app switcher |
+| **RB** (hold) | Media modifier. Share is unreachable on this Mac — see below |
+| **RB + Ⓐ** | Play / pause — works over any app, even mid-run |
+| **RB + D-pad ↑↓** | Volume up / down |
+| **RB + D-pad ←→** | Previous / next track |
+| **RB + Ⓨ** | Mute |
 | **Ⓐ held (cursor)** | Left button stays down — sweep to select text, release to finish |
 | **Right stick** | Move the cursor by hand — accelerates the longer you hold one direction. Ⓐ clicks it, and the ring adopts what is nearest |
 | **R3** | Region capture: once to fix a corner, again to take it. A band shows the region while you compose it, and a thumbnail in the corner shows the result. |
@@ -46,6 +47,22 @@ the screen says.
 | **D-pad** (our app) | ↑↓ change shelf, ←→ move within it |
 | **D-pad** (free mode) | **The arrow keys.** Apps are built for them; the ring's spatial guess only approximated it |
 | **LB + RB** | **Panic** — stop TTS, agent generation, and dictation at once |
+
+### The Share button is unreachable
+
+It worked — **164 real presses** in the log — and then stopped dead at 12:37 PM on Jul 30.
+Confirmed at the OS level, not in this app: with Modern Codeware **killed entirely**, a bare
+process watching every profile element saw Ⓐ, Ⓑ, Menu, View and the triggers arrive across a
+two-minute window of deliberate pressing, and Share produce **nothing**. No screenshots appear,
+so it is not the macOS capture binding, and nothing in `com.apple.GameController` explains it.
+
+The symptom was misleading: with Share not registering, `mediaMode` never turned on, so the
+D-pad fell through to its normal free-mode job of sending arrow keys — which in YouTube seeks
+5s and changes the *page's* volume. It looked like the media keys were being handled per-app.
+They were never sent.
+
+Media therefore lives on **RB held**, mirroring LB. A button the OS silently keeps is not one to
+build on.
 
 ## Face buttons — default context
 
