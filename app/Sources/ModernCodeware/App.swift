@@ -171,19 +171,27 @@ struct ModernCodewareApp: App {
                     // the REAL routing path (handleTranscript), so the nav-vs-agent decision and
                     // dispatch can be verified without a controller. Delayed so sessions have
                     // loaded and a working directory resolves. Env-gated, inert in normal use.
-                    if var text = ProcessInfo.processInfo.environment["MCW_TRANSCRIPT_TEST"] {
-                        // An optional `wait:N|` prefix, same convention as the pad test's token.
-                        // Needed to test anything the pad sets up first: at a fixed 3s this fired
-                        // before a synthetic capture existed, so the case worth checking — a
-                        // question that arrives after a screenshot — was the one case it could not
-                        // reach.
-                        var delay = 3.0
-                        if text.hasPrefix("wait:"), let bar = text.firstIndex(of: "|") {
-                            delay = Double(text[text.index(text.startIndex, offsetBy: 5)..<bar]) ?? 3
-                            text = String(text[text.index(after: bar)...])
-                        }
-                        DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
-                            model.handleTranscript(text, wasCommand: true)
+                    // SEVERAL utterances, separated by `;;`, each with its own optional `wait:N|`.
+                    // One was not enough to test the follow-up queue, whose entire subject is what
+                    // a SECOND sentence does while the first is still running — a harness that can
+                    // only say one thing cannot reach that at all.
+                    if let spec = ProcessInfo.processInfo.environment["MCW_TRANSCRIPT_TEST"] {
+                        for part in spec.components(separatedBy: ";;") {
+                            var text = part
+                            // An optional `wait:N|` prefix, same convention as the pad test's token.
+                            // Needed to test anything the pad sets up first: at a fixed 3s this
+                            // fired before a synthetic capture existed, so the case worth checking —
+                            // a question that arrives after a screenshot — was unreachable.
+                            var delay = 3.0
+                            if text.hasPrefix("wait:"), let bar = text.firstIndex(of: "|") {
+                                let start = text.index(text.startIndex, offsetBy: 5)
+                                delay = Double(text[start..<bar]) ?? 3
+                                text = String(text[text.index(after: bar)...])
+                            }
+                            let utterance = text
+                            DispatchQueue.main.asyncAfter(deadline: .now() + delay) {
+                                model.handleTranscript(utterance, wasCommand: true)
+                            }
                         }
                     }
                     // Self-test hook: MCW_TILE_TEST=bottom tiles the frontmost window and logs the
@@ -253,6 +261,7 @@ struct ModernCodewareApp: App {
             // that missed it would leave the removed row drawn until something else happened.
             String(model.dictations.open), String(model.dictations.index),
             String(model.dictations.showsFavourites), String(model.dictations.visible.count),
+            model.queuedPrompt ?? "",
             // The band follows the pointer, so its position has to drive a push.
             String(describing: model.free.captureCorner), String(Int(model.free.cursor.x)),
             String(Int(model.free.cursor.y)),
@@ -315,6 +324,7 @@ struct ModernCodewareApp: App {
                     dictations: model.dictations.visible.map { ($0.text, $0.favourite) },
                     dictationsIndex: model.dictations.index,
                     dictationsFavourites: model.dictations.showsFavourites,
+                    queuedPrompt: model.queuedPrompt ?? "",
                     captureCorner: model.free.captureCorner,
                     cursorPoint: model.free.cursor,
                     shot: model.free.shot,

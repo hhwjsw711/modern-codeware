@@ -43,7 +43,7 @@ final class FocusRingPanel {
                 appActions: [(String, String)], appFlash: String, paletteOpen: Bool,
                 radial: [(String, String, String)], radialIndex: Int,
                 dictationsOpen: Bool, dictations: [(String, Bool)],
-                dictationsIndex: Int, dictationsFavourites: Bool,
+                dictationsIndex: Int, dictationsFavourites: Bool, queuedPrompt: String,
                 captureCorner: CGPoint?, cursorPoint: CGPoint, shot: FreeMode.Shot?,
                 recording: FreeMode.Recording?,
                 scrolling: Bool, cursorMode: Bool,
@@ -72,6 +72,7 @@ final class FocusRingPanel {
         state.dictations = dictations
         state.dictationsIndex = dictationsIndex
         state.dictationsFavourites = dictationsFavourites
+        state.queuedPrompt = queuedPrompt
         state.captureCorner = captureCorner
         state.cursorPoint = cursorPoint
         state.shot = shot
@@ -137,6 +138,8 @@ final class OverlayState {
     var dictations: [(String, Bool)] = []         // text, favourited
     var dictationsIndex = 0
     var dictationsFavourites = false
+    /// A follow-up spoken mid-run and waiting its turn. Empty when there is none.
+    var queuedPrompt = ""
     var paletteOpen = false
     /// A region capture in progress: the first corner, and where the pointer is now. Both are
     /// needed to draw the band, and a band is the whole difference between a usable region select
@@ -271,6 +274,7 @@ private struct FreeModeOverlay: View {
         .animation(.cardArrival, value: state.appActions.count)
         // Same arrival/exit as the app switcher: the thinking chip and the answer card scale
         // and fade in and out on these transitions rather than snapping.
+        .animation(.cardArrival, value: state.queuedPrompt)
         .animation(.cardArrival, value: agentRun?.running)
         .animation(.cardArrival, value: agentRun?.finished)
     }
@@ -621,15 +625,34 @@ private struct FreeModeOverlay: View {
                 Color.clear
                 Group {
                     if run.running {
-                        HStack(spacing: 9) {
-                            ClaudeMark(size: 15)
-                            Text("thinking…").optical(14, .medium)
-                            ProgressView().controlSize(.small).tint(Color.claude)
+                        VStack(spacing: 8) {
+                            HStack(spacing: 9) {
+                                ClaudeMark(size: 15)
+                                Text("thinking…").optical(14, .medium)
+                                ProgressView().controlSize(.small).tint(Color.claude)
+                            }
+                            .padding(.horizontal, 16).padding(.vertical, 10)
+                            .background(.black.opacity(0.85), in: .capsule)
+                            .fixedSize()
+                            // A parked follow-up is state you cannot otherwise see, and invisible
+                            // state is how you end up saying the same thing twice. Under the
+                            // thinking chip rather than beside it: it is the NEXT thing, and the
+                            // reading order should say so.
+                            if !state.queuedPrompt.isEmpty {
+                                HStack(spacing: 7) {
+                                    Image(systemName: "text.line.first.and.arrowtriangle.forward")
+                                        .optical(12)
+                                    Text("next: \(state.queuedPrompt)")
+                                        .optical(13).lineLimit(1).truncationMode(.tail)
+                                }
+                                .foregroundStyle(.secondary)
+                                .padding(.horizontal, 14).padding(.vertical, 8)
+                                .frame(maxWidth: 460)
+                                .background(.black.opacity(0.85), in: .capsule)
+                                .transition(.card)
+                            }
                         }
-                        .padding(.horizontal, 16).padding(.vertical, 10)
-                        .background(.black.opacity(0.85), in: .capsule)
                         .foregroundStyle(.white)
-                        .fixedSize()
                         .transition(.card)
                     } else if run.finished {
                         // The answer and the thing Noah says about it are one visual

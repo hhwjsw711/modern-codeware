@@ -40,6 +40,11 @@ final class AgentRun {
     /// Streamed PROSE only — tool lines and errors are not routed here. Speech reads what a person
     /// would say; "running Bash" forty times is not that.
     var onProse: ((String) -> Void)?
+    /// Fired when a run stops, whatever the outcome — done, failed, or cancelled. `cancelled` is
+    /// passed because a queued follow-up should go with the run it was queued behind: killing the
+    /// work means abandoning the whole line of it, not lining up the next instruction for a thread
+    /// you just gave up on.
+    var onEnded: ((_ cancelled: Bool) -> Void)?
     /// Guards against a double-fire: only one of fail()/ended() runs per start, but a flag makes
     /// that a guarantee rather than a thing to re-verify every time the flow changes.
     private var notified = false
@@ -317,6 +322,7 @@ final class AgentRun {
             finished = false
             title = ""
             Diag.log("agent: ended (dismissed)")
+            onEnded?(true)
             return
         }
         finished = true
@@ -328,6 +334,7 @@ final class AgentRun {
         }
         title = ok ? "Done" : (events.contains { $0.kind == .error } ? "Failed" : "Stopped")
         Diag.log("agent: ended ok=\(ok) events=\(events.count)")
+        onEnded?(false)
         // A clean, self-clearing acknowledgement is a quiet "done"; anything that will sit on
         // screen waiting for you — an answer to read, or a failure — is a "come back". Same split
         // the auto-dismiss below makes.

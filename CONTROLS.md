@@ -85,6 +85,27 @@ The card **owns** the face buttons and labels them — agent options 1–4 map t
 This looks like it collides with Ⓧ-as-stop, but it resolves itself: a card is only on
 screen when the agent is *already stopped waiting for you*. Nothing to stop.
 
+## Speaking while it works
+
+Hold LT mid-run and the follow-up **waits** rather than vanishing. It goes in when the current turn
+ends, resuming the same session, so it reads as the next thing you said — not a new conversation.
+The run card shows **next: …** while it is parked.
+
+It used to be dropped outright. `AgentRun.start` refuses while a run is going, and that refusal was
+the end of it, which left two options mid-run: wait, or Ⓧ and start over. About one run in ten ended
+up cancelled, almost always because there was new information and no way to give it.
+
+**One slot, not a queue.** Speaking again replaces what is waiting, which is what you mean nine
+times out of ten — the second thought supersedes the first. Three parked instructions you cannot see
+properly is worse than one you can.
+
+**It waits, it never interrupts.** Cutting a turn off mid-tool-call throws away work already done
+and leaves the repo in whatever half-state the kill landed on. Waiting costs the tail of one turn.
+
+**Ⓧ takes the follow-up with it.** Killing the run means abandoning that line of work, and firing
+the follow-up into a thread you just gave up on is the opposite of what the press asked for. That is
+also why there is no separate binding to clear the slot.
+
 ## The Ⓨ radial — **live**
 
 **HOLD Ⓨ** — about a third of a second — and a dial comes up. The **D-pad points at a sector**,

@@ -558,6 +558,14 @@ final class AppModel {
             guard let self, self.settings.speak else { return }
             self.speech.feed(text)
         }
+        agentRun.onEnded = { [weak self] cancelled in
+            guard let self else { return }
+            // Speak the trailing fragment, which had no exit hook before this one existed — an
+            // answer whose last sentence lacked a full stop simply never got said. Not on a cancel:
+            // Ⓧ means stop, and one more sentence arriving afterwards is the opposite of stopping.
+            if !cancelled, self.settings.speak { self.speech.flush() }
+            self.runEnded(cancelled: cancelled)
+        }
     }
 
     private func closePalette(_ why: String) {
@@ -1139,7 +1147,51 @@ final class AppModel {
     /// same chat. The first command has no thread yet, so it opens one in the focused
     /// session's repo — or the most recent one — which is a real git repo the agent can work
     /// in, never a bare home directory.
+    /// A follow-up spoken while a run was still going, waiting for its turn.
+    ///
+    /// ONE SLOT, not a queue, despite the name this got called by. Three parked instructions you
+    /// cannot see properly is worse than one you can: speaking again replaces what is waiting, which
+    /// is also what you mean nine times out of ten — the second thought supersedes the first.
+    private(set) var queuedPrompt: String?
+
+    /// Park a follow-up rather than dropping it.
+    ///
+    /// `AgentRun.start` refuses while a run is going, and until now that refusal was the end of the
+    /// story: the sentence was gone. So mid-run you had two options, wait or Ⓧ, and one run in ten
+    /// ended up cancelled — almost always "I have new information and no way to give it to you".
+    ///
+    /// IT WAITS, it does not interrupt. Cutting off a turn mid-tool-call throws away work the agent
+    /// has already done and leaves the repo in whatever half-state the kill landed on. Waiting costs
+    /// only the tail of the current turn, and the follow-up then arrives as the next thing you said
+    /// in the same conversation — which is exactly what it is.
+    private func queueFollowUp(_ text: String) {
+        let replacing = queuedPrompt != nil
+        queuedPrompt = text
+        Diag.log("agent: queued for after this run\(replacing ? " (replacing the last)" : "") "
+                 + "— \"\(text.prefix(60))\"")
+    }
+
+    /// Called when a run ends. Sends the parked follow-up, unless the run was killed.
+    func runEnded(cancelled: Bool) {
+        guard let next = queuedPrompt else { return }
+        queuedPrompt = nil
+        // Ⓧ means abandon this line of work, and the follow-up belongs to it — firing it into a
+        // thread you just gave up on would be the opposite of what the press asked for. No separate
+        // binding to clear the slot, because this is the one moment you would want one.
+        guard !cancelled else {
+            Diag.log("agent: dropped the queued follow-up, the run was cancelled")
+            return
+        }
+        Diag.log("agent: sending the queued follow-up — \"\(next.prefix(60))\"")
+        dispatchAgent(next)
+    }
+
     private func dispatchAgent(_ text: String) {
+        // The whole point. Anything spoken mid-run waits instead of vanishing.
+        if agentRun.running {
+            queueFollowUp(text)
+            return
+        }
         let cwd = agentRun.lastCwd
             ?? current?.cwd
             ?? groups.first?.sessions.first?.cwd
