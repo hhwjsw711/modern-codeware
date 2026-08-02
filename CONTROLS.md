@@ -29,14 +29,14 @@ the screen says.
 | **LT** (hold) | Command speech → router. Auto-mutes active call while held. (Windows moved to ☰.) |
 | **RT** (hold) | Dictate → focused field. Auto-mutes active call while held. |
 | **RT + Ⓐ** | Toggle *rewrite in my voice* for THIS dictation only. Off by default, every time. Ⓐ again turns it back off |
-| **LB** (tap) | Previous section |
+| **LB** (tap) | Previous section at home; **the app switcher** in free mode |
 | **LB** (hold) | App-specific modifier — holding it shows this app's actions on screen |
 | **LB + Ⓐ/Ⓨ/Ⓧ/D-pad** | Whatever that means in the app in front. Slack: jump-to, reply-nearest, all-unreads, prev/next unread. Chrome: address bar, new/close tab, prev/next tab. Linear: palette, new issue |
 | **Left stick** | Scroll the reading surface — hero message, or the voice transcript when it is up |
 | **L3** | Right-click at the cursor — or start/stop a recording when a region is armed |
-| **RB** (tap) | Next section — and in free mode, the app switcher |
+| **RB** (tap) | **Play / pause** in free mode; next section at home |
 | **RB** (hold) | Media modifier. Share is unreachable on this Mac — see below |
-| **RB + Ⓐ** | Play / pause — works over any app, even mid-run |
+| **RB + Ⓐ** | Play / pause as a chord too — reachable at home, where a bare tap changes section |
 | **RB + D-pad ↑↓** | Volume up / down |
 | **RB + D-pad ←→** | Previous / next track |
 | **RB + Ⓨ** | Mute |

@@ -651,13 +651,26 @@ final class AppModel {
             mediaActedDuringHold = false
             return true
         case .mediaModUp:
-            // A bare tap keeps RB's original job — next section, or the app switcher in free mode.
-            // Play/pause moved onto RB+Ⓐ below, because a tap is now load-bearing for navigation
-            // and silently stealing it would break the one binding people use most.
+            // A BARE TAP IS PLAY/PAUSE IN FREE MODE, next section at home.
+            //
+            // Context decides, and here that is honest rather than clever: in free mode you are
+            // driving something else — usually watching or listening — so a tap on the media
+            // button should do the thing every remote does. At home you are moving between our own
+            // sections and there is nothing playing to pause.
+            //
+            // I had this on RB+Ⓐ to protect the tap for navigation, and that was wrong: reaching
+            // for a media button and getting an app switcher is exactly the surprise the control
+            // map is supposed to prevent. The switcher moves to LB's tap, which did nothing in free
+            // mode, so it costs nothing.
             let wasTap = mediaMode && !mediaActedDuringHold
             mediaMode = false
             if wasTap {
-                if free.active { free.cycleApp(1) } else { cycleSection(1) }
+                if free.active {
+                    MediaKey.post(MediaKey.playPause)
+                    Diag.log("media: play/pause")
+                } else {
+                    cycleSection(1)
+                }
             }
             return true
         case .appModDown:
@@ -674,9 +687,11 @@ final class AppModel {
             appCardTimer?.invalidate()
             appCardTimer = nil
             appCardVisible = false
-            // A bare tap keeps LB's old job. In free mode it does nothing: RB owns the switcher
-            // now, and LB is reserved for the chords above.
-            if !appActedDuringHold, !free.active { cycleSection(-1) }
+            // A bare tap: previous section at home, and the app switcher in free mode — the job
+            // it used to have, taken back now that RB's tap is play/pause.
+            if !appActedDuringHold {
+                if free.active { free.cycleApp(1) } else { cycleSection(-1) }
+            }
             appActedDuringHold = false
             return true
         case .menuModDown:
@@ -747,7 +762,8 @@ final class AppModel {
             case .left:  MediaKey.post(MediaKey.previous);  Diag.log("media: previous");    mediaActedDuringHold = true; return true
             case .right: MediaKey.post(MediaKey.next);      Diag.log("media: next");        mediaActedDuringHold = true; return true
             case .paste: MediaKey.post(MediaKey.mute);      Diag.log("media: mute");        mediaActedDuringHold = true; return true
-            // Play/pause, displaced from the bare tap now that RB's tap still navigates.
+            // RB+Ⓐ is play/pause too, so the chord still works for anyone who learned it and so
+            // it is reachable at home where a bare tap changes section.
             case .select: MediaKey.post(MediaKey.playPause); Diag.log("media: play/pause"); mediaActedDuringHold = true; return true
             // Share does not trap the other buttons: anything that is not a media sub-action falls
             // through to its normal job, so you are never stuck in "media mode".
