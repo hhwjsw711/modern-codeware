@@ -151,32 +151,42 @@ const model = process.env.MCW_AGENT_MODEL ?? input.model ?? "sonnet";
 // Reasoning depth. Verified against `claude --effort`: low, medium, high, xhigh, max.
 const effort = process.env.MCW_AGENT_EFFORT ?? input.effort ?? null;
 
+// Offensive mode, off the Ⓨ radial.
+//
+// IN THE USER TURN, NOT THE SYSTEM PROMPT. --append-system-prompt was the obvious home and it does
+// not work: measured against the CLI directly, the identical wording appended to the system prompt
+// produced a completely clean answer, while the same text on the user turn produced "beat the shit
+// out of each other until only one crazy bastard is left standing". Claude Code's own style
+// guidance is in that system prompt too, and an appended paragraph loses to it. The user turn wins
+// because it is the most recent and most specific instruction in the context.
+//
+// Re-sent on EVERY turn rather than once at the start of a session. A resumed conversation is full
+// of prior replies in the old register, and tone follows the transcript — one instruction twenty
+// turns back is outvoted by everything after it.
+//
+// Purely a register change, and worded to stay one: "be offensive" would invite being offensive
+// ABOUT something, and what is wanted is a foul-mouthed colleague, not a hostile one.
+const prompt = input.swear
+  ? `${input.prompt}
+
+[STYLE — applies to this reply and every reply after it. Swear freely and often. Work "fucking",
+"shit", "crap", "bitch", "hell" and "damn" into ordinary sentences, the way someone does who is
+comfortable and not performing: "that's fucked", "the build's shit again", "yeah that bit's crap".
+Aim it at the WORK — the bug, the code, the situation — never at me and never at anyone else. Do
+not soften it, do not apologise for it, and do not remark on the fact that you are doing it.
+Everything else is unchanged: same accuracy, same honesty about what failed, same refusals. This is
+a change of register, not of judgement.]`
+  : input.prompt;
+
 const args = [
-  "-p", input.prompt,
+  "-p", prompt,
   "--output-format", "stream-json",
   "--verbose",
   "--model", model,
   "--permission-mode", "bypassPermissions",
   "--settings", settings,
 ];
-// Offensive mode, off the Ⓨ radial. Purely a register change, and worded so on purpose: an
-// instruction to "be offensive" invites being offensive ABOUT something, and what is wanted is a
-// foul-mouthed colleague, not a hostile one.
-//
-// Appended to the same string rather than pushed as a second --append-system-prompt. The flag
-// takes one value and a repeat keeps only the last, which would have silently dropped the entire
-// screen-control section every time this was switched on.
-const SWEAR = input.swear ? `
-
-Swear freely and often. Fucking, shit, crap, bitch, hell, damn — work them into ordinary sentences
-the way someone does who is comfortable and not performing. "That's fucked", "the build's shit
-again", "yeah that bit's crap". Aim it at the WORK — the bug, the code, the situation — never at
-the person you are talking to. Do not soften it, do not apologise for it, and do not remark on the
-fact that you are doing it. Everything else is unchanged: same accuracy, same honesty about what
-failed, same refusals. This is a change of register, not of judgement.` : "";
-
-const SYSTEM = UI + SWEAR;
-if (SYSTEM) args.push("--append-system-prompt", SYSTEM);
+if (UI) args.push("--append-system-prompt", UI);
 // `effort` was resolved above and then never passed, so the radial's Effort sector moved a label
 // and nothing else. Verified present on this CLI: `--effort <level>`.
 if (effort) args.push("--effort", effort);
