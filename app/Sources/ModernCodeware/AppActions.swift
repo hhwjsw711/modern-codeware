@@ -23,12 +23,16 @@ enum AppAction {
     case key(CGKeyCode, CGEventFlags, String, palette: Bool = false)
     /// Click the nearest element to the cursor matching these roles, and optionally a label
     /// substring. Powerful and fragile — see the loud-failure note in `Model.appAction`.
-    case nearest(roles: Set<String>, contains: String?, String)
+    ///
+    /// `modifiers` because a plain click is not always the interesting one: ⌘-clicking the nearest
+    /// link is "open that to read next", which no Chrome shortcut expresses — the keyboard can only
+    /// act on what already has focus, and this acts on what you are POINTING AT.
+    case nearest(roles: Set<String>, contains: String?, String, modifiers: CGEventFlags = [])
 
     var label: String {
         switch self {
         case .key(_, _, let l, _): l
-        case .nearest(_, _, let l): l
+        case .nearest(_, _, let l, _): l
         }
     }
 }
@@ -37,6 +41,9 @@ enum AppActions {
     // Keycodes, named so the tables below read as the shortcuts they are.
     private static let a: CGKeyCode = 0, c: CGKeyCode = 8, k: CGKeyCode = 40
     private static let l: CGKeyCode = 37, t: CGKeyCode = 17, w: CGKeyCode = 13
+    private static let f: CGKeyCode = 3
+    /// `[` — ⌘[ is Back in every Mac browser.
+    private static let bracket: CGKeyCode = 33
     private static let up: CGKeyCode = 126, down: CGKeyCode = 125
     private static let left: CGKeyCode = 123, right: CGKeyCode = 124
     private static let cmd: CGEventFlags = .maskCommand
@@ -63,10 +70,25 @@ enum AppActions {
         case "com.google.Chrome":
             return [
                 .select: .key(l, cmd, "address bar", palette: true),
-                .paste: .key(t, cmd, "new tab"),
+                // BACK IS A BROWSER'S MOST-PRESSED CONTROL and it had no chord at all. Ⓑ already
+                // means back everywhere else in this console, so there is nothing to learn, and a
+                // face button rather than a direction reflects how often it is wanted.
+                .back: .key(bracket, cmd, "back"),
+                // The spatial one, for the same reason Slack has one: it is the action with no
+                // keyboard equivalent. ⌘-click opens a link in a background tab — "queue that to
+                // read next" — and the keyboard can only ever act on what already has focus, where
+                // this acts on what the pointer is NEAR. Ⓨ is the cursor-relative action in every
+                // app that has one, so its position is consistent rather than arbitrary.
+                .paste: .nearest(roles: ["AXLink"], contains: nil, "link → new tab",
+                                 modifiers: .maskCommand),
                 .remove: .key(w, cmd, "close tab"),
                 .left: .key(left, cmdAlt, "prev tab"),
                 .right: .key(right, cmdAlt, "next tab"),
+                // ↑ opens a new tab, ↓ searches inside this one: up is outward to something else,
+                // down is deeper into what is already here. Find is declared a palette because
+                // after ⌘F, Ⓐ as Return means "next match" and Ⓑ as Escape closes the bar.
+                .up: .key(t, cmd, "new tab"),
+                .down: .key(f, cmd, "find on page", palette: true),
             ]
         case "com.linear":
             return [
@@ -83,7 +105,8 @@ enum AppActions {
     static func summary(for bundleID: String) -> [(String, String)] {
         let table = actions(for: bundleID)
         let order: [(PadIntent, String)] = [
-            (.select, "a.circle"), (.paste, "y.circle"), (.remove, "x.circle"),
+            (.select, "a.circle"), (.back, "b.circle"),
+            (.paste, "y.circle"), (.remove, "x.circle"),
             (.up, "arrowtriangle.up"), (.down, "arrowtriangle.down"),
             (.left, "arrowtriangle.left"), (.right, "arrowtriangle.right"),
         ]

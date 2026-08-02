@@ -259,7 +259,8 @@ final class FreeMode {
     /// Returns whether anything was hit, so the caller can say so. That return is the point: this is
     /// the fragile kind of action — a label match breaks when an app relabels a control — and a
     /// spatial miss has to be reported rather than looking like a press that did nothing.
-    func clickNearestCursor(roles: Set<String>, contains: String?) -> Bool {
+    func clickNearestCursor(roles: Set<String>, contains: String?,
+                            modifiers: CGEventFlags = []) -> Bool {
         let needle = contains?.lowercased()
         let candidates = targets.enumerated().filter { _, t in
             guard roles.contains(t.role) else { return false }
@@ -275,7 +276,7 @@ final class FreeMode {
                  + "\(Int(best.element.frame.midY))")
         focus = best.offset
         previousFocusFrame = best.element.frame
-        click(best.element.frame)
+        click(best.element.frame, modifiers: modifiers)
         return true
     }
 

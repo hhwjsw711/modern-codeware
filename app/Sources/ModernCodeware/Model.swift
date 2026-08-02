@@ -506,8 +506,8 @@ final class AppModel {
             } else {
                 Diag.log("app-action: \(label) → key in \(free.appName)")
             }
-        case .nearest(let roles, let contains, let label):
-            if free.clickNearestCursor(roles: roles, contains: contains) {
+        case .nearest(let roles, let contains, let label, let modifiers):
+            if free.clickNearestCursor(roles: roles, contains: contains, modifiers: modifiers) {
                 appFlash = label
                 Diag.log("app-action: \(label) → hit in \(free.appName)")
             } else {

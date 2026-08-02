@@ -31,7 +31,7 @@ the screen says.
 | **RT + Ⓐ** | Toggle *rewrite in my voice* for THIS dictation only. Off by default, every time. Ⓐ again turns it back off |
 | **LB** (tap) | Previous section at home; **the app switcher** in free mode |
 | **LB** (hold) | App-specific modifier — holding it shows this app's actions on screen |
-| **LB + Ⓐ/Ⓨ/Ⓧ/D-pad** | Whatever that means in the app in front. Slack: jump-to, reply-nearest, all-unreads, prev/next unread. Chrome: address bar, new/close tab, prev/next tab. Linear: palette, new issue |
+| **LB + Ⓐ/Ⓨ/Ⓧ/D-pad** | Whatever that means in the app in front. Slack: jump-to, reply-nearest, all-unreads, prev/next unread. Chrome: address bar, back, link-under-cursor to a new tab, new/close tab, prev/next tab, find. Linear: palette, new issue |
 | **Left stick** | Scroll the reading surface — hero message, or the voice transcript when it is up |
 | **L3** | Right-click at the cursor — or start/stop a recording when a region is armed |
 | **RB** (tap) | **Play / pause** in free mode; next section at home |
