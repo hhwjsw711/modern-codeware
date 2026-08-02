@@ -381,10 +381,19 @@ final class AppModel {
             .init(label: "Effort", value: settings.effort, symbol: "brain"),
             .init(label: "Speak", value: settings.speak ? "on" : "off",
                   symbol: settings.speak ? "speaker.wave.2.fill" : "speaker.slash"),
+            .init(label: "Speed", value: Self.rateLabel(settings.speed),
+                  symbol: settings.speed > 1 ? "forward.fill" : "forward"),
             .init(label: "Offensive", value: settings.swear ? "on" : "off",
                   symbol: settings.swear ? "flame.fill" : "flame"),
             .init(label: "New session", value: "start fresh", symbol: "plus.bubble"),
         ]
+    }
+
+    /// "1×", "1.5×" — no trailing zero on the whole numbers, because "1.0×" next to "1.5×" reads as
+    /// a precision the setting does not have.
+    private static func rateLabel(_ speed: Double) -> String {
+        let text = speed == speed.rounded() ? String(Int(speed)) : String(format: "%.2f", speed)
+        return text.replacingOccurrences(of: "0$", with: "", options: .regularExpression) + "×"
     }
 
     func openRadial() {
@@ -421,7 +430,10 @@ final class AppModel {
         case 2:
             settings.toggleSpeak()
             if !settings.speak { speech.stop() }
-        case 3: settings.toggleSwear()
+        case 3:
+            settings.cycleSpeed()
+            speech.rate = Float(settings.speed)
+        case 4: settings.toggleSwear()
         default:
             agentRun.startNewSession()
             section = .chat
@@ -538,6 +550,9 @@ final class AppModel {
 
     /// Wire speech to the run. Called once at startup.
     func wireSpeech() {
+        // The rate is persisted, so it has to be carried across at launch — otherwise the dial
+        // reads 1.5× from a previous session while the player runs at 1×.
+        speech.rate = Float(settings.speed)
         agentRun.onProse = { [weak self] text in
             guard let self, self.settings.speak else { return }
             self.speech.feed(text)

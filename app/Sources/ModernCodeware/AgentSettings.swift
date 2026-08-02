@@ -17,12 +17,19 @@ final class AgentSettings {
     static let models = ["haiku", "sonnet", "opus", "fable"]
     /// Verified against `claude --effort`: low, medium, high, xhigh, max.
     static let efforts = ["low", "medium", "high", "xhigh", "max"]
+    /// Playback rate for the spoken answer. Starts at normal and steps up, because the reason to
+    /// reach for this is always "get through it faster" — nobody has ever wanted an agent to talk
+    /// more slowly. Stops at 2×: past that the words are still intelligible and the SENTENCES stop
+    /// being, which is the wrong kind of fast for something you are listening to rather than
+    /// skimming.
+    static let speeds: [Double] = [1.0, 1.25, 1.5, 1.75, 2.0]
 
     private enum Key {
         static let model = "agent.model"
         static let effort = "agent.effort"
         static let speak = "agent.speak"
         static let swear = "agent.swear"
+        static let speed = "agent.speed"
     }
 
     private(set) var model: String
@@ -34,6 +41,8 @@ final class AgentSettings {
     /// Let the agent swear. Off by default and persisted like the rest — it changes nothing about
     /// what the agent DOES, only how it talks, which is why it is a setting and not a mode.
     private(set) var swear: Bool
+    /// How fast the spoken answer plays back.
+    private(set) var speed: Double
 
     init() {
         let d = UserDefaults.standard
@@ -41,6 +50,10 @@ final class AgentSettings {
         effort = d.string(forKey: Key.effort) ?? "medium"
         speak = d.bool(forKey: Key.speak)
         swear = d.bool(forKey: Key.swear)
+        // `double(forKey:)` returns 0 for a key that was never written, and a rate of zero is
+        // silence that looks like a setting. Anything outside the list falls back to normal.
+        let stored = d.double(forKey: Key.speed)
+        speed = Self.speeds.contains(stored) ? stored : 1.0
     }
 
     func cycleModel() {
@@ -61,6 +74,13 @@ final class AgentSettings {
         speak.toggle()
         UserDefaults.standard.set(speak, forKey: Key.speak)
         Diag.log("settings: speak → \(speak)")
+    }
+
+    func cycleSpeed() {
+        let i = Self.speeds.firstIndex(of: speed) ?? 0
+        speed = Self.speeds[(i + 1) % Self.speeds.count]
+        UserDefaults.standard.set(speed, forKey: Key.speed)
+        Diag.log("settings: speed → \(speed)x")
     }
 
     func toggleSwear() {

@@ -109,6 +109,7 @@ mean something arbitrary. Pointing comes back the day the dial is four sectors a
 | **Model** | haiku → sonnet → opus → fable (CLI aliases, cheap-and-quick first) |
 | **Effort** | low → medium → high → xhigh → max (`claude --effort`) |
 | **Speak** | read the agent's prose aloud, on/off — Eleven v3 via fal, the voice is Brian |
+| **Speed** | playback rate for the spoken answer: 1× → 1.25× → 1.5× → 1.75× → 2×, pitch preserved |
 | **Offensive** | let the agent swear, on/off. Register only — aimed at the work, never at you |
 | **New session** | starts a fresh thread and jumps to Chat — an action, so it closes the wheel |
 

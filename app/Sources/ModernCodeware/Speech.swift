@@ -44,6 +44,21 @@ final class Speech: NSObject, AVAudioPlayerDelegate {
     private var synthesising = false
     private var player: AVAudioPlayer?
 
+    /// Playback rate, from the radial.
+    ///
+    /// Sped up HERE rather than asked for from the model: the endpoint takes no speed parameter, so
+    /// the only other option would be re-synthesising to change it. AVAudioPlayer time-stretches
+    /// and keeps the pitch, so 1.5× is the same voice talking faster rather than a chipmunk — which
+    /// is the whole difference between a usable setting and a joke.
+    var rate: Float = 1.0 {
+        didSet {
+            // Applied to what is ALREADY playing, not just the next clip. You reach for this in the
+            // middle of a long answer, and a speed change that waits for the next sentence feels
+            // like the button did not work.
+            player?.rate = rate
+        }
+    }
+
     /// Bumped by `stop()`. A request already in flight cannot be un-sent, so its result is checked
     /// against this on arrival and dropped if the generation moved on — otherwise pressing Ⓑ goes
     /// quiet and then, three seconds later, says one more sentence.
@@ -149,6 +164,10 @@ final class Speech: NSObject, AVAudioPlayerDelegate {
             return
         }
         next.delegate = self
+        // Both, in this order. `rate` is ignored unless rate adjustment was enabled BEFORE play(),
+        // so setting only the rate silently plays everything at 1×.
+        next.enableRate = true
+        next.rate = rate
         player = next
         next.play()
     }
