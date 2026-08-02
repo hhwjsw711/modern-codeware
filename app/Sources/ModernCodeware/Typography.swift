@@ -46,7 +46,9 @@ private struct ChromeSurface: ViewModifier {
 
 extension View {
     func chromeSurface(corner: CGFloat) -> some View { modifier(ChromeSurface(corner: corner)) }
-    func thickChrome(corner: CGFloat) -> some View { modifier(ThickChrome(corner: corner)) }
+    func thickChrome(corner: CGFloat, dim: Double = 0.42) -> some View {
+        modifier(ThickChrome(corner: corner, dim: dim))
+    }
 }
 
 /// A heavier tier of the same material.
@@ -62,6 +64,11 @@ extension View {
 private struct ThickChrome: ViewModifier {
     @Environment(\.accessibilityReduceTransparency) private var reduceTransparency
     let corner: CGFloat
+    /// How much dark to put under the glass. 0.42 for cards carrying long text over anything, which
+    /// is what this tier was built for. The big summoned surfaces — the dial, the history — pass
+    /// less: they are up for a couple of seconds over your own work, and at full strength they read
+    /// as a black hole punched in the screen rather than as glass lying on top of it.
+    var dim: Double = 0.42
 
     func body(content: Content) -> some View {
         content
@@ -71,7 +78,7 @@ private struct ThickChrome: ViewModifier {
                         .fill(Color(nsColor: .windowBackgroundColor))
                 } else {
                     RoundedRectangle(cornerRadius: corner)
-                        .fill(.black.opacity(0.42))
+                        .fill(.black.opacity(dim))
                 }
             }
             .modifier(GlassIfAvailable(corner: corner, disabled: reduceTransparency))

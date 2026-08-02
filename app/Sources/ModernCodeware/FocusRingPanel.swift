@@ -335,19 +335,19 @@ private struct FreeModeOverlay: View {
             let inner: CGFloat = 78
             let step = 360.0 / Double(sectors.count)
             let mid = (outer + inner) / 2
+            // NO SCRIM. It had one on the "dim to focus" reasoning, which applies to a modal task
+            // and this is not one — you flick a setting and it is gone, and darkening someone's
+            // whole screen for two seconds to do that is a bigger interruption than the thing being
+            // interrupted. The app switcher never dimmed anything either, so the dial was the odd
+            // surface out. The plate's own shadow and rim are what separate it from what is behind.
             ZStack {
-                // Dim to focus (apple-design §12): the radial is modal, so the screen behind it
-                // stops competing. Darkened rather than blurred — what is behind is somebody's
-                // work, and softening it into mush is more disorienting than dimming it.
-                Color.black.opacity(0.45).ignoresSafeArea()
-
                 ZStack {
                     // The plate. Same glass, bright top rim and deep shadow as the voice card and
                     // the answer card, through the same modifier — a corner radius of half the side
                     // is a circle, so this needs no separate circular material.
                     Color.clear
                         .frame(width: outer * 2, height: outer * 2)
-                        .thickChrome(corner: outer)
+                        .thickChrome(corner: outer, dim: 0.22)
 
                     // Hairlines between sectors, across the ring only so the hub stays open.
                     // Rotated inside a plate-sized box rather than offset and then rotated:
@@ -434,8 +434,9 @@ private struct FreeModeOverlay: View {
         // not end up alone in the middle of the screen.
         let start = max(0, min(state.dictationsIndex - window / 2, rows.count - window))
         let shown = Array(rows.enumerated())[start ..< min(rows.count, start + window)]
+        // No scrim here either, for the reason spelled out on the radial: these float over your
+        // work, they do not take it over.
         ZStack {
-            Color.black.opacity(0.45).ignoresSafeArea()
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: 8) {
                     Image(systemName: state.dictationsFavourites ? "star.fill" : "clock")
@@ -443,7 +444,7 @@ private struct FreeModeOverlay: View {
                     Text(state.dictationsFavourites ? "FAVOURITES" : "RECENT")
                         .optical(12, .bold).tracking(1.3)
                     Spacer(minLength: 16)
-                    Text("Ⓐ say it again · Ⓨ favourite · Ⓧ "
+                    Text("Ⓐ paste · Ⓨ favourite · Ⓧ "
                          + (state.dictationsFavourites ? "recent" : "favourites") + " · Ⓑ close")
                         .optical(11).foregroundStyle(.secondary)
                 }
@@ -455,7 +456,7 @@ private struct FreeModeOverlay: View {
                 if rows.isEmpty {
                     Text(state.dictationsFavourites
                          ? "Nothing favourited yet — press Ⓨ on a row in Recent."
-                         : "Nothing said yet. Hold LT, speak a command, and it lands here.")
+                         : "Nothing dictated yet. Hold RT, speak, then Ⓐ to keep it.")
                         .optical(14).foregroundStyle(.secondary)
                         .padding(.horizontal, 12).padding(.vertical, 14)
                 }
@@ -489,7 +490,7 @@ private struct FreeModeOverlay: View {
             }
             .padding(20)
             .frame(width: 640, alignment: .leading)
-            .thickChrome(corner: 22)
+            .thickChrome(corner: 22, dim: 0.22)
         }
     }
 

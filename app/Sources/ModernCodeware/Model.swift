@@ -666,11 +666,25 @@ final class AppModel {
             }
             return
         }
+        // Recorded HERE, at confirm, not when the words were transcribed. Ⓐ is the moment a
+        // dictation stops being a guess at what you said and becomes text you kept — everything
+        // before it is drafts and misheard fragments, which is not a history worth scrolling.
+        dictations.record(text)
+        insert(text)
+        voice?.liveText = ""
+        resetReadingScroll()
+    }
+
+    /// Put text on the clipboard, and into the app in front if there is one.
+    ///
+    /// Split out of `confirmTranscript` so replaying a row from the history is the SAME action as
+    /// confirming it the first time, rather than a second implementation that drifts. The paste
+    /// goes to keyboard focus and is attempted without predicting whether the target can accept
+    /// it — see the note above; the copy cannot fail, so trying is pure upside.
+    func insert(_ text: String) {
         NSPasteboard.general.clearContents()
         NSPasteboard.general.setString(text, forType: .string)
         if free.active { free.pasteClipboard() }
-        voice?.liveText = ""
-        resetReadingScroll()
     }
 
     /// Ⓑ.
@@ -842,15 +856,15 @@ final class AppModel {
             switch intent {
             case .up:   dictations.move(-1); return true
             case .down: dictations.move(1);  return true
-            // Ⓐ says it again. Straight through handleTranscript, which is already the one place
-            // that decides what a spoken sentence means, so a replayed row navigates or runs the
-            // agent exactly as it did the first time — no second set of rules to drift apart.
+            // Ⓐ puts it back — clipboard, and into the app in front if there is one. Exactly what
+            // Ⓐ did when the words were first dictated, through the same call, so an old row
+            // behaves the way the row's own history taught you it would.
             case .select:
                 let text = dictations.selected?.text
                 dictations.close()
                 if let text {
-                    Diag.log("dictations: replaying \"\(text.prefix(60))\"")
-                    handleTranscript(text, wasCommand: true)
+                    Diag.log("dictations: inserting \"\(text.prefix(60))\"")
+                    insert(text)
                 }
                 return true
             case .paste:  dictations.toggleFavourite(); return true
@@ -1274,10 +1288,10 @@ final class AppModel {
             voice?.liveText = ""
             return
         }
-        // Recorded here, above the routing, so the history holds everything COMMANDED — navigation
-        // phrases as much as agent tasks. "Go to agents" is as worth repeating as "run the tests",
-        // and recording per-branch would have meant remembering to add a line to each new one.
-        dictations.record(text)
+        // NOT recorded here. Commands were the first thing the history collected and that was the
+        // wrong half of the trigger: a command is already a thing that happened, while a DICTATION
+        // is text you may want again — a name, an address, a paragraph you got right the first
+        // time. That lives on confirmTranscript, which is RT's path.
         // Rolling the conversation over is handled before dispatch, so the sentence asking for
         // a new session does not become the first turn of the old one.
         if Self.asksForNewSession(text) {

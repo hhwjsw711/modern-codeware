@@ -7,11 +7,15 @@ import Observation
 /// clipboard here also holds screenshots, region grabs and whatever you copied out of Chrome — junk
 /// mixed with intent. What you SAID is all intent, and every row is a thing you meant.
 ///
-/// The action on a row is REPLAY, not paste. `handleTranscript` is already the one place that
-/// decides what a spoken sentence means — navigate, run the agent, or insert — so replaying a row
-/// through it makes an old sentence behave exactly as it did when you said it, with no second set
-/// of rules to keep in sync. That is also what turns a history into a macro pad: favourite "run the
-/// tests and tell me what broke" once, and firing it is two presses instead of a sentence.
+/// It collects RT's dictations, not LT's commands — specifically the ones you CONFIRMED with Ⓐ,
+/// which is the moment text stops being a guess at what you said and becomes something you kept.
+/// Commands were the first thing it recorded and that was the wrong half of the trigger: a command
+/// is a thing that already happened, while a dictation is text you may well want again — a name, an
+/// address, a paragraph that came out right the first time.
+///
+/// Ⓐ on a row puts it back, through the same `insert` that Ⓐ ran when the words were new, so a row
+/// behaves the way its own history taught you it would. Favourites are the standing ones: an
+/// address, a handle, the paragraph you paste every week.
 @Observable
 @MainActor
 final class Dictations {
@@ -50,8 +54,7 @@ final class Dictations {
         entries = stored
     }
 
-    /// Record something said. Called for commands only — a dictation that was inserted into another
-    /// app is text you already have, and the history is for things you might want to DO again.
+    /// Record a confirmed dictation.
     func record(_ text: String) {
         let trimmed = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard !trimmed.isEmpty else { return }
