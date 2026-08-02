@@ -258,6 +258,13 @@ private struct FreeModeOverlay: View {
         .animation(.cardArrival, value: switcher.count)
         .animation(.cardArrival, value: shot?.id)
         .animation(.cardArrival, value: recordingSince)
+        // A `.transition` does nothing on its own — it only describes HOW a change should be drawn,
+        // and something has to declare that the change is animated at all. Both of these carried a
+        // transition and neither was listed here, so they snapped in and out while every other
+        // surface faded and scaled. Adding a surface means adding its line to this list, which is
+        // the sharp edge of driving animation from an explicit value set.
+        .animation(.cardArrival, value: state.radial.count)
+        .animation(.cardArrival, value: state.dictationsOpen)
         // Same arrival/exit as the app switcher: the thinking chip and the answer card scale
         // and fade in and out on these transitions rather than snapping.
         .animation(.cardArrival, value: agentRun?.running)
