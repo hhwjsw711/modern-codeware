@@ -137,7 +137,13 @@ final class AgentRun {
     func start(prompt: String, cwd: String, sessionId: String?,
                uiPort: UInt16 = 0, uiToken: String = "", holdCommits: Bool = false,
                model: String? = nil, effort: String? = nil, swear: Bool = false) {
-        guard !running else { return }
+        // Refusing a second concurrent run is right; refusing it SILENTLY is not. Replaying a row
+        // from the history while something was still going looked exactly like a dead button, and
+        // took a log-dig to tell apart from broken routing.
+        guard !running else {
+            Diag.log("agent: refused, a run is already going — \"\(prompt.prefix(60))\"")
+            return
+        }
         notified = false
         guard let node = AppModel.nodePath else {
             fail("node not found on PATH"); return

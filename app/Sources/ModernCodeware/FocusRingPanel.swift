@@ -42,6 +42,7 @@ final class FocusRingPanel {
                 switcherIndex: Int, switcherShowsAll: Bool, switcherPerRow: Int,
                 appActions: [(String, String)], appFlash: String, paletteOpen: Bool,
                 radial: [(String, String, String)], radialIndex: Int,
+                dictations: [(String, Bool)], dictationsIndex: Int, dictationsFavourites: Bool,
                 captureCorner: CGPoint?, cursorPoint: CGPoint, shot: FreeMode.Shot?,
                 recording: FreeMode.Recording?,
                 scrolling: Bool, cursorMode: Bool,
@@ -66,6 +67,9 @@ final class FocusRingPanel {
         state.paletteOpen = paletteOpen
         state.radial = radial
         state.radialIndex = radialIndex
+        state.dictations = dictations
+        state.dictationsIndex = dictationsIndex
+        state.dictationsFavourites = dictationsFavourites
         state.captureCorner = captureCorner
         state.cursorPoint = cursorPoint
         state.shot = shot
@@ -124,6 +128,9 @@ final class OverlayState {
     /// The Ⓨ radial: its sectors and which one is highlighted.
     var radial: [(String, String, String)] = []   // label, value, sf symbol
     var radialIndex = 0
+    var dictations: [(String, Bool)] = []         // text, favourited
+    var dictationsIndex = 0
+    var dictationsFavourites = false
     var paletteOpen = false
     /// A region capture in progress: the first corner, and where the pointer is now. Both are
     /// needed to draw the band, and a band is the whole difference between a usable region select
@@ -227,6 +234,11 @@ private struct FreeModeOverlay: View {
             }
             if !state.radial.isEmpty {
                 ZStack { radialWheel.transition(.card) }
+                    .frame(width: activeScreen.width, height: activeScreen.height)
+                    .offset(x: activeScreen.minX, y: activeScreen.minY)
+            }
+            if !state.dictations.isEmpty {
+                ZStack { dictationList.transition(.card) }
                     .frame(width: activeScreen.width, height: activeScreen.height)
                     .offset(x: activeScreen.minX, y: activeScreen.minY)
             }
@@ -389,6 +401,71 @@ private struct FreeModeOverlay: View {
                     wheelAngle = Self.shortestTurn(from: wheelAngle, to: Double(i) * step)
                 }
             }
+        }
+    }
+
+    /// What you have said before, newest at the top.
+    ///
+    /// A LIST, not a dial. The radial is a handful of fixed things whose positions you learn; this
+    /// is an unbounded pile you actually have to read, and reading is what a vertical list is for.
+    /// Same glass and same type scale, so they are obviously the same console.
+    ///
+    /// Windowed rather than scrolled: eight rows around the selection, recomputed as it moves. A
+    /// scroll view would need a proxy to keep the selection visible, and at ten feet the useful
+    /// number of rows is however many are legible, which is about this many.
+    @ViewBuilder private var dictationList: some View {
+        let rows = state.dictations
+        let window = 8
+        // The selection stays roughly centred until the ends, where the list stops moving and the
+        // cursor travels instead — what every list on a TV does, and the reason the last row does
+        // not end up alone in the middle of the screen.
+        let start = max(0, min(state.dictationsIndex - window / 2, rows.count - window))
+        let shown = Array(rows.enumerated())[start ..< min(rows.count, start + window)]
+        ZStack {
+            Color.black.opacity(0.45).ignoresSafeArea()
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 8) {
+                    Image(systemName: state.dictationsFavourites ? "star.fill" : "clock")
+                        .optical(12)
+                    Text(state.dictationsFavourites ? "FAVOURITES" : "RECENT")
+                        .optical(12, .bold).tracking(1.3)
+                    Spacer(minLength: 16)
+                    Text("Ⓐ say it again · Ⓨ favourite · Ⓧ "
+                         + (state.dictationsFavourites ? "recent" : "favourites") + " · Ⓑ close")
+                        .optical(11).foregroundStyle(.secondary)
+                }
+                .padding(.horizontal, 12).padding(.bottom, 12)
+
+                ForEach(shown, id: \.offset) { i, row in
+                    let selected = i == state.dictationsIndex
+                    HStack(spacing: 10) {
+                        // The star holds its slot whether lit or not, so every row's text starts at
+                        // the same x. A column that shifts as you scroll is the kind of small
+                        // wrongness that reads as unfinished.
+                        Image(systemName: row.1 ? "star.fill" : "star")
+                            .optical(12)
+                            .foregroundStyle(row.1 ? AnyShapeStyle(.yellow)
+                                                   : AnyShapeStyle(.quaternary))
+                        Text(row.0)
+                            .optical(15, selected ? .semibold : .regular)
+                            .lineLimit(1).truncationMode(.tail)
+                        Spacer(minLength: 0)
+                    }
+                    .foregroundStyle(selected ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                    .padding(.horizontal, 12).padding(.vertical, 9)
+                    .background(selected ? Color.accentColor.opacity(0.28) : .clear,
+                                in: .rect(cornerRadius: 9))
+                }
+
+                if rows.count > shown.count {
+                    Text("\(rows.count) in all")
+                        .optical(11).foregroundStyle(.tertiary)
+                        .padding(.top, 10).padding(.horizontal, 12)
+                }
+            }
+            .padding(20)
+            .frame(width: 640, alignment: .leading)
+            .thickChrome(corner: 22)
         }
     }
 

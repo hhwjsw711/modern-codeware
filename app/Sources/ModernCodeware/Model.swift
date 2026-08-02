@@ -358,6 +358,7 @@ final class AppModel {
 
     let settings = AgentSettings()
     let speech = Speech()
+    let dictations = Dictations()
 
     /// The Ⓨ radial. Opened by HOLDING Ⓨ, in free mode and on our own screens alike. It was
     /// on-our-screens-only at first, on the reasoning that free-mode Ⓨ pastes and stealing a
@@ -834,6 +835,32 @@ final class AppModel {
         default:
             break
         }
+        // The history owns the pad while it is up, same as the radial and for the same reason: it
+        // is a modal list on screen, and anything acting underneath it would be invisible. Ahead of
+        // the radial only because the two can never both be open.
+        if dictations.open {
+            switch intent {
+            case .up:   dictations.move(-1); return true
+            case .down: dictations.move(1);  return true
+            // Ⓐ says it again. Straight through handleTranscript, which is already the one place
+            // that decides what a spoken sentence means, so a replayed row navigates or runs the
+            // agent exactly as it did the first time — no second set of rules to drift apart.
+            case .select:
+                let text = dictations.selected?.text
+                dictations.close()
+                if let text {
+                    Diag.log("dictations: replaying \"\(text.prefix(60))\"")
+                    handleTranscript(text, wasCommand: true)
+                }
+                return true
+            case .paste:  dictations.toggleFavourite(); return true
+            case .remove: dictations.toggleView(); return true
+            case .back:   dictations.close(); return true
+            // Everything else is swallowed rather than falling through, so a stray bumper does not
+            // switch apps underneath a list you are reading.
+            default: return true
+            }
+        }
         // The radial owns the pad while it is up — it is a modal choice on screen, and anything
         // else acting underneath it would be invisible.
         if radialOpen {
@@ -902,6 +929,38 @@ final class AppModel {
                 return true
             }
         }
+        // ☰ + button, and it sits HERE — above the ambient handlers — for exactly the reason
+        // the LB block above does: a held modifier is supposed to beat the generic bindings.
+        // Below them it did not. ☰ + Ⓑ was swallowed by the agent card's plain Ⓑ whenever a run
+        // was on screen, so the history simply would not open, and every other ☰ chord had the
+        // same latent shadowing waiting for the right thing to be up at the time.
+        if menuHeld {
+            switch intent {
+            case .left:  free.tileFocusedWindow(.left);  return true
+            case .right: free.tileFocusedWindow(.right); return true
+            case .up:    free.tileFocusedWindow(.full);  return true
+            // ↓ hides the frontmost app — ⌘H. The set is ← left half, → right half, ↑ fill,
+            // ↓ get it out of the way.
+            case .down:  free.hideFrontmostApp(); return true
+            // Ⓧ quits the frontmost app — ⌘Q. Ⓧ is close/delete everywhere else, so under the
+            // modifier it is "close the whole app". This replaced the old clear-field macro, which
+            // shared this chord and had to give way.
+            case .remove: free.quitFrontmostApp(); return true
+            // Menu + Ⓐ opens the target in a new tab; Menu + Ⓨ sends Return (Send, in a composer)
+            // — both only meaningful over an app free mode is driving.
+            case .select:
+                if free.active { free.pressNewTab(); return true }
+            case .paste:
+                if free.active { free.sendReturn(); return true }
+            // ☰ + Ⓑ opens what you have said before. The last free slot under this modifier, and
+            // the only one that works the same in free mode and at home — unlike its neighbours,
+            // which all act on the app in front. The history is about YOU, not about the window.
+            case .back:
+                dictations.show()
+                return true
+            default: break
+            }
+
         if mediaMode {
             // ↑↓ is volume and ←→ is track — the vertical-is-level, horizontal-is-timeline mapping
             // a steering wheel and most remotes already use, so it needs no learning. The D-pad
@@ -989,26 +1048,6 @@ final class AppModel {
         // LT to speak a command also armed window tiling. Runs BEFORE the free-mode guard, so it
         // also acts on our own window when Modern Codeware is frontmost. A chord: the ring's own
         // ←→↑↓ still work when Menu is not held.
-        if menuHeld {
-            switch intent {
-            case .left:  free.tileFocusedWindow(.left);  return true
-            case .right: free.tileFocusedWindow(.right); return true
-            case .up:    free.tileFocusedWindow(.full);  return true
-            // ↓ hides the frontmost app — ⌘H. The set is ← left half, → right half, ↑ fill,
-            // ↓ get it out of the way.
-            case .down:  free.hideFrontmostApp(); return true
-            // Ⓧ quits the frontmost app — ⌘Q. Ⓧ is close/delete everywhere else, so under the
-            // modifier it is "close the whole app". This replaced the old clear-field macro, which
-            // shared this chord and had to give way.
-            case .remove: free.quitFrontmostApp(); return true
-            // Menu + Ⓐ opens the target in a new tab; Menu + Ⓨ sends Return (Send, in a composer)
-            // — both only meaningful over an app free mode is driving.
-            case .select:
-                if free.active { free.pressNewTab(); return true }
-            case .paste:
-                if free.active { free.sendReturn(); return true }
-            default: break
-            }
         }
         // The manual cursor owns the face buttons wherever it is active, ours app included:
         // Ⓐ clicks at the pointer, and the D-pad returns to normal navigation (falling
@@ -1240,6 +1279,10 @@ final class AppModel {
             voice?.liveText = ""
             return
         }
+        // Recorded here, above the routing, so the history holds everything COMMANDED — navigation
+        // phrases as much as agent tasks. "Go to agents" is as worth repeating as "run the tests",
+        // and recording per-branch would have meant remembering to add a line to each new one.
+        dictations.record(text)
         // Rolling the conversation over is handled before dispatch, so the sentence asking for
         // a new session does not become the first turn of the old one.
         if Self.asksForNewSession(text) {

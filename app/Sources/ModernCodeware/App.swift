@@ -237,6 +237,12 @@ struct ModernCodewareApp: App {
             String(model.appCardVisible), model.appFlash, String(model.paletteOpen),
             String(model.radialOpen), String(model.radialIndex),
             model.settings.model, model.settings.effort, String(model.settings.speak),
+            String(model.settings.speed), String(model.settings.swear),
+            // The history list, INCLUDING the entry count: favouriting a row while the favourites
+            // view is showing changes what is on screen without moving the index, and a digest
+            // that missed it would leave the removed row drawn until something else happened.
+            String(model.dictations.open), String(model.dictations.index),
+            String(model.dictations.showsFavourites), String(model.dictations.visible.count),
             // The band follows the pointer, so its position has to drive a push.
             String(describing: model.free.captureCorner), String(Int(model.free.cursor.x)),
             String(Int(model.free.cursor.y)),
@@ -295,6 +301,10 @@ struct ModernCodewareApp: App {
                     radial: model.radialOpen
                         ? model.radialSectors.map { ($0.label, $0.value, $0.symbol) } : [],
                     radialIndex: model.radialIndex,
+                    dictations: model.dictations.open
+                        ? model.dictations.visible.map { ($0.text, $0.favourite) } : [],
+                    dictationsIndex: model.dictations.index,
+                    dictationsFavourites: model.dictations.showsFavourites,
                     captureCorner: model.free.captureCorner,
                     cursorPoint: model.free.cursor,
                     shot: model.free.shot,

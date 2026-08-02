@@ -188,6 +188,7 @@ Global bindings live; face buttons and radials do not.
 | ☰ + d-pad ↑ | fill the screen (not native fullscreen) |
 | ☰ + d-pad ↓ | hide the frontmost app |
 | ☰ + Ⓧ | quit the frontmost app |
+| ☰ + Ⓑ | what you have said before — Ⓐ says it again, Ⓨ favourites, Ⓧ recent/favourites |
 | Ⓧ | delete: a session on the Agents shelf (armed, second press confirms), backspace in a field |
 | ☰ + Ⓐ | open the target in a new tab |
 | Share (tap) | play/pause; +D-pad volume & track; +Ⓨ mute |
