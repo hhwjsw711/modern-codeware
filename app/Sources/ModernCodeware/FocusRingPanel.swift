@@ -265,6 +265,10 @@ private struct FreeModeOverlay: View {
         // the sharp edge of driving animation from an explicit value set.
         .animation(.cardArrival, value: state.radial.count)
         .animation(.cardArrival, value: state.dictationsOpen)
+        // Third surface missing from this list, found the same way as the other two. Whatever
+        // animation the legend appeared to have was incidental — a neighbouring value happening to
+        // change on the same frame — which is also why it looked different every time.
+        .animation(.cardArrival, value: state.appActions.count)
         // Same arrival/exit as the app switcher: the thinking chip and the answer card scale
         // and fade in and out on these transitions rather than snapping.
         .animation(.cardArrival, value: agentRun?.running)
@@ -282,34 +286,50 @@ private struct FreeModeOverlay: View {
     @ViewBuilder private var appActionCard: some View {
         if !state.appActions.isEmpty {
             let stage = activeScreen
-            HStack(spacing: 16) {
-                Text(appName.uppercased())
-                    .optical(11, .bold).tracking(1.1).foregroundStyle(.tertiary)
-                ForEach(Array(state.appActions.enumerated()), id: \.offset) { _, entry in
-                    HStack(spacing: 6) {
-                        Image(systemName: entry.0).optical(14)
-                        Text(entry.1).optical(13, .medium).foregroundStyle(.secondary)
-                    }
-                }
-                if !state.appFlash.isEmpty {
-                    Text(state.appFlash)
-                        .optical(13, .semibold)
-                        .foregroundStyle(state.appFlash.hasPrefix("no ")
-                                         || state.appFlash == "nothing bound" ? .orange : .white)
-                }
+            ZStack(alignment: .bottom) {
+                Color.clear
+                appActionRow
+                    .transition(.card)
+                    // Lifted INSIDE the stage box. The padding used to sit outside the frame, where
+                    // it made the container taller instead of moving the row — which is why the
+                    // legend ended up flush against the screen edge despite asking for 54 points.
+                    .padding(.bottom, 96)
             }
-            .padding(.horizontal, 18).padding(.vertical, 11)
-            .background(.black.opacity(0.85), in: .capsule)
-            .overlay { Capsule().stroke(.white.opacity(0.12), lineWidth: 1) }
-            .foregroundStyle(.white)
-            .fixedSize()
-            .transition(.card)
-            // Bottom-anchored in a stage-sized box, the same technique the HUD uses to pin its
-            // top — `.position` would centre the row and put half of it off the screen edge.
-            .frame(width: stage.width, height: stage.height, alignment: .bottom)
-            .padding(.bottom, 54)
+            .frame(width: stage.width, height: stage.height)
             .offset(x: stage.minX, y: stage.minY)
         }
+    }
+
+    /// The pill itself, separated from its placement.
+    ///
+    /// The split is the fix, not tidiness. `.transition` was applied partway along the chain and
+    /// then wrapped in a stage-sized frame and an offset, so the view SwiftUI actually inserted was
+    /// the whole screen-sized box — and scaling THAT about its centre drags a bottom-aligned row
+    /// diagonally up and in, which read as the legend sliding in from the left. Exactly the trap the
+    /// app switcher documents. The transition now belongs to the pill, inside the box, so it scales
+    /// about its own centre and stays put.
+    private var appActionRow: some View {
+        HStack(spacing: 16) {
+            Text(appName.uppercased())
+                .optical(11, .bold).tracking(1.1).foregroundStyle(.tertiary)
+            ForEach(Array(state.appActions.enumerated()), id: \.offset) { _, entry in
+                HStack(spacing: 6) {
+                    Image(systemName: entry.0).optical(14)
+                    Text(entry.1).optical(13, .medium).foregroundStyle(.secondary)
+                }
+            }
+            if !state.appFlash.isEmpty {
+                Text(state.appFlash)
+                    .optical(13, .semibold)
+                    .foregroundStyle(state.appFlash.hasPrefix("no ")
+                                     || state.appFlash == "nothing bound" ? .orange : .white)
+            }
+        }
+        .padding(.horizontal, 18).padding(.vertical, 11)
+        .background(.black.opacity(0.85), in: .capsule)
+        .overlay { Capsule().stroke(.white.opacity(0.12), lineWidth: 1) }
+        .foregroundStyle(.white)
+        .fixedSize()
     }
 
     /// The Ⓨ radial — one dial, not four cards in a ring.
