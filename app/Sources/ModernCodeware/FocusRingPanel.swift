@@ -41,6 +41,7 @@ final class FocusRingPanel {
                 agentRun: AgentRun?, switcher: [FreeMode.SwitcherEntry],
                 switcherIndex: Int, switcherShowsAll: Bool, switcherPerRow: Int,
                 appActions: [(String, String)], appFlash: String, paletteOpen: Bool,
+                radial: [(String, String, String)], radialIndex: Int,
                 captureCorner: CGPoint?, cursorPoint: CGPoint, shot: FreeMode.Shot?,
                 recording: FreeMode.Recording?,
                 scrolling: Bool, cursorMode: Bool,
@@ -63,6 +64,8 @@ final class FocusRingPanel {
         state.appActions = appActions
         state.appFlash = appFlash
         state.paletteOpen = paletteOpen
+        state.radial = radial
+        state.radialIndex = radialIndex
         state.captureCorner = captureCorner
         state.cursorPoint = cursorPoint
         state.shot = shot
@@ -118,6 +121,9 @@ final class OverlayState {
     /// be labelled.
     var appActions: [(String, String)] = []
     var appFlash = ""
+    /// The Ⓨ radial: its sectors and which one is highlighted.
+    var radial: [(String, String, String)] = []   // label, value, sf symbol
+    var radialIndex = 0
     var paletteOpen = false
     /// A region capture in progress: the first corner, and where the pointer is now. Both are
     /// needed to draw the band, and a band is the whole difference between a usable region select
@@ -213,6 +219,11 @@ private struct FreeModeOverlay: View {
                     .frame(width: activeScreen.width, height: activeScreen.height)
                     .offset(x: activeScreen.minX, y: activeScreen.minY)
             }
+            if !state.radial.isEmpty {
+                ZStack { radialWheel.transition(.card) }
+                    .frame(width: activeScreen.width, height: activeScreen.height)
+                    .offset(x: activeScreen.minX, y: activeScreen.minY)
+            }
             appActionCard
             captureBand
             recordBand
@@ -267,6 +278,63 @@ private struct FreeModeOverlay: View {
             .frame(width: stage.width, height: stage.height, alignment: .bottom)
             .padding(.bottom, 54)
             .offset(x: stage.minX, y: stage.minY)
+        }
+    }
+
+    /// The Ⓨ radial — a real wheel, not a list.
+    ///
+    /// Arranged in a circle because that is what makes it a radial: direction IS the selection, so
+    /// with practice you stop reading it and just flick. A vertical list would work identically for
+    /// a beginner and never get faster.
+    ///
+    /// Each sector shows its CURRENT VALUE under the label, so the wheel answers "what is the model
+    /// set to" without changing anything. Ⓐ cycles in place and the wheel stays up, because going
+    /// two steps is common — reaching opus from haiku is press, press.
+    @ViewBuilder private var radialWheel: some View {
+        let sectors = state.radial
+        let radius: CGFloat = 132
+        ZStack {
+            // A dim scrim: the radial is modal, and the screen behind it should stop competing.
+            Color.black.opacity(0.45).ignoresSafeArea()
+
+            Circle()
+                .stroke(.white.opacity(0.08), lineWidth: 1)
+                .frame(width: radius * 2, height: radius * 2)
+
+            ForEach(Array(sectors.enumerated()), id: \.offset) { i, sector in
+                let angle = Angle.degrees(Double(i) / Double(max(sectors.count, 1)) * 360 - 90)
+                let selected = i == state.radialIndex
+                VStack(spacing: 3) {
+                    Image(systemName: sector.2)
+                        .optical(selected ? 21 : 18)
+                        .foregroundStyle(selected ? Color.black : Color.white.opacity(0.85))
+                    Text(sector.0)
+                        .optical(11, .semibold)
+                        .foregroundStyle(selected ? .black : .white.opacity(0.7))
+                    Text(sector.1)
+                        .optical(12, .bold).monospacedDigit()
+                        .foregroundStyle(selected ? .black : .white)
+                        .lineLimit(1)
+                }
+                .frame(width: 116, height: 78)
+                .background(selected ? Color.accentColor : Color.black.opacity(0.82),
+                            in: .rect(cornerRadius: 14))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 14)
+                        .stroke(selected ? .white.opacity(0.9) : .white.opacity(0.12),
+                                lineWidth: selected ? 2 : 1)
+                }
+                .scaleEffect(selected ? 1.06 : 1.0)
+                .offset(x: cos(angle.radians) * radius, y: sin(angle.radians) * radius)
+                .animation(.focusScale, value: selected)
+            }
+
+            VStack(spacing: 2) {
+                Text("SETTINGS")
+                    .optical(10, .bold).tracking(1.4).foregroundStyle(.tertiary)
+                Text("Ⓐ cycle · Ⓑ close")
+                    .optical(11).foregroundStyle(.secondary)
+            }
         }
     }
 

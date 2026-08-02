@@ -85,13 +85,37 @@ The card **owns** the face buttons and labels them — agent options 1–4 map t
 This looks like it collides with Ⓧ-as-stop, but it resolves itself: a card is only on
 screen when the agent is *already stopped waiting for you*. Nothing to stop.
 
-## The Ⓨ radial (Chat screen)
+## The Ⓨ radial — **live**
 
-Eight sectors, each **cycles on select** rather than opening a submenu — one flick
-per change, no nesting:
+Ⓨ on our own screens opens a wheel. D-pad moves, **Ⓐ cycles that sector in place**, Ⓑ closes.
+Cycling rather than submenus is the whole design: one flick per change, nothing to aim at, and
+each sector shows its CURRENT VALUE so the wheel answers "what is the model set to" without
+changing anything. Ⓐ leaves the wheel open, because two steps is common — haiku to opus is press,
+press.
 
-Model · Reasoning level · Voice speed · Permission mode · New session ·
-Re-run last prompt · Magnify last block · Open in Chrome
+Not in free mode: Ⓨ pastes into the app in front there, and that is the more frequent action.
+
+| Sector | Cycles |
+|---|---|
+| **Model** | haiku → sonnet → opus → fable (CLI aliases, cheap-and-quick first) |
+| **Effort** | low → medium → high → xhigh → max (`claude --effort`) |
+| **Speak** | read the agent's prose aloud, on/off |
+| **New session** | starts a fresh thread and jumps to Chat — an action, so it closes the wheel |
+
+All persisted. A setting that resets every launch is one you stop trusting.
+
+Still to add: voice speed, permission mode, re-run last prompt, open in Chrome.
+
+## Text to speech
+
+With **Speak** on, the agent's prose is read aloud as it streams. **Ⓑ stops it** — first press
+silences speech, a second dismisses the card, because silencing the room and dismissing what you
+were listening to are different intentions.
+
+Spoken in **whole sentences**, not chunks: text arrives token by token, and speaking each chunk
+produces stuttering nonsense. It also makes Ⓑ clean, stopping at a boundary rather than mid-word.
+**Prose only** — tool lines and code are skipped, since "running Bash" read aloud forty times is
+noise and a code block read as words is unintelligible.
 
 ---
 

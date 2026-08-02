@@ -145,7 +145,11 @@ and do not click Send. End your turn stating exactly what is staged and waiting.
 // this cannot be split: picking a faster tier for clicking also picks it for composing. That is
 // the trade being made deliberately. MCW_AGENT_MODEL overrides it, so a heavier tier is one
 // env var away without a rebuild.
-const model = process.env.MCW_AGENT_MODEL ?? "sonnet";
+// Chosen from the Ⓨ radial and passed per run, so a tier change takes a flick rather than a
+// rebuild. The env var still wins for one-off experiments, and sonnet remains the floor.
+const model = process.env.MCW_AGENT_MODEL ?? input.model ?? "sonnet";
+// Reasoning depth. Verified against `claude --effort`: low, medium, high, xhigh, max.
+const effort = process.env.MCW_AGENT_EFFORT ?? input.effort ?? null;
 
 const args = [
   "-p", input.prompt,

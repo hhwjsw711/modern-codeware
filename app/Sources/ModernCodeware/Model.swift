@@ -356,6 +356,67 @@ final class AppModel {
     private(set) var appCardVisible = false
     private var appCardTimer: Timer?
 
+    let settings = AgentSettings()
+    let speech = Speech()
+
+    /// The Ⓨ radial. Open only on our own screens — in free mode Ⓨ pastes into the app in front,
+    /// and stealing that would trade a frequent action for a rare one.
+    private(set) var radialOpen = false
+    private(set) var radialIndex = 0
+
+    /// One sector. `value` is what it currently reads, so the wheel shows STATE rather than a menu
+    /// of verbs — you can see what the model is without changing it.
+    struct RadialSector {
+        let label: String
+        let value: String
+        let symbol: String
+    }
+
+    var radialSectors: [RadialSector] {
+        [
+            .init(label: "Model", value: settings.model, symbol: "cpu"),
+            .init(label: "Effort", value: settings.effort, symbol: "brain"),
+            .init(label: "Speak", value: settings.speak ? "on" : "off",
+                  symbol: settings.speak ? "speaker.wave.2.fill" : "speaker.slash"),
+            .init(label: "New session", value: "start fresh", symbol: "plus.bubble"),
+        ]
+    }
+
+    func openRadial() {
+        radialOpen = true
+        radialIndex = 0
+        Diag.log("radial: opened")
+    }
+
+    func closeRadial() {
+        guard radialOpen else { return }
+        radialOpen = false
+        Diag.log("radial: closed")
+    }
+
+    func moveRadial(_ delta: Int) {
+        let n = radialSectors.count
+        radialIndex = (radialIndex + delta + n) % n
+    }
+
+    /// Ⓐ on a sector. Cycles in place and LEAVES THE WHEEL OPEN, because the whole point of
+    /// cycling is that you may want two steps — going to opus is often "press twice".
+    /// "New session" is the exception: it is an action, not a setting, so it closes.
+    func commitRadial() {
+        switch radialIndex {
+        case 0: settings.cycleModel()
+        case 1: settings.cycleEffort()
+        case 2:
+            settings.toggleSpeak()
+            if !settings.speak { speech.stop() }
+        default:
+            agentRun.startNewSession()
+            section = .chat
+            Task { await chat.load(sessionId: nil) }
+            closeRadial()
+        }
+    }
+
     /// ☰ + RT magnification. Lives here rather than in FreeMode because it is not about the
     /// accessibility tree at all — it changes how the screen is presented, not what is on it.
     let zoom = Zoom()
@@ -429,6 +490,42 @@ final class AppModel {
                 Diag.log("app-action: \(label) FOUND NOTHING in \(free.appName) "
                          + "— roles \(roleList), contains \(contains ?? "any")")
             }
+        }
+    }
+
+    /// What an UNCLAIMED intent does on our own screens.
+    ///
+    /// Lives here rather than in the view so the pad test and the real handler run the same code.
+    /// They used to be two copies of the same switch, and the copy in MCW_PAD_TEST covered only the
+    /// D-pad and bumpers — so a synthetic Ⓨ silently did nothing and the radial looked broken when
+    /// it was fine. A harness that does not match the thing it tests is worse than no harness.
+    func padFallback(_ intent: PadIntent) {
+        switch intent {
+        case .left:  moveItem(-1)
+        case .right: moveItem(1)
+        case .up:    moveGroup(-1)
+        case .down:  moveGroup(1)
+        case .sectionPrev: cycleSection(-1)
+        case .sectionNext: cycleSection(1)
+        // No transcript to confirm — padIntent already claimed Ⓐ if there were one — so on a
+        // shelf it means "open what's focused": a session in Claude, or a PR in the browser.
+        case .select: openSelection()
+        // Ⓨ opens the radial on our own screens. openDMInSlack lost nothing: Ⓐ already opens the
+        // focused DM through openSelection, so that binding was redundant.
+        case .paste: openRadial()
+        case .freeMode: toggleFreeMode()
+        case .remove: deleteFocused()
+        case .back: dismissTranscript()
+        // Region capture only means something over another app, where the cursor lives.
+        default: break
+        }
+    }
+
+    /// Wire speech to the run. Called once at startup.
+    func wireSpeech() {
+        agentRun.onProse = { [weak self] text in
+            guard let self, self.settings.speak else { return }
+            self.speech.feed(text)
         }
     }
 
@@ -707,6 +804,17 @@ final class AppModel {
         default:
             break
         }
+        // The radial owns the pad while it is up — it is a modal choice on screen, and anything
+        // else acting underneath it would be invisible.
+        if radialOpen {
+            switch intent {
+            case .up, .left:    moveRadial(-1); return true
+            case .down, .right: moveRadial(1);  return true
+            case .select:       commitRadial(); return true
+            case .back, .paste: closeRadial();  return true
+            default: return true
+            }
+        }
         // While RT is held, Ⓐ arms the rewrite for THIS utterance. Claimed before anything else
         // because Ⓐ otherwise clicks the pointer, and clicking mid-sentence is both useless and
         // destructive. The toggle is deliberately reachable during the hold rather than after: you
@@ -784,6 +892,12 @@ final class AppModel {
         // the bumpers could not change section, the D-pad could not move, and the whole console
         // went dead until the run finished — so this claims the one button it owns and lets
         // everything else through.
+        // Ⓑ stops speech first. It is the loudest thing in the room, so silencing it should not
+        // also dismiss the card you were listening to — that takes a second press.
+        if intent == .back, speech.isSpeaking {
+            speech.stop()
+            return true
+        }
         if agentRun.running || agentRun.finished, intent == .back {
             // Cancel AND clear. Cancelling alone left a "Stopped" card sitting there, so
             // the press appeared to do nothing when it had in fact killed the run.
@@ -965,9 +1079,13 @@ final class AppModel {
                 + "image first, then answer.\n\n" + text
             Diag.log("agent: attached capture \(cap.file.lastPathComponent)")
         }
+        // Speech starts clean for each run: leftover half-sentences from the previous answer
+        // would otherwise be spoken as the preamble to this one.
+        speech.stop()
         agentRun.start(prompt: text, cwd: cwd, sessionId: agentRun.lastSessionId,
                        uiPort: uiControl.port, uiToken: uiControl.token,
-                       holdCommits: uiControl.holdCommits)
+                       holdCommits: uiControl.holdCommits,
+                       model: settings.model, effort: settings.effort)
         voice?.liveText = ""
     }
 

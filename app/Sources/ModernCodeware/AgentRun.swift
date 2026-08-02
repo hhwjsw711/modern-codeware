@@ -37,6 +37,9 @@ final class AgentRun {
     /// without you watching. Set by the app, which owns the controller; AgentRun stays ignorant of
     /// how the notice is delivered.
     var onNotify: ((AgentNotice) -> Void)?
+    /// Streamed PROSE only — tool lines and errors are not routed here. Speech reads what a person
+    /// would say; "running Bash" forty times is not that.
+    var onProse: ((String) -> Void)?
     /// Guards against a double-fire: only one of fail()/ended() runs per start, but a flag makes
     /// that a guarantee rather than a thing to re-verify every time the flow changes.
     private var notified = false
@@ -132,7 +135,8 @@ final class AgentRun {
     /// Start a task in `cwd`, optionally resuming `sessionId`. No-op if one is already
     /// running — a single couch drives one agent at a time.
     func start(prompt: String, cwd: String, sessionId: String?,
-               uiPort: UInt16 = 0, uiToken: String = "", holdCommits: Bool = false) {
+               uiPort: UInt16 = 0, uiToken: String = "", holdCommits: Bool = false,
+               model: String? = nil, effort: String? = nil) {
         guard !running else { return }
         notified = false
         guard let node = AppModel.nodePath else {
@@ -264,7 +268,10 @@ final class AgentRun {
     private func handle(_ obj: [String: Any]) {
         switch obj["type"] as? String {
         case "text":
-            append(.text, "", (obj["text"] as? String ?? "").trimmingCharacters(in: .whitespacesAndNewlines))
+            let text = (obj["text"] as? String ?? "")
+                .trimmingCharacters(in: .whitespacesAndNewlines)
+            append(.text, "", text)
+            if !text.isEmpty { onProse?(text) }
         case "tool":
             append(.tool, obj["name"] as? String ?? "tool", obj["input"] as? String ?? "")
         case "denied":

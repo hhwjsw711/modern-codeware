@@ -26,6 +26,7 @@ struct ModernCodewareApp: App {
                     // quietly reached for osascript instead — measured: a run that "worked"
                     // without ever calling the API. Starting here means the port is live long
                     // before anything can be spoken.
+                    model.wireSpeech()
                     model.uiControl.start()
                     model.startStallWatchdog()
                     voice.onTranscript = { text, wasCommand in
@@ -133,17 +134,10 @@ struct ModernCodewareApp: App {
                             DispatchQueue.main.asyncAfter(deadline: .now() + t) {
                                 let before = String(describing: model.section)
                                 let claimed = model.padIntent(intent)
-                                if !claimed {
-                                    switch intent {
-                                    case .sectionPrev: model.cycleSection(-1)
-                                    case .sectionNext: model.cycleSection(1)
-                                    case .up:   model.moveGroup(-1)
-                                    case .down: model.moveGroup(1)
-                                    case .left: model.moveItem(-1)
-                                    case .right: model.moveItem(1)
-                                    default: break
-                                    }
-                                }
+                                // The SAME fallback the real handler uses. This was a second copy
+                                // covering only the D-pad and bumpers, so a synthetic Ⓨ did nothing
+                                // and made a working radial look broken.
+                                if !claimed { model.padFallback(intent) }
                                 Diag.log("pad-test: \(name) claimed=\(claimed) "
                                          + "section \(before)->\(String(describing: model.section))")
                             }
@@ -227,6 +221,8 @@ struct ModernCodewareApp: App {
             String(model.free.switcher.count), String(model.free.switcherIndex),
             String(model.free.switcherShowsAll),
             String(model.appCardVisible), model.appFlash, String(model.paletteOpen),
+            String(model.radialOpen), String(model.radialIndex),
+            model.settings.model, model.settings.effort, String(model.settings.speak),
             // The band follows the pointer, so its position has to drive a push.
             String(describing: model.free.captureCorner), String(Int(model.free.cursor.x)),
             String(Int(model.free.cursor.y)),
@@ -282,6 +278,9 @@ struct ModernCodewareApp: App {
                         ? AppActions.summary(for: model.free.frontmostBundleID) : [],
                     appFlash: model.appFlash,
                     paletteOpen: model.paletteOpen,
+                    radial: model.radialOpen
+                        ? model.radialSectors.map { ($0.label, $0.value, $0.symbol) } : [],
+                    radialIndex: model.radialIndex,
                     captureCorner: model.free.captureCorner,
                     cursorPoint: model.free.cursor,
                     shot: model.free.shot,
@@ -300,26 +299,7 @@ struct ModernCodewareApp: App {
             onIntent: { intent in
                 MainActor.assumeIsolated {
                 if model.padIntent(intent) { return }
-                switch intent {
-                case .left:  model.moveItem(-1)
-                case .right: model.moveItem(1)
-                case .up:    model.moveGroup(-1)
-                case .down:  model.moveGroup(1)
-                case .sectionPrev: model.cycleSection(-1)
-                case .sectionNext: model.cycleSection(1)
-                // No transcript to confirm — padIntent already claimed Ⓐ if there
-                // were one — so on a shelf it means "open what's focused": a
-                // session in Claude, or a PR in the browser.
-                case .select: model.openSelection()
-                case .paste:  model.openDMInSlack()
-                case .freeMode: model.toggleFreeMode()
-                case .remove:   model.deleteFocused()
-                // Region capture only means something over another app, where the cursor lives.
-                case .markCorner: break
-                case .rightClick: break
-                case .back:   model.dismissTranscript()
-                default: break
-                }
+                model.padFallback(intent)
                 }
             },
             onConnection: { c in MainActor.assumeIsolated { model.padConnected = c } },
