@@ -960,6 +960,7 @@ final class AppModel {
                 return true
             default: break
             }
+        }
 
         if mediaMode {
             // ↑↓ is volume and ←→ is track — the vertical-is-level, horizontal-is-timeline mapping
@@ -1042,12 +1043,6 @@ final class AppModel {
             case .back:   dismissTranscript(); return true
             default: break
             }
-        }
-        // Menu (☰) held turns the D-pad and face buttons into window-and-app control. Moved here
-        // off LT so the trigger is purely push-to-talk — the two used to be conflated, so holding
-        // LT to speak a command also armed window tiling. Runs BEFORE the free-mode guard, so it
-        // also acts on our own window when Modern Codeware is frontmost. A chord: the ring's own
-        // ←→↑↓ still work when Menu is not held.
         }
         // The manual cursor owns the face buttons wherever it is active, ours app included:
         // Ⓐ clicks at the pointer, and the D-pad returns to normal navigation (falling

@@ -42,7 +42,8 @@ final class FocusRingPanel {
                 switcherIndex: Int, switcherShowsAll: Bool, switcherPerRow: Int,
                 appActions: [(String, String)], appFlash: String, paletteOpen: Bool,
                 radial: [(String, String, String)], radialIndex: Int,
-                dictations: [(String, Bool)], dictationsIndex: Int, dictationsFavourites: Bool,
+                dictationsOpen: Bool, dictations: [(String, Bool)],
+                dictationsIndex: Int, dictationsFavourites: Bool,
                 captureCorner: CGPoint?, cursorPoint: CGPoint, shot: FreeMode.Shot?,
                 recording: FreeMode.Recording?,
                 scrolling: Bool, cursorMode: Bool,
@@ -67,6 +68,7 @@ final class FocusRingPanel {
         state.paletteOpen = paletteOpen
         state.radial = radial
         state.radialIndex = radialIndex
+        state.dictationsOpen = dictationsOpen
         state.dictations = dictations
         state.dictationsIndex = dictationsIndex
         state.dictationsFavourites = dictationsFavourites
@@ -128,6 +130,10 @@ final class OverlayState {
     /// The Ⓨ radial: its sectors and which one is highlighted.
     var radial: [(String, String, String)] = []   // label, value, sf symbol
     var radialIndex = 0
+    /// Whether the list is up, kept SEPARATE from whether it has rows. Deriving one from the
+    /// other meant an empty history drew nothing at all, so ☰ + Ⓑ looked like a dead chord on the
+    /// one day it mattered most — the first time you press it.
+    var dictationsOpen = false
     var dictations: [(String, Bool)] = []         // text, favourited
     var dictationsIndex = 0
     var dictationsFavourites = false
@@ -237,7 +243,7 @@ private struct FreeModeOverlay: View {
                     .frame(width: activeScreen.width, height: activeScreen.height)
                     .offset(x: activeScreen.minX, y: activeScreen.minY)
             }
-            if !state.dictations.isEmpty {
+            if state.dictationsOpen {
                 ZStack { dictationList.transition(.card) }
                     .frame(width: activeScreen.width, height: activeScreen.height)
                     .offset(x: activeScreen.minX, y: activeScreen.minY)
@@ -435,6 +441,17 @@ private struct FreeModeOverlay: View {
                         .optical(11).foregroundStyle(.secondary)
                 }
                 .padding(.horizontal, 12).padding(.bottom, 12)
+
+                // Say so, rather than drawing an empty card. Nothing here is the NORMAL state on
+                // the first press and after every prune, and a chord that opens a blank rectangle
+                // is indistinguishable from one that is broken.
+                if rows.isEmpty {
+                    Text(state.dictationsFavourites
+                         ? "Nothing favourited yet — press Ⓨ on a row in Recent."
+                         : "Nothing said yet. Hold LT, speak a command, and it lands here.")
+                        .optical(14).foregroundStyle(.secondary)
+                        .padding(.horizontal, 12).padding(.vertical, 14)
+                }
 
                 ForEach(shown, id: \.offset) { i, row in
                     let selected = i == state.dictationsIndex

@@ -301,8 +301,8 @@ struct ModernCodewareApp: App {
                     radial: model.radialOpen
                         ? model.radialSectors.map { ($0.label, $0.value, $0.symbol) } : [],
                     radialIndex: model.radialIndex,
-                    dictations: model.dictations.open
-                        ? model.dictations.visible.map { ($0.text, $0.favourite) } : [],
+                    dictationsOpen: model.dictations.open,
+                    dictations: model.dictations.visible.map { ($0.text, $0.favourite) },
                     dictationsIndex: model.dictations.index,
                     dictationsFavourites: model.dictations.showsFavourites,
                     captureCorner: model.free.captureCorner,
