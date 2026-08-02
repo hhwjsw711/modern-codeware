@@ -159,7 +159,27 @@ const args = [
   "--permission-mode", "bypassPermissions",
   "--settings", settings,
 ];
-if (UI) args.push("--append-system-prompt", UI);
+// Offensive mode, off the Ⓨ radial. Purely a register change, and worded so on purpose: an
+// instruction to "be offensive" invites being offensive ABOUT something, and what is wanted is a
+// foul-mouthed colleague, not a hostile one.
+//
+// Appended to the same string rather than pushed as a second --append-system-prompt. The flag
+// takes one value and a repeat keeps only the last, which would have silently dropped the entire
+// screen-control section every time this was switched on.
+const SWEAR = input.swear ? `
+
+Swear freely and often. Fucking, shit, crap, bitch, hell, damn — work them into ordinary sentences
+the way someone does who is comfortable and not performing. "That's fucked", "the build's shit
+again", "yeah that bit's crap". Aim it at the WORK — the bug, the code, the situation — never at
+the person you are talking to. Do not soften it, do not apologise for it, and do not remark on the
+fact that you are doing it. Everything else is unchanged: same accuracy, same honesty about what
+failed, same refusals. This is a change of register, not of judgement.` : "";
+
+const SYSTEM = UI + SWEAR;
+if (SYSTEM) args.push("--append-system-prompt", SYSTEM);
+// `effort` was resolved above and then never passed, so the radial's Effort sector moved a label
+// and nothing else. Verified present on this CLI: `--effort <level>`.
+if (effort) args.push("--effort", effort);
 // Resume the session shown on screen when given one, so "now add tests" continues the
 // actual conversation instead of starting cold.
 if (input.sessionId) args.push("--resume", input.sessionId);

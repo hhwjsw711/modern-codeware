@@ -22,6 +22,7 @@ final class AgentSettings {
         static let model = "agent.model"
         static let effort = "agent.effort"
         static let speak = "agent.speak"
+        static let swear = "agent.swear"
     }
 
     private(set) var model: String
@@ -30,12 +31,16 @@ final class AgentSettings {
     /// changes the room rather than the screen, and a console that starts talking unprompted is
     /// startling in a way a wrong model tier is not.
     private(set) var speak: Bool
+    /// Let the agent swear. Off by default and persisted like the rest — it changes nothing about
+    /// what the agent DOES, only how it talks, which is why it is a setting and not a mode.
+    private(set) var swear: Bool
 
     init() {
         let d = UserDefaults.standard
         model = d.string(forKey: Key.model) ?? "sonnet"
         effort = d.string(forKey: Key.effort) ?? "medium"
         speak = d.bool(forKey: Key.speak)
+        swear = d.bool(forKey: Key.swear)
     }
 
     func cycleModel() {
@@ -56,5 +61,11 @@ final class AgentSettings {
         speak.toggle()
         UserDefaults.standard.set(speak, forKey: Key.speak)
         Diag.log("settings: speak → \(speak)")
+    }
+
+    func toggleSwear() {
+        swear.toggle()
+        UserDefaults.standard.set(swear, forKey: Key.swear)
+        Diag.log("settings: swear → \(swear)")
     }
 }

@@ -99,16 +99,17 @@ Cycling rather than submenus is the whole design: one flick per change, nothing 
 each sector shows its CURRENT VALUE, so the dial answers "what is the model set to" without
 changing anything. Ⓐ leaves it open, because two steps is common — haiku to opus is press, press.
 
-Four sectors at the four cardinals, so **up selects the one at the top**. It stepped an index at
-first, which is a list wearing a circle's clothes: the sector opposite you cost two presses, in a
-direction that was not where it was. Direction being the selection is the only reason to draw a
-dial instead of a menu.
+**The D-pad steps** — left/up back, right/down forward. It pointed directly at sectors for exactly
+one commit, when there were four of them and up meant the one at the top, which was better. A
+D-pad has four directions and the dial now has five, so some direction would have to do nothing or
+mean something arbitrary. Pointing comes back the day the dial is four sectors again.
 
 | Sector | Cycles |
 |---|---|
 | **Model** | haiku → sonnet → opus → fable (CLI aliases, cheap-and-quick first) |
 | **Effort** | low → medium → high → xhigh → max (`claude --effort`) |
 | **Speak** | read the agent's prose aloud, on/off — Eleven v3 via fal, the voice is Brian |
+| **Offensive** | let the agent swear, on/off. Register only — aimed at the work, never at you |
 | **New session** | starts a fresh thread and jumps to Chat — an action, so it closes the wheel |
 
 All persisted. A setting that resets every launch is one you stop trusting.

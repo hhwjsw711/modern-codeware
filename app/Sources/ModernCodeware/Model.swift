@@ -381,6 +381,8 @@ final class AppModel {
             .init(label: "Effort", value: settings.effort, symbol: "brain"),
             .init(label: "Speak", value: settings.speak ? "on" : "off",
                   symbol: settings.speak ? "speaker.wave.2.fill" : "speaker.slash"),
+            .init(label: "Offensive", value: settings.swear ? "on" : "off",
+                  symbol: settings.swear ? "flame.fill" : "flame"),
             .init(label: "New session", value: "start fresh", symbol: "plus.bubble"),
         ]
     }
@@ -397,12 +399,16 @@ final class AppModel {
         Diag.log("radial: closed")
     }
 
-    /// Select the sector lying in a given direction. Bounds-checked rather than trusted: the wheel
-    /// is drawn from `radialSectors`, and a fifth sector added there without a matching cardinal
-    /// should leave the selection alone, not crash the console.
-    func selectRadial(_ index: Int) {
-        guard radialSectors.indices.contains(index) else { return }
-        radialIndex = index
+    /// Move the selection one sector round the dial, wrapping.
+    ///
+    /// This replaced direct cardinal selection when the fifth sector arrived. Pointing was the
+    /// better interaction and it only works at exactly four: a D-pad has four directions, and on a
+    /// five-sector dial some direction has to either do nothing or mean something arbitrary. The
+    /// wheel still moves the short way round on screen, so it reads as a dial being turned.
+    func radialStep(_ delta: Int) {
+        let n = radialSectors.count
+        guard n > 0 else { return }
+        radialIndex = (radialIndex + delta + n) % n
     }
 
     /// Ⓐ on a sector. Cycles in place and LEAVES THE WHEEL OPEN, because the whole point of
@@ -415,6 +421,7 @@ final class AppModel {
         case 2:
             settings.toggleSpeak()
             if !settings.speak { speech.stop() }
+        case 3: settings.toggleSwear()
         default:
             agentRun.startNewSession()
             section = .chat
@@ -816,15 +823,18 @@ final class AppModel {
         // else acting underneath it would be invisible.
         if radialOpen {
             switch intent {
-            // THE D-PAD POINTS AT SECTORS. Four of them at the four cardinals, so up selects the
-            // one at the top — no stepping, no wrap-around, no wondering which way the cursor went.
-            // It used to walk an index, which is a list wearing a circle's clothes: the sector
-            // opposite you cost two presses, in a direction that was not where it was. Direction
-            // being the selection is the only reason to draw a radial instead of a menu.
-            case .up:     selectRadial(0); return true
-            case .right:  selectRadial(1); return true
-            case .down:   selectRadial(2); return true
-            case .left:   selectRadial(3); return true
+            // THE D-PAD POINTS AT SECTORS while there are four of them: up selects the one at the
+            // top, no stepping and no wondering which way the cursor went. Past four it CANNOT,
+            // and the honest thing is to say so rather than fake it — a D-pad has four directions,
+            // a five-sector dial has five, and mapping "up" to whichever sector is nearest the top
+            // would mean one direction quietly doing nothing on some dials and something on others.
+            //
+            // So the fifth sector cost the pointing. Over four, left/up step back and right/down
+            // step forward, which is what the wheel did originally.
+            case .up:    radialStep(-1); return true
+            case .left:  radialStep(-1); return true
+            case .right: radialStep(1);  return true
+            case .down:  radialStep(1);  return true
             case .select: commitRadial(); return true
             // Ⓑ closes, and so does holding Ⓨ again — the gesture that opened it. A tap of Ⓨ is
             // swallowed rather than closing, because the tap and the hold are one button and
@@ -1104,7 +1114,7 @@ final class AppModel {
         agentRun.start(prompt: text, cwd: cwd, sessionId: agentRun.lastSessionId,
                        uiPort: uiControl.port, uiToken: uiControl.token,
                        holdCommits: uiControl.holdCommits,
-                       model: settings.model, effort: settings.effort)
+                       model: settings.model, effort: settings.effort, swear: settings.swear)
         voice?.liveText = ""
     }
 

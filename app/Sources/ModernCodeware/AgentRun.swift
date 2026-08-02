@@ -136,7 +136,7 @@ final class AgentRun {
     /// running — a single couch drives one agent at a time.
     func start(prompt: String, cwd: String, sessionId: String?,
                uiPort: UInt16 = 0, uiToken: String = "", holdCommits: Bool = false,
-               model: String? = nil, effort: String? = nil) {
+               model: String? = nil, effort: String? = nil, swear: Bool = false) {
         guard !running else { return }
         notified = false
         guard let node = AppModel.nodePath else {
@@ -168,10 +168,15 @@ final class AgentRun {
         // server never came up, and the sidecar then omits the UI section from its prompt
         // rather than advertising a tool that cannot be called — describing capabilities that
         // do not exist is how a model ends up reporting work it never did.
+        // model/effort/swear come from the radial. model and effort were accepted as parameters and
+        // then left OUT of this dictionary, so every run silently used the sidecar's default tier
+        // no matter what the dial said — the setting persisted, logged, displayed, and changed
+        // nothing. Half-connected plumbing is worse than none, because it reports success.
         let payload: [String: Any] = [
             "prompt": prompt, "cwd": cwd, "claudePath": claude,
             "sessionId": sessionId as Any,
             "uiPort": Int(uiPort), "uiToken": uiToken, "holdCommits": holdCommits,
+            "model": model as Any, "effort": effort as Any, "swear": swear,
         ].compactMapValues { $0 is NSNull ? nil : $0 }
 
         let p = Process()
