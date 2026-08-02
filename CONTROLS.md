@@ -108,7 +108,7 @@ dial instead of a menu.
 |---|---|
 | **Model** | haiku → sonnet → opus → fable (CLI aliases, cheap-and-quick first) |
 | **Effort** | low → medium → high → xhigh → max (`claude --effort`) |
-| **Speak** | read the agent's prose aloud, on/off |
+| **Speak** | read the agent's prose aloud, on/off — Eleven v3 via fal, the voice is Brian |
 | **New session** | starts a fresh thread and jumps to Chat — an action, so it closes the wheel |
 
 All persisted. A setting that resets every launch is one you stop trusting.

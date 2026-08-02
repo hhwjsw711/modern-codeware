@@ -81,6 +81,20 @@ struct ModernCodewareApp: App {
                     if ProcessInfo.processInfo.environment["MCW_MD_TEST"] != nil {
                         MarkdownDocument.selfTest()
                     }
+                    // Self-test hook: MCW_SPOKEN_TEST logs what a markdown sample reduces to as
+                    // speech, without spending a request on saying it.
+                    if ProcessInfo.processInfo.environment["MCW_SPOKEN_TEST"] != nil {
+                        SpokenText.selfTest()
+                    }
+                    // Self-test hook: MCW_SPEAK_TEST=<markdown> pushes text through the REAL speech
+                    // path — render, synthesise, play — so the pipeline can be heard and its
+                    // latency measured without an agent run or a controller.
+                    if let text = ProcessInfo.processInfo.environment["MCW_SPEAK_TEST"] {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 2.0) {
+                            model.speech.feed(text)
+                            model.speech.flush()
+                        }
+                    }
                     // Self-test hook: MCW_SECTION=chat opens straight to a section, so one can be
                     // exercised without the pad — RB is unreliable for this because free mode
                     // claims the bumpers whenever another app happens to be frontmost, which it

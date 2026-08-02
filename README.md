@@ -143,7 +143,7 @@ permissions key off bundle identity.
 ## Setup
 
 ```bash
-# fal key for speech-to-text, kept outside the repo
+# fal key for text-to-speech (Eleven v3), kept outside the repo
 mkdir -p ~/.config/modern-codeware
 printf '%s' 'YOUR_FAL_KEY' > ~/.config/modern-codeware/fal-key
 chmod 600 ~/.config/modern-codeware/fal-key
