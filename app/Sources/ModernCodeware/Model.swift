@@ -359,8 +359,11 @@ final class AppModel {
     let settings = AgentSettings()
     let speech = Speech()
 
-    /// The Ⓨ radial. Open only on our own screens — in free mode Ⓨ pastes into the app in front,
-    /// and stealing that would trade a frequent action for a rare one.
+    /// The Ⓨ radial. Opened by HOLDING Ⓨ, in free mode and on our own screens alike. It was
+    /// on-our-screens-only at first, on the reasoning that free-mode Ⓨ pastes and stealing a
+    /// frequent action for a rare one is a bad trade — which was true, and made the radial
+    /// unreachable in practice, because free mode is where this app is used. The tap/hold split
+    /// keeps paste and costs it nothing.
     private(set) var radialOpen = false
     private(set) var radialIndex = 0
 
@@ -394,9 +397,12 @@ final class AppModel {
         Diag.log("radial: closed")
     }
 
-    func moveRadial(_ delta: Int) {
-        let n = radialSectors.count
-        radialIndex = (radialIndex + delta + n) % n
+    /// Select the sector lying in a given direction. Bounds-checked rather than trusted: the wheel
+    /// is drawn from `radialSectors`, and a fifth sector added there without a matching cardinal
+    /// should leave the selection alone, not crash the console.
+    func selectRadial(_ index: Int) {
+        guard radialSectors.indices.contains(index) else { return }
+        radialIndex = index
     }
 
     /// Ⓐ on a sector. Cycles in place and LEAVES THE WHEEL OPEN, because the whole point of
@@ -510,9 +516,11 @@ final class AppModel {
         // No transcript to confirm — padIntent already claimed Ⓐ if there were one — so on a
         // shelf it means "open what's focused": a session in Claude, or a PR in the browser.
         case .select: openSelection()
-        // Ⓨ opens the radial on our own screens. openDMInSlack lost nothing: Ⓐ already opens the
-        // focused DM through openSelection, so that binding was redundant.
-        case .paste: openRadial()
+        // Held Ⓨ opens the radial here exactly as it does in free mode. A TAP does nothing on our
+        // own screens — there is no text field to paste into — and leaving it dead is deliberate:
+        // making the tap open the wheel here and paste over there is precisely the split that made
+        // Ⓨ feel broken in the first place.
+        case .radial: openRadial()
         case .freeMode: toggleFreeMode()
         case .remove: deleteFocused()
         case .back: dismissTranscript()
@@ -808,10 +816,20 @@ final class AppModel {
         // else acting underneath it would be invisible.
         if radialOpen {
             switch intent {
-            case .up, .left:    moveRadial(-1); return true
-            case .down, .right: moveRadial(1);  return true
-            case .select:       commitRadial(); return true
-            case .back, .paste: closeRadial();  return true
+            // THE D-PAD POINTS AT SECTORS. Four of them at the four cardinals, so up selects the
+            // one at the top — no stepping, no wrap-around, no wondering which way the cursor went.
+            // It used to walk an index, which is a list wearing a circle's clothes: the sector
+            // opposite you cost two presses, in a direction that was not where it was. Direction
+            // being the selection is the only reason to draw a radial instead of a menu.
+            case .up:     selectRadial(0); return true
+            case .right:  selectRadial(1); return true
+            case .down:   selectRadial(2); return true
+            case .left:   selectRadial(3); return true
+            case .select: commitRadial(); return true
+            // Ⓑ closes, and so does holding Ⓨ again — the gesture that opened it. A tap of Ⓨ is
+            // swallowed rather than closing, because the tap and the hold are one button and
+            // dismissing on the wrong half of that is the failure this split exists to avoid.
+            case .back, .radial: closeRadial(); return true
             default: return true
             }
         }
@@ -1016,6 +1034,7 @@ final class AppModel {
         case .selectEnd: break
         case .back:  free.back()
         case .paste: free.pasteClipboard()
+        case .radial: openRadial()
         case .freeMode: exitFreeMode()
         // Ⓧ is "delete" here too — the object is the character before the caret rather than a
         // session. Deleting someone else's DM or PR is still not a thing, but a backspace in a

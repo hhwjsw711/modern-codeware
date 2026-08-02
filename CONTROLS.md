@@ -71,7 +71,7 @@ build on.
 | **Ⓐ** | Confirm / select. In free mode: click at the pointer — or Return while an app's palette is open |
 | **Ⓑ** | Back, dismiss, and stop TTS |
 | **Ⓧ** | **Stop the agent.** Dedicated, unambiguous, always the same. |
-| **Ⓨ** | Context radial |
+| **Ⓨ** | Tap: paste into the app in front. **Hold: the settings radial** |
 
 **Two different stops, never merged.** Ⓑ is audio, Ⓧ is the agent. Sharing one
 button feels clever for a week and then bites every time an agent runs away while
@@ -87,13 +87,22 @@ screen when the agent is *already stopped waiting for you*. Nothing to stop.
 
 ## The Ⓨ radial — **live**
 
-Ⓨ on our own screens opens a wheel. D-pad moves, **Ⓐ cycles that sector in place**, Ⓑ closes.
-Cycling rather than submenus is the whole design: one flick per change, nothing to aim at, and
-each sector shows its CURRENT VALUE so the wheel answers "what is the model set to" without
-changing anything. Ⓐ leaves the wheel open, because two steps is common — haiku to opus is press,
-press.
+**HOLD Ⓨ** — about a third of a second — and a dial comes up. The **D-pad points at a sector**,
+**Ⓐ cycles that sector in place**, Ⓑ closes. Anywhere: free mode and our own screens alike, because
+a setting is not about what is in front of you.
 
-Not in free mode: Ⓨ pastes into the app in front there, and that is the more frequent action.
+Tap Ⓨ still pastes. It was paste OUTRIGHT at first, on the reasoning that stealing a frequent
+action for a rare one is a bad trade — which was true, and made the radial unreachable in practice,
+since free mode is where this app is used. A tap and a hold cost each other nothing.
+
+Cycling rather than submenus is the whole design: one flick per change, nothing to aim at, and
+each sector shows its CURRENT VALUE, so the dial answers "what is the model set to" without
+changing anything. Ⓐ leaves it open, because two steps is common — haiku to opus is press, press.
+
+Four sectors at the four cardinals, so **up selects the one at the top**. It stepped an index at
+first, which is a list wearing a circle's clothes: the sector opposite you cost two presses, in a
+direction that was not where it was. Direction being the selection is the only reason to draw a
+dial instead of a menu.
 
 | Sector | Cycles |
 |---|---|
@@ -170,7 +179,7 @@ Global bindings live; face buttons and radials do not.
 | Left stick | scroll the reading surface; in free mode, scroll the focused element |
 | Ⓐ | confirm a transcript — copies, and in free mode also pastes |
 | Ⓑ | discard a transcript; else hide the ring; else Escape to the app |
-| Ⓨ | paste the clipboard into the other app (free mode) |
+| Ⓨ | tap: paste the clipboard into the other app; hold: the settings radial |
 | LB / RB | in free mode: open the app switcher and move the highlight |
 | View ⧉ | hop out to the last app, or back to ours |
 | ☰ + d-pad ←/→ | tile the app in front to the left / right half |
@@ -185,7 +194,8 @@ Global bindings live; face buttons and radials do not.
 | LT + speak (Agents) | run the task through Claude Code in the focused session's repo, resuming it |
 | Right stick | drive the pointer directly, bypassing AX targeting |
 
-Not yet: the Ⓨ radial, R3 magnify, the panic chord.
+Not yet: the panic chord — it was documented on LB+RB and never built, and cannot live
+there now that both bumpers are held modifiers.
 
 **The app switcher commits on Ⓐ, not on the bumper.** LB/RB open a ⌘-Tab-style strip
 and move a highlight; Ⓐ switches, Ⓑ cancels. Beyond matching how switchers behave, the

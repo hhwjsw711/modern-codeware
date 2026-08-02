@@ -171,6 +171,12 @@ struct VoiceOverlayState: Equatable {
 private struct FreeModeOverlay: View {
     let state: OverlayState
 
+    /// Where the radial's highlight actually is, in degrees, unbounded. Held in the view rather
+    /// than derived from the index because it has to be able to sit BETWEEN two sectors — that is
+    /// what an interruptible spring means (apple-design §3): a press mid-travel retargets from the
+    /// live angle instead of restarting from the last committed one.
+    @State private var wheelAngle: Double = 0
+
     private var active: Bool { state.active }
     private var agentRun: AgentRun? { state.agentRun }
     private var target: FreeMode.Target? { state.target }
@@ -281,64 +287,126 @@ private struct FreeModeOverlay: View {
         }
     }
 
-    /// The Ⓨ radial — a real wheel, not a list.
+    /// The Ⓨ radial — one dial, not four cards in a ring.
     ///
     /// Arranged in a circle because that is what makes it a radial: direction IS the selection, so
-    /// with practice you stop reading it and just flick. A vertical list would work identically for
-    /// a beginner and never get faster.
+    /// the D-pad points AT a sector rather than stepping a cursor toward it. A vertical list would
+    /// work identically for a beginner and never get faster.
     ///
-    /// Each sector shows its CURRENT VALUE under the label, so the wheel answers "what is the model
-    /// set to" without changing anything. Ⓐ cycles in place and the wheel stays up, because going
-    /// two steps is common — reaching opus from haiku is press, press.
+    /// IT IS ONE SURFACE. The first version was four detached rounded rects floating on a scrim,
+    /// each with its own hardcoded black fill and its own white hairline — which is why it read as
+    /// drawn rather than built: it used none of the material language the rest of the console
+    /// already speaks, and four separate objects in a ring is a menu pretending to be a dial. A
+    /// single plate of the same glass as every other surface here, with the sectors carved into it,
+    /// is both more Apple and more honest about what the thing is.
+    ///
+    /// Each sector shows its CURRENT VALUE, so the wheel answers "what is the model set to" without
+    /// changing anything. Ⓐ cycles in place and the wheel stays up, because two steps is common —
+    /// reaching opus from haiku is press, press.
     @ViewBuilder private var radialWheel: some View {
         let sectors = state.radial
-        let radius: CGFloat = 132
-        ZStack {
-            // A dim scrim: the radial is modal, and the screen behind it should stop competing.
-            Color.black.opacity(0.45).ignoresSafeArea()
+        if !sectors.isEmpty {
+            let outer: CGFloat = 172
+            let inner: CGFloat = 78
+            let step = 360.0 / Double(sectors.count)
+            let mid = (outer + inner) / 2
+            ZStack {
+                // Dim to focus (apple-design §12): the radial is modal, so the screen behind it
+                // stops competing. Darkened rather than blurred — what is behind is somebody's
+                // work, and softening it into mush is more disorienting than dimming it.
+                Color.black.opacity(0.45).ignoresSafeArea()
 
-            Circle()
-                .stroke(.white.opacity(0.08), lineWidth: 1)
-                .frame(width: radius * 2, height: radius * 2)
+                ZStack {
+                    // The plate. Same glass, bright top rim and deep shadow as the voice card and
+                    // the answer card, through the same modifier — a corner radius of half the side
+                    // is a circle, so this needs no separate circular material.
+                    Color.clear
+                        .frame(width: outer * 2, height: outer * 2)
+                        .thickChrome(corner: outer)
 
-            ForEach(Array(sectors.enumerated()), id: \.offset) { i, sector in
-                let angle = Angle.degrees(Double(i) / Double(max(sectors.count, 1)) * 360 - 90)
-                let selected = i == state.radialIndex
-                VStack(spacing: 3) {
-                    Image(systemName: sector.2)
-                        .optical(selected ? 21 : 18)
-                        .foregroundStyle(selected ? Color.black : Color.white.opacity(0.85))
-                    Text(sector.0)
-                        .optical(11, .semibold)
-                        .foregroundStyle(selected ? .black : .white.opacity(0.7))
-                    Text(sector.1)
-                        .optical(12, .bold).monospacedDigit()
-                        .foregroundStyle(selected ? .black : .white)
-                        .lineLimit(1)
+                    // Hairlines between sectors, across the ring only so the hub stays open.
+                    // Rotated inside a plate-sized box rather than offset and then rotated:
+                    // rotation is about a view's own centre, and the box is what puts that centre
+                    // on the axis of the dial.
+                    ForEach(0 ..< sectors.count, id: \.self) { i in
+                        Rectangle()
+                            .fill(.white.opacity(0.10))
+                            .frame(width: 1, height: outer - inner)
+                            .offset(y: -mid)
+                            .frame(width: outer * 2, height: outer * 2)
+                            .rotationEffect(.degrees(Double(i) * step + step / 2))
+                    }
+
+                    // ONE highlight that MOVES, rather than four that recolour. The selection is a
+                    // single object travelling around the dial, which is what makes it readable at
+                    // ten feet: you see where it went, instead of noticing after the fact that a
+                    // different card is now filled in.
+                    RadialSector(half: step / 2, inner: inner)
+                        .fill(Color.accentColor.opacity(0.30))
+                        .overlay {
+                            RadialSector(half: step / 2, inner: inner)
+                                .stroke(Color.accentColor, lineWidth: 1.5)
+                        }
+                        .frame(width: outer * 2, height: outer * 2)
+                        .rotationEffect(.degrees(wheelAngle))
+
+                    ForEach(Array(sectors.enumerated()), id: \.offset) { i, sector in
+                        let angle = Angle.degrees(Double(i) * step - 90)
+                        VStack(spacing: 5) {
+                            Image(systemName: sector.2)
+                                .optical(21)
+                                .symbolRenderingMode(.hierarchical)
+                            Text(sector.1)
+                                .optical(17, .semibold)
+                                .lineLimit(1).minimumScaleFactor(0.7)
+                        }
+                        // Vibrancy over a translucent surface (§12): hierarchical styles rather
+                        // than hardcoded white opacities, so contrast follows the material instead
+                        // of being guessed against it.
+                        .foregroundStyle(i == state.radialIndex
+                                         ? AnyShapeStyle(.primary) : AnyShapeStyle(.secondary))
+                        .frame(width: 104)
+                        .offset(x: cos(angle.radians) * mid, y: sin(angle.radians) * mid)
+                    }
+
+                    // The hub names what is selected, so each sector carries only an icon and a
+                    // value. Repeating the label on all four made a ring of three-line type blocks,
+                    // which is a lot to read for a wheel you are meant to stop reading.
+                    VStack(spacing: 3) {
+                        Text(sectors[min(state.radialIndex, sectors.count - 1)].0.uppercased())
+                            .optical(12, .bold).tracking(1.3)
+                        Text("Ⓐ cycle · Ⓑ close")
+                            .optical(11).foregroundStyle(.secondary)
+                    }
+                    .frame(width: inner * 1.7)
+                    .multilineTextAlignment(.center)
                 }
-                .frame(width: 116, height: 78)
-                .background(selected ? Color.accentColor : Color.black.opacity(0.82),
-                            in: .rect(cornerRadius: 14))
-                .overlay {
-                    RoundedRectangle(cornerRadius: 14)
-                        .stroke(selected ? .white.opacity(0.9) : .white.opacity(0.12),
-                                lineWidth: selected ? 2 : 1)
+                // Selection travels on the console's standard critically-damped spring, and it
+                // animates from wherever the highlight currently IS — a press mid-flight retargets
+                // rather than restarting, which is the difference between a dial and a slideshow.
+                .animation(.focusMove, value: wheelAngle)
+                .onChange(of: state.radialIndex, initial: true) { _, i in
+                    wheelAngle = Self.shortestTurn(from: wheelAngle, to: Double(i) * step)
                 }
-                .scaleEffect(selected ? 1.06 : 1.0)
-                .offset(x: cos(angle.radians) * radius, y: sin(angle.radians) * radius)
-                .animation(.focusScale, value: selected)
-            }
-
-            VStack(spacing: 2) {
-                Text("SETTINGS")
-                    .optical(10, .bold).tracking(1.4).foregroundStyle(.tertiary)
-                Text("Ⓐ cycle · Ⓑ close")
-                    .optical(11).foregroundStyle(.secondary)
             }
         }
     }
 
+    /// Absolute angle for sector `i`, chosen within half a turn of where the highlight already is.
+    ///
+    /// Wrapping is the whole reason this exists: last sector back to first is 90° the short way and
+    /// 270° the long way, and a dial that unwinds almost all the way round to move one notch looks
+    /// broken. Accumulating an unbounded angle instead of storing 0–360 is what lets the spring
+    /// simply travel there.
+    private static func shortestTurn(from current: Double, to target: Double) -> Double {
+        var delta = (target - current).truncatingRemainder(dividingBy: 360)
+        if delta > 180 { delta -= 360 }
+        if delta < -180 { delta += 360 }
+        return current + delta
+    }
+
     // MARK: Region capture
+
 
     /// The rubber band, drawn while a region capture is half-made.
     ///
@@ -713,6 +781,32 @@ private struct FreeModeOverlay: View {
 /// capture is not "did it work" but "did I frame the right thing" — and only the picture answers
 /// that. Failure gets the same card with the reason in place of the image; the previous silence
 /// meant a denied permission and a clean capture looked exactly alike.
+/// One wedge of the radial: an annular sector centred on straight up, spanning `half` degrees each
+/// side of it, from `inner` out to the edge of the frame.
+///
+/// Annular rather than a pie slice because the hub carries the label of whatever is selected, and a
+/// highlight sweeping across that text would make the one word you are reading flicker. Centred on
+/// up so that rotating by a whole number of steps lands it on a sector — the rotation is then just
+/// "which one", with no phase offset to keep in sync with the layout.
+private struct RadialSector: Shape {
+    let half: Double
+    let inner: CGFloat
+
+    func path(in rect: CGRect) -> Path {
+        let centre = CGPoint(x: rect.midX, y: rect.midY)
+        let outer = min(rect.width, rect.height) / 2
+        var path = Path()
+        path.addArc(center: centre, radius: outer,
+                    startAngle: .degrees(-90 - half), endAngle: .degrees(-90 + half),
+                    clockwise: false)
+        path.addArc(center: centre, radius: inner,
+                    startAngle: .degrees(-90 + half), endAngle: .degrees(-90 - half),
+                    clockwise: true)
+        path.closeSubpath()
+        return path
+    }
+}
+
 private struct ShotCard: View {
     let shot: FreeMode.Shot
 

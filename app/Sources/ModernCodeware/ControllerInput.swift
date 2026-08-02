@@ -13,8 +13,11 @@ enum PadIntent {
     /// modifier, so LB + a face button runs whatever that action means in the app in front. Same
     /// tap-versus-hold shape Share already uses for media, which is what makes it safe to overload.
     case appModDown, appModUp
-    /// Ⓨ. Free mode only: push the clipboard into whatever holds keyboard focus.
+    /// Ⓨ TAPPED. Free mode only: push the clipboard into whatever holds keyboard focus.
     case paste
+    /// Ⓨ HELD. Opens the settings radial, anywhere — the one binding that works the same in free
+    /// mode and on our own screens, because a setting is not about what is in front of you.
+    case radial
     /// Ⓐ released. A click is a press AND a release; binding both is what turns the existing
     /// button into a drag without spending another one.
     case selectEnd
@@ -48,6 +51,7 @@ enum PadIntent {
         case "sectionprev", "lb": self = .sectionPrev
         case "sectionnext", "rb": self = .sectionNext
         case "paste", "y": self = .paste
+        case "radial", "yhold": self = .radial
         case "selectend", "aup": self = .selectEnd
         case "freemode", "view": self = .freeMode
         case "remove", "x": self = .remove
@@ -103,6 +107,13 @@ final class ControllerInput {
     private var repeatTimers: [String: Timer] = [:]
     private let repeatDelay: TimeInterval = 0.34
     private let repeatInterval: TimeInterval = 0.085
+    /// How long Ⓨ must be down to mean "hold" rather than "tap". Deliberately shorter than the
+    /// 0.5s system long-press: a thumb already resting on a face button starts from contact, where
+    /// a finger reaching for a screen does not, and 0.5s here feels like the pad missed the press.
+    /// It matches `repeatDelay` because both answer the same question — how long before a press
+    /// stops being a press — and two different answers on one pad would feel arbitrary.
+    private static let holdDelay: TimeInterval = 0.34
+    private var yHoldFired = false
 
     init(onIntent: @escaping (PadIntent) -> Void,
          onConnection: @escaping (Bool) -> Void,
@@ -245,7 +256,35 @@ final class ControllerInput {
             self?.emit(pressed ? .select : .selectEnd)
         }
         onPress(pad.buttonB,        .back)
-        onPress(pad.buttonY,        .paste)
+        // Ⓨ IS TAP-VERSUS-HOLD, because it has two jobs and one of them is far more frequent.
+        //
+        // A bare press used to be paste outright, which is why the radial never appeared: free mode
+        // is where this app lives, and paste claimed the button before openRadial was ever reached.
+        // Giving the radial its own button was the alternative and there is not a spare one left,
+        // so Ⓨ splits the way LB and RB already do here — a tap is the common action, a hold is the
+        // rarer one. It is also just a long-press opening a menu, which needs no explaining.
+        //
+        // PASTE FIRES ON RELEASE, not press. On press we cannot yet know which of the two was
+        // meant, and guessing paste then retracting it would put a stray clipboard into somebody's
+        // message. The cost is a release-length delay on a tap, which is imperceptible.
+        pad.buttonY.pressedChangedHandler = { [weak self] _, _, pressed in
+            guard let self else { return }
+            if pressed {
+                self.yHoldFired = false
+                // Reusing the repeat-timer table rather than another stored property: it is already
+                // invalidated on detach, so a pad that disconnects mid-hold cannot leave one armed.
+                self.repeatTimers["y.hold"] = Timer.scheduledTimer(
+                    withTimeInterval: Self.holdDelay, repeats: false
+                ) { [weak self] _ in
+                    guard let self else { return }
+                    self.yHoldFired = true
+                    self.emit(.radial)
+                }
+            } else {
+                self.endRepeat("y.hold")
+                if !self.yHoldFired { self.emit(.paste) }
+            }
+        }
         onPress(pad.buttonX,        .remove)
         onPress(pad.rightThumbstickButton, .markCorner)
         onPress(pad.leftThumbstickButton,  .rightClick)
