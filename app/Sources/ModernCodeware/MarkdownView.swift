@@ -80,7 +80,14 @@ struct MarkdownView: View {
     /// Bounded rather than collapsed to a marker. A short snippet is often the answer — "run
     /// this" — so hiding it entirely would be worse than showing it. A long one is a wall, and
     /// the tail is what gets truncated because a fence's first lines are the informative ones.
-    private static let codeLineLimit = 8
+    /// Raised from 8 when syntax colour landed, because the first real answer tested against it was
+    /// a 20-line Swift function whose first six lines were a doc comment — so the card showed the
+    /// comment, the signature, and "+12 more lines". The entire answer was the part cut off.
+    ///
+    /// 8 was right for grey monospace, where a long fence really is a wall. Coloured, the shape is
+    /// scannable and more of it earns its space; the left stick already scrolls the surface, so this
+    /// is a bound on the card's height rather than on what you are allowed to read.
+    private static let codeLineLimit = 22
 
     /// Visible code lines, coloured. An untagged or unrecognised fence comes back exactly as it
     /// went in — plain, and rendered by `.foregroundStyle(.secondary)` as before — so adding

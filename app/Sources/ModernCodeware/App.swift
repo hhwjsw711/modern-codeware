@@ -90,8 +90,11 @@ struct ModernCodewareApp: App {
                     // The one feature whose output a log cannot otherwise show — it is entirely
                     // about hue, and "it rendered" says nothing about whether the right words got
                     // the right one.
-                    if ProcessInfo.processInfo.environment["MCW_SYNTAX_TEST"] != nil {
-                        SyntaxHighlight.selfTest()
+                    // A value of "1" runs the canned samples; anything longer is treated as real
+                    // markdown to parse and colour, so an actual agent answer can be checked.
+                    if let spec = ProcessInfo.processInfo.environment["MCW_SYNTAX_TEST"] {
+                        if spec.count > 1 { SyntaxHighlight.report(markdown: spec) }
+                        else { SyntaxHighlight.selfTest() }
                     }
                     // Self-test hook: MCW_SPEAK_TEST=<markdown> pushes text through the REAL speech
                     // path — render, synthesise, play — so the pipeline can be heard and its

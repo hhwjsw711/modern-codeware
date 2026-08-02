@@ -201,6 +201,26 @@ enum SyntaxHighlight {
     /// Worth having because this is the one feature whose output I cannot check by reading a log
     /// line — it is entirely about colour, and "it rendered" says nothing about whether the right
     /// words got the right hue. Naming the colours turns it back into text.
+    /// Highlight real markdown — a whole agent answer — through the SAME parse the view does, and
+    /// log the colours. Canned samples only prove the scanner handles what I thought to write; this
+    /// proves it handles what the model actually emits, which is the thing that ships.
+    @MainActor static func report(markdown: String) {
+        for block in MarkdownDocument.blocks(markdown) {
+            guard case .code(let tag, let lines) = block else { continue }
+            guard let lang = language(for: tag) else {
+                Diag.log("syntax[\(tag.isEmpty ? "untagged" : tag)] plain, \(lines.count) lines")
+                continue
+            }
+            var state = State()
+            Diag.log("syntax[\(tag)] \(lines.count) lines:")
+            for line in lines {
+                let coloured = Self.line(line, lang, &state)
+                let runs = coloured.runs.map { "\(name($0.foregroundColor)):\(String(coloured[$0.range].characters))" }
+                Diag.log("  " + runs.joined(separator: " | "))
+            }
+        }
+    }
+
     static func selfTest() {
         let samples: [(String, [String])] = [
             ("swift", ["/* a block", "   still comment */ let x = 42  // trailing",
