@@ -82,16 +82,31 @@ struct MarkdownView: View {
     /// the tail is what gets truncated because a fence's first lines are the informative ones.
     private static let codeLineLimit = 8
 
+    /// Visible code lines, coloured. An untagged or unrecognised fence comes back exactly as it
+    /// went in — plain, and rendered by `.foregroundStyle(.secondary)` as before — so adding
+    /// highlighting cost nothing for the languages we do not know.
+    private static func colour(_ lines: [String], language: String) -> [AttributedString] {
+        guard let lang = SyntaxHighlight.language(for: language) else {
+            return lines.map(AttributedString.init)
+        }
+        var state = SyntaxHighlight.State()
+        return lines.map { SyntaxHighlight.line($0, lang, &state) }
+    }
+
     @ViewBuilder private func codeBlock(language: String, lines: [String]) -> some View {
         let shown = lines.prefix(Self.codeLineLimit)
         let hidden = lines.count - shown.count
+        // Scanned ONCE for the whole block rather than per row, because a block comment carries
+        // state across lines: colour each row independently and the second line of a `/* */` comes
+        // back as code. Only the visible rows are scanned — the truncated tail is never drawn.
+        let coloured = Self.colour(Array(shown), language: language)
         VStack(alignment: .leading, spacing: 3) {
             if !language.isEmpty {
                 Text(language.uppercased())
                     .optical(size - 8, .bold).tracking(0.8)
                     .foregroundStyle(.tertiary)
             }
-            ForEach(Array(shown.enumerated()), id: \.offset) { _, line in
+            ForEach(Array(coloured.enumerated()), id: \.offset) { _, line in
                 Text(line)
                     .font(.system(size: size - 4, weight: .regular, design: .monospaced))
                     .foregroundStyle(.secondary)

@@ -86,6 +86,13 @@ struct ModernCodewareApp: App {
                     if ProcessInfo.processInfo.environment["MCW_SPOKEN_TEST"] != nil {
                         SpokenText.selfTest()
                     }
+                    // Self-test hook: MCW_SYNTAX_TEST names the colour of every token in a sample.
+                    // The one feature whose output a log cannot otherwise show — it is entirely
+                    // about hue, and "it rendered" says nothing about whether the right words got
+                    // the right one.
+                    if ProcessInfo.processInfo.environment["MCW_SYNTAX_TEST"] != nil {
+                        SyntaxHighlight.selfTest()
+                    }
                     // Self-test hook: MCW_SPEAK_TEST=<markdown> pushes text through the REAL speech
                     // path — render, synthesise, play — so the pipeline can be heard and its
                     // latency measured without an agent run or a controller.
