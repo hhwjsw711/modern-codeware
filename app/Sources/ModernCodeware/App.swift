@@ -77,6 +77,16 @@ struct ModernCodewareApp: App {
                             model.handleTranscript(text, wasCommand: false)
                         }
                     }
+                    // Self-test hook: MCW_SNAPSHOT=<dir> renders every overlay surface to a PNG and
+                    // exits. The only way anyone without Screen Recording can SEE this UI.
+                    if let dir = ProcessInfo.processInfo.environment["MCW_SNAPSHOT"] {
+                        DispatchQueue.main.asyncAfter(deadline: .now() + 1.0) {
+                            OverlaySnapshots.write(to: dir)
+                            // Quits itself. A snapshot run is not a session — leaving it up would
+                            // put a second console on the pad alongside the real one.
+                            NSApp.terminate(nil)
+                        }
+                    }
                     // Self-test hook: MCW_MD_TEST logs the parsed block structure of a sample.
                     if ProcessInfo.processInfo.environment["MCW_MD_TEST"] != nil {
                         MarkdownDocument.selfTest()

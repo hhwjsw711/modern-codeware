@@ -1020,3 +1020,134 @@ private struct ShotCard: View {
         }
     }
 }
+
+// MARK: Snapshots
+
+/// Render each overlay surface to a PNG, offscreen.
+///
+/// EXISTS BECAUSE I CANNOT SEE THE SCREEN. Screen Recording is granted to neither the shell nor this
+/// app, so `screencapture` and our own /screenshot endpoint both refuse — and in one sitting that
+/// produced four defects that compiled, logged correctly and looked wrong: a history list that drew
+/// nothing when empty, a legend flush against the screen edge, two surfaces dimming the whole
+/// display. Every one was found by Noah looking at it.
+///
+/// `ImageRenderer` rasterises OUR OWN view hierarchy rather than capturing the display, which is why
+/// it needs no permission. It renders the whole overlay per scenario, not each surface alone, so a
+/// snapshot also catches two surfaces landing on top of each other.
+///
+/// WHAT IT CANNOT DO, so it is not mistaken for more than it is: it produces STILL FRAMES. The three
+/// animation bugs in that same sitting — a transition attached to the wrong view, two surfaces never
+/// declared animated — are invisible here and would still need a real screen recording. This checks
+/// layout, presence, contrast, truncation and overlap. Not motion.
+///
+/// Glass is the other caveat: `.glassEffect` samples a backdrop the offscreen renderer does not
+/// have, so plates come out as their dark fill, rim and shadow without the blur. Enough to judge
+/// spacing and legibility, not the exact material.
+@MainActor
+enum OverlaySnapshots {
+    /// A stand-in desktop. Snapshotting onto transparency would make every contrast judgement a lie
+    /// — white text on nothing always looks fine — so the surfaces sit on something busy and
+    /// mid-toned, which is the case they actually have to survive.
+    private struct Backdrop: View {
+        var body: some View {
+            ZStack {
+                LinearGradient(colors: [Color(white: 0.16), Color(white: 0.38)],
+                               startPoint: .topLeading, endPoint: .bottomTrailing)
+                VStack(alignment: .leading, spacing: 14) {
+                    ForEach(0..<26, id: \.self) { i in
+                        RoundedRectangle(cornerRadius: 3)
+                            .fill(.white.opacity(i % 4 == 0 ? 0.22 : 0.09))
+                            .frame(width: CGFloat(240 + (i * 137) % 700), height: 11)
+                    }
+                }
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                .padding(60)
+            }
+        }
+    }
+
+    private static func scenarios() -> [(String, (OverlayState) -> Void)] {
+        [
+            ("radial", { s in
+                s.radial = [("Model", "sonnet", "cpu"), ("Effort", "high", "brain"),
+                            ("Speak", "on", "speaker.wave.2.fill"), ("Speed", "1.5×", "forward.fill"),
+                            ("Offensive", "on", "flame.fill"), ("New session", "start fresh",
+                                                                "plus.bubble")]
+                s.radialIndex = 3
+            }),
+            ("history-recent", { s in
+                s.dictationsOpen = true
+                s.dictations = [
+                    ("noah@fal.ai", true),
+                    ("Let's ship the curation backfill behind a flag and watch the first batch", false),
+                    ("run the tests and tell me what broke", false),
+                    ("1725 Folsom Street, San Francisco, CA 94103", true),
+                    ("actually use the existing helper instead of a new one", false),
+                ]
+                s.dictationsIndex = 1
+            }),
+            ("history-empty", { s in s.dictationsOpen = true }),
+            ("history-favourites", { s in
+                s.dictationsOpen = true
+                s.dictationsFavourites = true
+                s.dictations = [("noah@fal.ai", true),
+                                ("1725 Folsom Street, San Francisco, CA 94103", true)]
+            }),
+            ("app-actions-chrome", { s in
+                s.active = true
+                s.appName = "Google Chrome"
+                s.appActions = AppActions.summary(for: "com.google.Chrome")
+            }),
+            ("app-actions-flash", { s in
+                s.active = true
+                s.appName = "Slack"
+                s.appActions = AppActions.summary(for: "com.tinyspeck.slackmacgap")
+                s.appFlash = "no match for reply nearest"
+            }),
+        ]
+    }
+
+    static func write(to directory: String) {
+        let fm = FileManager.default
+        try? fm.createDirectory(atPath: directory, withIntermediateDirectories: true)
+        let stage = FocusRingPanel.desktop
+        for (name, configure) in scenarios() {
+            let state = OverlayState()
+            state.desktop = stage
+            state.primaryMaxY = FocusRingPanel.primaryMaxY
+            // A snapshot process is not AX-trusted — it is a fresh launch that quits in a second —
+            // so without this every shot carried the "Accessibility permission needed" banner
+            // across the top. That is a fact about the harness, not about the surface being
+            // photographed, and leaving it in would train me to ignore a warning that matters.
+            state.trusted = true
+            configure(state)
+
+            let view = ZStack {
+                Backdrop()
+                FreeModeOverlay(state: state)
+            }
+            .frame(width: stage.width, height: stage.height)
+            .environment(\.colorScheme, .dark)
+
+            let renderer = ImageRenderer(content: view)
+            // Below 1 so the file is a readable size rather than a retina wall. Layout is in points
+            // either way, so nothing about the composition changes.
+            renderer.scale = 0.7
+            guard let image = renderer.nsImage,
+                  let tiff = image.tiffRepresentation,
+                  let rep = NSBitmapImageRep(data: tiff),
+                  let png = rep.representation(using: .png, properties: [:]) else {
+                Diag.log("snapshot: FAILED to render \(name)")
+                continue
+            }
+            let path = directory + "/" + name + ".png"
+            do {
+                try png.write(to: URL(fileURLWithPath: path))
+                Diag.log("snapshot: \(name) → \(path) (\(png.count / 1024)KB)")
+            } catch {
+                Diag.log("snapshot: could not write \(path) — \(error.localizedDescription)")
+            }
+        }
+        Diag.log("snapshot: done, \(scenarios().count) surfaces")
+    }
+}

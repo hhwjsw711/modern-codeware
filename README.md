@@ -150,3 +150,16 @@ chmod 600 ~/.config/modern-codeware/fal-key
 
 cd app && ./build.sh && open ModernCodeware.app
 ```
+
+## Seeing the UI without Screen Recording
+
+```bash
+MCW_SNAPSHOT=/tmp/shots app/ModernCodeware.app/Contents/MacOS/ModernCodeware
+```
+
+Renders every overlay surface to a PNG and quits. `ImageRenderer` rasterises our own view hierarchy
+rather than capturing the display, so it needs no TCC grant — which is the point: an agent working on
+this repo can look at its own work instead of asking whether it looks right.
+
+Still frames only. Transitions, springs and anything else about MOTION are invisible here and still
+need a real recording.
