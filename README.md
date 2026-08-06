@@ -1,5 +1,7 @@
 # modern-codeware
 
+<img width="900" height="1200" alt="image" src="https://github.com/user-attachments/assets/f1d49e6f-3f07-46ca-bc40-3a9a7f8ae49d" />
+
 A native macOS app for supervising coding agents from a couch, using a TV, an Xbox
 controller, and voice.
 
