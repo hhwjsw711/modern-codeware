@@ -1,4 +1,5 @@
 import Foundation
+import os
 import WhisperKit
 
 /// On-device speech-to-text via WhisperKit (CoreML on the Apple Neural Engine).
@@ -13,10 +14,10 @@ import WhisperKit
 ///
 /// A class, not an actor: WhisperKit's `transcribe` is nonisolated, and under Swift 6 strict
 /// concurrency an actor cannot hand its isolated pipeline to it without a data-race error
-/// (parrot sidesteps this only by building at the 5.9 language mode). `@unchecked Sendable`
-/// is honest here because VoiceInput is the sole caller and drives it serially — one hold,
-/// one transcription, never concurrent.
-final class WhisperTranscriber: @unchecked Sendable {
+/// (parrot sidesteps this only by building at the 5.9 language mode). Model loading is still
+/// synchronized via `stateLock` + a single shared in-flight `Task`, so startup `prepare()` and
+/// an early `transcribe()` share one download/load instead of racing on `pipeline` or cache files.
+final class WhisperTranscriber: Sendable {
     enum State: Equatable, Sendable {
         case idle, transcribing
         case failed(String)
@@ -27,6 +28,17 @@ final class WhisperTranscriber: @unchecked Sendable {
         case failed(String)
     }
 
+    /// WhisperKit itself is not declared Sendable, though VoiceInput drives transcription serially
+    /// once loaded. Wrapping only the loaded pipeline keeps WhisperTranscriber strictly Sendable.
+    private struct PipelineBox: @unchecked Sendable {
+        let value: WhisperKit
+    }
+
+    private struct LoadState: Sendable {
+        var pipeline: PipelineBox?
+        var inFlight: Task<PipelineBox, Error>?
+    }
+
     /// Multilingual Whisper model by default so Chinese, English, and mixed dictation all work.
     /// Overridable via ~/.config/modern-codeware/whisper-model (e.g. openai_whisper-base.en for
     /// faster English-only transcription, or openai_whisper-large-v3_turbo for higher accuracy).
@@ -34,7 +46,7 @@ final class WhisperTranscriber: @unchecked Sendable {
     /// Optional ISO language code (e.g. "zh" or "en") via ~/.config/modern-codeware/whisper-language.
     /// When nil, WhisperKit runs language detection on each utterance instead of defaulting to English.
     private let languageOverride: String? = WhisperTranscriber.config("whisper-language")
-    private var pipeline: WhisperKit?
+    private let stateLock = OSAllocatedUnfairLock(initialState: LoadState())
 
     private static func config(_ name: String) -> String? {
         let url = FileManager.default.homeDirectoryForCurrentUser
@@ -45,26 +57,61 @@ final class WhisperTranscriber: @unchecked Sendable {
     }
 
     /// Load (downloading first if needed) once at startup, so the first hold is not blocked
-    /// on a cold model load. Safe to call more than once — a loaded pipeline is kept.
+    /// on a cold model load. Safe to call concurrently — callers share the same in-flight load.
     func prepare() async {
-        do { try await load() }
+        do { _ = try await load() }
         catch { Diag.log("whisper: prepare failed — \(error.localizedDescription)") }
     }
 
-    private func load() async throws {
-        if pipeline != nil { return }
-        Diag.log("whisper: loading \(modelID)…")
-        let config = WhisperKitConfig(model: modelID, verbose: false, prewarm: true, load: true)
-        pipeline = try await WhisperKit(config)
-        Diag.log("whisper: \(modelID) ready")
+    private func load() async throws -> WhisperKit {
+        enum Action {
+            case ready(PipelineBox)
+            case wait(Task<PipelineBox, Error>)
+        }
+
+        let action: Action = stateLock.withLock { state in
+            if let pipeline = state.pipeline {
+                return .ready(pipeline)
+            }
+            if let existing = state.inFlight {
+                return .wait(existing)
+            }
+            let modelID = self.modelID
+            let task = Task<PipelineBox, Error> { [weak self] in
+                do {
+                    Diag.log("whisper: loading \(modelID)…")
+                    let config = WhisperKitConfig(model: modelID, verbose: false, prewarm: true, load: true)
+                    let loaded = PipelineBox(value: try await WhisperKit(config))
+                    self?.stateLock.withLock { state in
+                        state.pipeline = loaded
+                        state.inFlight = nil
+                    }
+                    Diag.log("whisper: \(modelID) ready")
+                    return loaded
+                } catch {
+                    self?.stateLock.withLock { state in
+                        state.inFlight = nil
+                    }
+                    throw error
+                }
+            }
+            state.inFlight = task
+            return .wait(task)
+        }
+
+        switch action {
+        case .ready(let box):
+            return box.value
+        case .wait(let task):
+            return try await task.value.value
+        }
     }
 
-    /// Transcribe 16kHz mono samples. Loads the model on first use if `prepare()` has not
-    /// finished yet, so a very early hold still works — just a little slower that once.
+    /// Transcribe 16kHz mono samples. Awaits the shared model load if `prepare()` has not
+    /// finished yet, so a very early hold still works without starting a duplicate download.
     func transcribe(_ samples: [Float]) async -> Outcome {
         do {
-            if pipeline == nil { try await load() }
-            guard let pipeline else { return .failed("model not loaded") }
+            let pipeline = try await load()
             // WhisperKit's default DecodingOptions sets detectLanguage = !usePrefillPrompt (false),
             // which silently prefills <|en|> even on a multilingual model when language is nil.
             let options = DecodingOptions(
