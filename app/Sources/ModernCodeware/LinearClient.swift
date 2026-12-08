@@ -95,21 +95,25 @@ final class LinearClient {
         token = key
         if case .live = state {} else { state = .loading }
 
-        // Filtered by assignee email rather than `viewer.assignedIssues`, on purpose.
-        //
-        // fal gates personal API keys behind workspace-admin, so the only obtainable key
-        // is an admin's — and a personal key is scoped to its creator, so `viewer` would
-        // be the admin, not Noah. Admins can see every issue, so filtering by Noah's email
-        // returns his board regardless of whose key it is. With Noah's own key some day it
-        // still returns the same set. The email is hard-coded because this is his app.
-        let me = "noah@fal.ai"
-        let query = """
-        query { issues(first: 150, orderBy: updatedAt, includeArchived: false, \
-        filter: { assignee: { email: { eq: \"\(me)\" } } }) { nodes { identifier title \
-        url updatedAt priority state { name type } team { key } } } }
-        """
+        let fields = "nodes { identifier title url updatedAt priority state { name type } team { key } }"
+        let email = Self.credential("linear-email")
+        let query: String
+        let variables: [String: Any]
+        if let email {
+            query = """
+            query($email: String!) { issues(first: 150, orderBy: updatedAt, includeArchived: false, \
+            filter: { assignee: { email: { eq: $email } } }) { \(fields) } }
+            """
+            variables = ["email": email]
+        } else {
+            query = """
+            query { viewer { assignedIssues(first: 150, orderBy: updatedAt, includeArchived: false) \
+            { \(fields) } } }
+            """
+            variables = [:]
+        }
         do {
-            let nodes = try await run(query)
+            let nodes = try await run(query, variables: variables)
             var byStatus: [String: (type: String, issues: [LinearIssue])] = [:]
             for node in nodes {
                 guard let state = node["state"] as? [String: Any],
@@ -163,12 +167,14 @@ final class LinearClient {
 
     /// POST the query, return the issue nodes. Linear takes the key as a raw
     /// `Authorization` header — no `Bearer` prefix for a personal API key.
-    private func run(_ query: String) async throws -> [[String: Any]] {
+    private func run(_ query: String, variables: [String: Any] = [:]) async throws -> [[String: Any]] {
         var req = URLRequest(url: URL(string: "https://api.linear.app/graphql")!)
         req.httpMethod = "POST"
         req.setValue("application/json", forHTTPHeaderField: "Content-Type")
         req.setValue(token, forHTTPHeaderField: "Authorization")
-        req.httpBody = try JSONSerialization.data(withJSONObject: ["query": query])
+        var body: [String: Any] = ["query": query]
+        if !variables.isEmpty { body["variables"] = variables }
+        req.httpBody = try JSONSerialization.data(withJSONObject: body)
 
         let (data, response) = try await URLSession.shared.data(for: req)
         if let http = response as? HTTPURLResponse, http.statusCode == 401 {
@@ -180,7 +186,9 @@ final class LinearClient {
         if let errors = json["errors"] as? [[String: Any]], let first = errors.first {
             throw err(first["message"] as? String ?? "GraphQL error")
         }
-        let issues = (json["data"] as? [String: Any])?["issues"] as? [String: Any]
+        let payload = json["data"] as? [String: Any]
+        let issues = (payload?["issues"] as? [String: Any])
+            ?? ((payload?["viewer"] as? [String: Any])?["assignedIssues"] as? [String: Any])
         return issues?["nodes"] as? [[String: Any]] ?? []
     }
 

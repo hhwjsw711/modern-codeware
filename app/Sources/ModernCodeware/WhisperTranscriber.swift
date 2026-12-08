@@ -27,10 +27,22 @@ final class WhisperTranscriber: @unchecked Sendable {
         case failed(String)
     }
 
-    /// WhisperKit's identifier for Whisper Base (English) — the model parrot proved out.
-    /// Small (145 MB), English-only, and the fastest of the set.
-    private let modelID = "openai_whisper-base.en"
+    /// Multilingual Whisper model by default so Chinese, English, and mixed dictation all work.
+    /// Overridable via ~/.config/modern-codeware/whisper-model (e.g. openai_whisper-base.en for
+    /// faster English-only transcription, or openai_whisper-large-v3_turbo for higher accuracy).
+    private let modelID: String = WhisperTranscriber.config("whisper-model") ?? "openai_whisper-small"
+    /// Optional ISO language code (e.g. "zh" or "en") via ~/.config/modern-codeware/whisper-language.
+    /// When nil, WhisperKit runs language detection on each utterance instead of defaulting to English.
+    private let languageOverride: String? = WhisperTranscriber.config("whisper-language")
     private var pipeline: WhisperKit?
+
+    private static func config(_ name: String) -> String? {
+        let url = FileManager.default.homeDirectoryForCurrentUser
+            .appending(path: ".config/modern-codeware/\(name)")
+        guard let raw = try? String(contentsOf: url, encoding: .utf8) else { return nil }
+        let trimmed = raw.trimmingCharacters(in: .whitespacesAndNewlines)
+        return trimmed.isEmpty ? nil : trimmed
+    }
 
     /// Load (downloading first if needed) once at startup, so the first hold is not blocked
     /// on a cold model load. Safe to call more than once — a loaded pipeline is kept.
@@ -53,7 +65,13 @@ final class WhisperTranscriber: @unchecked Sendable {
         do {
             if pipeline == nil { try await load() }
             guard let pipeline else { return .failed("model not loaded") }
-            let results = try await pipeline.transcribe(audioArray: samples)
+            // WhisperKit's default DecodingOptions sets detectLanguage = !usePrefillPrompt (false),
+            // which silently prefills <|en|> even on a multilingual model when language is nil.
+            let options = DecodingOptions(
+                language: languageOverride,
+                detectLanguage: languageOverride == nil
+            )
+            let results = try await pipeline.transcribe(audioArray: samples, decodeOptions: options)
             let raw = results.map(\.text).joined(separator: " ")
             return .text(Self.sanitize(raw))
         } catch {

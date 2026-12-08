@@ -1768,6 +1768,9 @@ final class AppModel {
             p.executableURL = URL(fileURLWithPath: node)
             p.arguments = [script.path]
             p.currentDirectoryURL = script.deletingLastPathComponent()
+            // Preserve HOME/USER/LOGNAME and Homebrew PATH when launched from Finder/Dock/Spotlight,
+            // otherwise sidecars spawning `claude` (e.g. restyle.mjs) lose login keychain OAuth access.
+            p.environment = AgentRun.childEnvironment
             let out = Pipe(), err = Pipe()
             p.standardOutput = out; p.standardError = err
             let input = Pipe()
