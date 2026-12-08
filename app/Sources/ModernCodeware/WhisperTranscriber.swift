@@ -134,27 +134,64 @@ final class WhisperTranscriber: Sendable {
     }
 
     private static func cachedModelFolder(for modelID: String) -> URL? {
-        guard !modelID.contains("/"),
-              let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
+        let fm = FileManager.default
+        guard !modelID.isEmpty, !modelID.contains("/"),
+              let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first else {
             return nil
         }
         let repoDir = docs.appending(path: "huggingface/models/argmaxinc/whisperkit-coreml")
-        var candidates = [repoDir.appending(path: modelID)]
-        if !modelID.hasPrefix("openai_whisper-") {
-            candidates.append(repoDir.appending(path: "openai_whisper-\(modelID)"))
+        guard let entries = try? fm.contentsOfDirectory(
+            at: repoDir, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]
+        ) else {
+            return nil
         }
-        return candidates.first { folder in
-            !hasIncompleteDownload(for: folder.lastPathComponent, in: repoDir)
-                && isCompleteModelFolder(folder)
+        let subdirs = entries.filter {
+            (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
         }
+
+        // Mirror WhisperKit.download's folder resolution: exact name first, then `*<variant>/*`
+        // suffix match, disambiguating multiple hits with `*openai*<variant>/*`.
+        let matched: URL?
+        if let exact = subdirs.first(where: { $0.lastPathComponent == modelID }) {
+            matched = exact
+        } else {
+            var suffixMatches = subdirs.filter { $0.lastPathComponent.hasSuffix(modelID) }
+            if suffixMatches.count > 1 {
+                suffixMatches = suffixMatches.filter { $0.lastPathComponent.contains("openai") }
+            }
+            matched = suffixMatches.count == 1 ? suffixMatches[0] : nil
+        }
+
+        guard let folder = matched,
+              !hasIncompleteDownload(for: folder.lastPathComponent, in: repoDir),
+              isCompleteModelFolder(folder) else {
+            return nil
+        }
+        return folder
     }
 
     private static func hasIncompleteDownload(for variantDirName: String, in repoDir: URL) -> Bool {
-        let cacheDir = repoDir.appending(path: ".cache/huggingface/download/\(variantDirName)")
-        guard let enumerator = FileManager.default.enumerator(at: cacheDir, includingPropertiesForKeys: nil) else {
+        let fm = FileManager.default
+        let cacheDir = repoDir
+            .appending(path: ".cache/huggingface/download/\(variantDirName)")
+            .resolvingSymlinksInPath()
+        guard let enumerator = fm.enumerator(at: cacheDir, includingPropertiesForKeys: nil) else {
             return false
         }
+        let cachePrefix = cacheDir.path.hasSuffix("/") ? cacheDir.path : cacheDir.path + "/"
+        let modelDir = repoDir.appending(path: variantDirName)
         for case let url as URL in enumerator where url.pathExtension == "incomplete" {
+            // HubApi names partials `<relativeFile>.<etag>.incomplete` and does not prune old ones
+            // when a subsequent run finalizes the file under a new ETag or short-circuits on commit.
+            let stripped = url.resolvingSymlinksInPath().deletingPathExtension().deletingPathExtension().path
+            if stripped.hasPrefix(cachePrefix) {
+                let relPath = String(stripped.dropFirst(cachePrefix.count))
+                let targetPath = modelDir.appending(path: relPath).path
+                let metaPath = cacheDir.appending(path: relPath + ".metadata").path
+                if !relPath.isEmpty, fm.fileExists(atPath: targetPath), fm.fileExists(atPath: metaPath) {
+                    continue
+                }
+            }
             return true
         }
         return false
