@@ -79,9 +79,7 @@ final class WhisperTranscriber: Sendable {
             let modelID = self.modelID
             let task = Task<PipelineBox, Error> { [weak self] in
                 do {
-                    Diag.log("whisper: loading \(modelID)…")
-                    let config = WhisperKitConfig(model: modelID, verbose: false, prewarm: true, load: true)
-                    let loaded = PipelineBox(value: try await WhisperKit(config))
+                    let loaded = PipelineBox(value: try await Self.buildPipeline(modelID: modelID))
                     self?.stateLock.withLock { state in
                         state.pipeline = loaded
                         state.inFlight = nil
@@ -105,6 +103,81 @@ final class WhisperTranscriber: Sendable {
         case .wait(let task):
             return try await task.value.value
         }
+    }
+
+    /// Prefer an already-cached local model folder (`download: false`) so launches work offline
+    /// without hitting HuggingFace's file-list endpoint on every startup. Falls back to remote
+    /// download if the cache is absent, incomplete, or fails to load.
+    private static func buildPipeline(modelID: String) async throws -> WhisperKit {
+        if modelID.hasPrefix("/") || modelID.hasPrefix("~") {
+            let expanded = (modelID as NSString).expandingTildeInPath
+            Diag.log("whisper: loading \(modelID) from local path (\(expanded))…")
+            let config = WhisperKitConfig(
+                modelFolder: expanded, verbose: false, prewarm: true, load: true, download: false)
+            return try await WhisperKit(config)
+        }
+
+        if let folder = cachedModelFolder(for: modelID) {
+            Diag.log("whisper: loading \(modelID) from local cache (\(folder.path))…")
+            let localConfig = WhisperKitConfig(
+                modelFolder: folder.path, verbose: false, prewarm: true, load: true, download: false)
+            do {
+                return try await WhisperKit(localConfig)
+            } catch {
+                Diag.log("whisper: local cache load failed (\(error.localizedDescription)); falling back to remote download")
+            }
+        }
+
+        Diag.log("whisper: downloading \(modelID)…")
+        let remoteConfig = WhisperKitConfig(model: modelID, verbose: false, prewarm: true, load: true)
+        return try await WhisperKit(remoteConfig)
+    }
+
+    private static func cachedModelFolder(for modelID: String) -> URL? {
+        guard !modelID.contains("/"),
+              let docs = FileManager.default.urls(for: .documentDirectory, in: .userDomainMask).first else {
+            return nil
+        }
+        let repoDir = docs.appending(path: "huggingface/models/argmaxinc/whisperkit-coreml")
+        var candidates = [repoDir.appending(path: modelID)]
+        if !modelID.hasPrefix("openai_whisper-") {
+            candidates.append(repoDir.appending(path: "openai_whisper-\(modelID)"))
+        }
+        return candidates.first { folder in
+            !hasIncompleteDownload(for: folder.lastPathComponent, in: repoDir)
+                && isCompleteModelFolder(folder)
+        }
+    }
+
+    private static func hasIncompleteDownload(for variantDirName: String, in repoDir: URL) -> Bool {
+        let cacheDir = repoDir.appending(path: ".cache/huggingface/download/\(variantDirName)")
+        guard let enumerator = FileManager.default.enumerator(at: cacheDir, includingPropertiesForKeys: nil) else {
+            return false
+        }
+        for case let url as URL in enumerator where url.pathExtension == "incomplete" {
+            return true
+        }
+        return false
+    }
+
+    private static func isCompleteModelFolder(_ folder: URL) -> Bool {
+        let fm = FileManager.default
+        for name in ["MelSpectrogram", "AudioEncoder", "TextDecoder"] {
+            let compiled = folder.appending(path: "\(name).mlmodelc")
+            let package = folder.appending(path: "\(name).mlpackage")
+            var isDir: ObjCBool = false
+            if fm.fileExists(atPath: compiled.path, isDirectory: &isDir), isDir.boolValue {
+                let hasCoreMLData = fm.fileExists(atPath: compiled.appending(path: "coremldata.bin").path)
+                let hasWeights = fm.fileExists(atPath: compiled.appending(path: "weights/weight.bin").path)
+                    || fm.fileExists(atPath: compiled.appending(path: "model.espresso.weights").path)
+                if !hasCoreMLData || !hasWeights { return false }
+            } else if fm.fileExists(atPath: package.path, isDirectory: &isDir), isDir.boolValue {
+                continue
+            } else {
+                return false
+            }
+        }
+        return true
     }
 
     /// Transcribe 16kHz mono samples. Awaits the shared model load if `prepare()` has not
