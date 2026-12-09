@@ -135,39 +135,37 @@ final class WhisperTranscriber: Sendable {
 
     private static func cachedModelFolder(for modelID: String) -> URL? {
         let fm = FileManager.default
-        guard !modelID.isEmpty, !modelID.contains("/"),
+        guard !modelID.isEmpty, !modelID.contains("/"), modelID != ".", modelID != "..",
               let docs = fm.urls(for: .documentDirectory, in: .userDomainMask).first else {
             return nil
         }
         let repoDir = docs.appending(path: "huggingface/models/argmaxinc/whisperkit-coreml")
-        guard let entries = try? fm.contentsOfDirectory(
-            at: repoDir, includingPropertiesForKeys: [.isDirectoryKey], options: [.skipsHiddenFiles]
-        ) else {
-            return nil
-        }
-        let subdirs = entries.filter {
-            (try? $0.resourceValues(forKeys: [.isDirectoryKey]).isDirectory) == true
+
+        // Map shorthands deterministically to argmaxinc/whisperkit-coreml's exact directory
+        // families (`openai_whisper-*` and `distil-whisper_distil-*`). Scanning cached folders
+        // by suffix alone would let a cached `distil-whisper_*` folder hijack an unqualified
+        // shorthand like `large-v3` or `large-v3_turbo`, which WhisperKit resolves remotely to
+        // `openai_whisper-*`.
+        var candidates = [modelID]
+        if modelID.hasPrefix("whisper-") {
+            candidates.append("openai_\(modelID)")
+        } else if modelID.hasPrefix("distil-") {
+            candidates.append("distil-whisper_\(modelID)")
+        } else if !modelID.hasPrefix("openai_whisper-"), !modelID.hasPrefix("distil-whisper_") {
+            candidates.append("openai_whisper-\(modelID)")
         }
 
-        // Mirror WhisperKit.download's folder resolution: exact name first, then `*<variant>/*`
-        // suffix match, disambiguating multiple hits with `*openai*<variant>/*`.
-        let matched: URL?
-        if let exact = subdirs.first(where: { $0.lastPathComponent == modelID }) {
-            matched = exact
-        } else {
-            var suffixMatches = subdirs.filter { $0.lastPathComponent.hasSuffix(modelID) }
-            if suffixMatches.count > 1 {
-                suffixMatches = suffixMatches.filter { $0.lastPathComponent.contains("openai") }
+        for name in candidates {
+            let folder = repoDir.appending(path: name)
+            var isDir: ObjCBool = false
+            guard fm.fileExists(atPath: folder.path, isDirectory: &isDir), isDir.boolValue else {
+                continue
             }
-            matched = suffixMatches.count == 1 ? suffixMatches[0] : nil
+            if !hasIncompleteDownload(for: name, in: repoDir), isCompleteModelFolder(folder) {
+                return folder
+            }
         }
-
-        guard let folder = matched,
-              !hasIncompleteDownload(for: folder.lastPathComponent, in: repoDir),
-              isCompleteModelFolder(folder) else {
-            return nil
-        }
-        return folder
+        return nil
     }
 
     private static func hasIncompleteDownload(for variantDirName: String, in repoDir: URL) -> Bool {
